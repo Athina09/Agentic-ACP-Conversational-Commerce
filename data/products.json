@@ -1,0 +1,269 @@
+[
+  {
+    "id": "p-rain-poncho",
+    "name": "Packable Rain Poncho",
+    "category": "accessories",
+    "price": 799,
+    "occasion_tags": ["rainy season", "trek", "outdoor", "travel"],
+    "description": "A featherlight poncho that folds into its own pouch and covers you plus a small backpack. Taped seams keep monsoon spray off on muddy forest trails.",
+    "image_url": "https://picsum.photos/seed/p-rain-poncho/400/400",
+    "stock": 42,
+    "delivery_days": 3,
+    "variants": [
+      { "type": "color", "options": ["Olive", "Navy", "Yellow"] },
+      { "type": "size", "options": ["One Size"] }
+    ]
+  },
+  {
+    "id": "p-rain-jacket",
+    "name": "Packable Waterproof Rain Jacket",
+    "category": "outerwear",
+    "price": 1899,
+    "occasion_tags": ["rainy season", "trek", "outdoor", "casual"],
+    "description": "Two-layer waterproof shell with a stowable hood and pit zips for humid climbs. Packs into its own chest pocket when the sky clears.",
+    "image_url": "https://picsum.photos/seed/p-rain-jacket/400/400",
+    "stock": 28,
+    "delivery_days": 4,
+    "variants": [
+      { "type": "color", "options": ["Black", "Forest Green", "Slate"] },
+      { "type": "size", "options": ["S", "M", "L", "XL"] }
+    ]
+  },
+  {
+    "id": "p-trek-socks",
+    "name": "Waterproof Trekking Socks (2-Pack)",
+    "category": "accessories",
+    "price": 549,
+    "occasion_tags": ["rainy season", "trek", "outdoor"],
+    "description": "Merino-blend socks with a waterproof membrane so wet trails do not soak through to your feet. Cushioned heel and toe for long days on rock.",
+    "image_url": "https://picsum.photos/seed/p-trek-socks/400/400",
+    "stock": 60,
+    "delivery_days": 2,
+    "variants": [
+      { "type": "color", "options": ["Charcoal", "Khaki"] },
+      { "type": "size", "options": ["S", "M", "L"] }
+    ]
+  },
+  {
+    "id": "p-daypack",
+    "name": "20L Waterproof Daypack",
+    "category": "accessories",
+    "price": 1699,
+    "occasion_tags": ["rainy season", "trek", "outdoor", "travel"],
+    "description": "Roll-top daypack with a welded body that keeps cameras and snacks dry in a downpour. Padded straps sit comfortably over a rain jacket.",
+    "image_url": "https://picsum.photos/seed/p-daypack/400/400",
+    "stock": 19,
+    "delivery_days": 5,
+    "variants": [
+      { "type": "color", "options": ["Black", "Olive", "Mustard"] }
+    ]
+  },
+  {
+    "id": "p-trek-tee",
+    "name": "Quick-Dry Trekking Tee",
+    "category": "clothing",
+    "price": 899,
+    "occasion_tags": ["trek", "casual", "outdoor", "rainy season"],
+    "description": "Moisture-wicking tee that dries in under an hour after a sudden shower. Flatlock seams reduce chafe under a backpack harness.",
+    "image_url": "https://picsum.photos/seed/p-trek-tee/400/400",
+    "stock": 35,
+    "delivery_days": 3,
+    "variants": [
+      { "type": "color", "options": ["Heather Grey", "Olive", "Navy"] },
+      { "type": "size", "options": ["S", "M", "L", "XL"] }
+    ]
+  },
+  {
+    "id": "p-hiking-shoes",
+    "name": "TrailGrip Hiking Shoes",
+    "category": "footwear",
+    "price": 3299,
+    "occasion_tags": ["trek", "outdoor", "rainy season"],
+    "description": "Low-cut hikers with a sticky rubber outsole and gusseted tongue for muddy, wet trails. Not a dress shoe — built for rock and root, not boardrooms.",
+    "image_url": "https://picsum.photos/seed/p-hiking-shoes/400/400",
+    "stock": 14,
+    "delivery_days": 5,
+    "variants": [
+      { "type": "color", "options": ["Brown/Orange", "Grey/Blue"] },
+      { "type": "size", "options": ["7", "8", "9", "10", "11"] }
+    ]
+  },
+  {
+    "id": "p-oxford-black",
+    "name": "Cap-Toe Leather Oxfords",
+    "category": "footwear",
+    "price": 3499,
+    "occasion_tags": ["office", "interview", "formal"],
+    "description": "Classic black cap-toe oxfords in polished leather with a slim almond toe. The default interview shoe when you need to look composed, not trendy.",
+    "image_url": "https://picsum.photos/seed/p-oxford-black/400/400",
+    "stock": 22,
+    "delivery_days": 4,
+    "variants": [
+      { "type": "color", "options": ["Black"] },
+      { "type": "size", "options": ["7", "8", "9", "10", "11"] }
+    ]
+  },
+  {
+    "id": "p-derby-brown",
+    "name": "Classic Derby Dress Shoes",
+    "category": "footwear",
+    "price": 2999,
+    "occasion_tags": ["office", "interview", "formal"],
+    "description": "Open-laced brown derbies that pair with charcoal or navy trousers. Slightly easier to fit than oxfords, still fully interview-appropriate.",
+    "image_url": "https://picsum.photos/seed/p-derby-brown/400/400",
+    "stock": 18,
+    "delivery_days": 4,
+    "variants": [
+      { "type": "color", "options": ["Dark Brown", "Tan"] },
+      { "type": "size", "options": ["7", "8", "9", "10", "11"] }
+    ]
+  },
+  {
+    "id": "p-loafers",
+    "name": "Leather Penny Loafers",
+    "category": "footwear",
+    "price": 2799,
+    "occasion_tags": ["office", "interview", "formal", "casual"],
+    "description": "Slip-on penny loafers in smooth leather with a stacked heel. Smart enough for a panel interview, easy enough for a long day of walking between rounds.",
+    "image_url": "https://picsum.photos/seed/p-loafers/400/400",
+    "stock": 16,
+    "delivery_days": 3,
+    "variants": [
+      { "type": "color", "options": ["Black", "Burgundy"] },
+      { "type": "size", "options": ["7", "8", "9", "10", "11"] }
+    ]
+  },
+  {
+    "id": "p-patent-oxfords",
+    "name": "Patent Leather Oxfords",
+    "category": "footwear",
+    "price": 3899,
+    "occasion_tags": ["interview", "formal", "wedding"],
+    "description": "High-shine patent oxfords for black-tie and high-stakes interviews. Mirror toe and leather lining; keep them for indoor, dry settings.",
+    "image_url": "https://picsum.photos/seed/p-patent-oxfords/400/400",
+    "stock": 9,
+    "delivery_days": 6,
+    "variants": [
+      { "type": "color", "options": ["Black"] },
+      { "type": "size", "options": ["7", "8", "9", "10"] }
+    ]
+  },
+  {
+    "id": "p-budget-oxfords",
+    "name": "Faux-Leather Formal Oxfords",
+    "category": "footwear",
+    "price": 1899,
+    "occasion_tags": ["office", "interview", "formal"],
+    "description": "Clean-lined synthetic oxfords that look like leather from a conversation away. A budget interview pair when you need formality under two thousand rupees.",
+    "image_url": "https://picsum.photos/seed/p-budget-oxfords/400/400",
+    "stock": 31,
+    "delivery_days": 3,
+    "variants": [
+      { "type": "color", "options": ["Black", "Brown"] },
+      { "type": "size", "options": ["6", "7", "8", "9", "10", "11"] }
+    ]
+  },
+  {
+    "id": "p-navy-blazer",
+    "name": "Slim-Fit Navy Blazer",
+    "category": "outerwear",
+    "price": 4599,
+    "occasion_tags": ["office", "interview", "formal"],
+    "description": "Unstructured navy blazer in a breathable wool blend. Cuts a sharp interview silhouette over a white shirt; not footwear and not trail gear.",
+    "image_url": "https://picsum.photos/seed/p-navy-blazer/400/400",
+    "stock": 11,
+    "delivery_days": 5,
+    "variants": [
+      { "type": "color", "options": ["Navy"] },
+      { "type": "size", "options": ["36", "38", "40", "42", "44"] }
+    ]
+  },
+  {
+    "id": "p-silk-tie",
+    "name": "Silk Knit Tie",
+    "category": "accessories",
+    "price": 899,
+    "occasion_tags": ["office", "interview", "formal"],
+    "description": "A textured silk knit tie in a conservative width. Adds polish to a shirt-and-blazer interview look without shouting.",
+    "image_url": "https://picsum.photos/seed/p-silk-tie/400/400",
+    "stock": 40,
+    "delivery_days": 2,
+    "variants": [
+      { "type": "color", "options": ["Navy", "Charcoal", "Burgundy"] }
+    ]
+  },
+  {
+    "id": "p-flipflops",
+    "name": "Beach Flip-Flops",
+    "category": "footwear",
+    "price": 399,
+    "occasion_tags": ["casual", "beach", "summer"],
+    "description": "EVA flip-flops with a contoured footbed for pool and beach days. Do not wear these to an interview or on a monsoon trek.",
+    "image_url": "https://picsum.photos/seed/p-flipflops/400/400",
+    "stock": 80,
+    "delivery_days": 2,
+    "variants": [
+      { "type": "color", "options": ["Black", "Navy", "Coral"] },
+      { "type": "size", "options": ["7", "8", "9", "10", "11"] }
+    ]
+  },
+  {
+    "id": "p-hoodie",
+    "name": "Everyday Fleece Hoodie",
+    "category": "outerwear",
+    "price": 1599,
+    "occasion_tags": ["casual", "winter", "weekend"],
+    "description": "Soft brushed-fleece hoodie with a kangaroo pocket and ribbed cuffs. Currently out of stock across sizes after a weekend drop.",
+    "image_url": "https://picsum.photos/seed/p-hoodie/400/400",
+    "stock": 0,
+    "delivery_days": 7,
+    "variants": [
+      { "type": "color", "options": ["Heather Grey", "Black", "Bottle Green"] },
+      { "type": "size", "options": ["S", "M", "L", "XL"] }
+    ]
+  },
+  {
+    "id": "p-sneakers",
+    "name": "Court Sneakers",
+    "category": "footwear",
+    "price": 2199,
+    "occasion_tags": ["casual", "weekend", "office"],
+    "description": "Low-profile leather court sneakers for Friday office and weekend wear. Smart-casual at best — skip them for a formal interview panel.",
+    "image_url": "https://picsum.photos/seed/p-sneakers/400/400",
+    "stock": 24,
+    "delivery_days": 4,
+    "variants": [
+      { "type": "color", "options": ["White", "Off-White", "Navy"] },
+      { "type": "size", "options": ["7", "8", "9", "10", "11"] }
+    ]
+  },
+  {
+    "id": "p-umbrella",
+    "name": "Compact Windproof Umbrella",
+    "category": "accessories",
+    "price": 649,
+    "occasion_tags": ["rainy season", "office", "travel"],
+    "description": "Auto-open compact umbrella with a wind-vented canopy for city commutes. Handy in the rain, useless on a hands-occupied trek.",
+    "image_url": "https://picsum.photos/seed/p-umbrella/400/400",
+    "stock": 55,
+    "delivery_days": 2,
+    "variants": [
+      { "type": "color", "options": ["Black", "Navy", "Red"] }
+    ]
+  },
+  {
+    "id": "p-chinos",
+    "name": "Stretch Chino Trousers",
+    "category": "clothing",
+    "price": 1799,
+    "occasion_tags": ["office", "casual", "weekend"],
+    "description": "Mid-rise chinos with a hint of stretch for all-day desk wear. Pair with derbies for the office; they are not rain or trail trousers.",
+    "image_url": "https://picsum.photos/seed/p-chinos/400/400",
+    "stock": 27,
+    "delivery_days": 3,
+    "variants": [
+      { "type": "color", "options": ["Khaki", "Navy", "Olive"] },
+      { "type": "size", "options": ["30", "32", "34", "36", "38"] }
+    ]
+  }
+]
