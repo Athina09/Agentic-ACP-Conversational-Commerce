@@ -21,3 +21,60 @@ npm start       # serve the production build
 ## Deploy on Vercel
 
 Import the `acp-shopping-agent` directory (or this repo) on [Vercel](https://vercel.com/new). Add the env vars from `.env.example` in the project settings when those integrations are wired up.
+
+## Intent Parsing & Product Discovery API
+
+The discovery endpoint parses natural-language buyer queries into structured constraints and returns ranked candidate products from the catalogue.
+
+### Endpoint
+
+`POST /api/discover`
+
+**Request Body:**
+
+```json
+{
+  "utterance": "I need waterproof shoes for an outdoor trek under 3500 rupees fast delivery"
+}
+```
+
+**Response:**
+
+```json
+{
+  "constraints": {
+    "category": "footwear",
+    "maxPrice": 3500,
+    "occasion": "trek",
+    "useCase": "outdoor footwear",
+    "maxDeliveryDays": 3,
+    "compatibility": ["waterproof"],
+    "rawUtterance": "I need waterproof shoes for an outdoor trek under 3500 rupees fast delivery"
+  },
+  "candidates": [
+    {
+      "product": {
+        "id": "p-hiking-shoes",
+        "name": "TrailGrip Hiking Shoes",
+        "category": "footwear",
+        "price": 3299,
+        "stock": 14,
+        "delivery_days": 5
+      },
+      "score": 125,
+      "reasoning": "TrailGrip Hiking Shoes: Matches category 'footwear', Ideal for trek, Features waterproof, Priced within budget at ₹3299.",
+      "tradeoff": "Delivery takes 5 days (longer than 3 days target); Low stock (14 items remaining)"
+    }
+  ]
+}
+```
+
+### Testing with curl
+
+```bash
+# Test intent parsing and candidate ranking for formal interview shoes:
+curl -X POST http://localhost:3000/api/discover \
+  -H "Content-Type: application/json" \
+  -d '{"utterance": "I need formal shoes for a job interview under 3000"}'
+```
+
