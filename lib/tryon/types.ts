@@ -13,7 +13,7 @@ export interface TryOnInput {
   productCategory: string;
   productDescription?: string;
   productColor?: string;
-  productAttributes?: Record<string, any>;
+  productAttributes?: Record<string, unknown>;
 }
 
 export interface TryOnResult {

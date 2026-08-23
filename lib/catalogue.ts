@@ -25,7 +25,7 @@ export type ProductFilters = {
   inStockOnly?: boolean;
   useCase?: string;
   compatibility?: string[];
-  [key: string]: any;
+  [key: string]: unknown;
 };
 
 const products = productsData as Product[];

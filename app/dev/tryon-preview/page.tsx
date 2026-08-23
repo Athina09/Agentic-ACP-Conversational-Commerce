@@ -44,6 +44,15 @@ const PRESETS: SamplePreset[] = [
 // Placeholder 1x1 neutral transparent PNG data URL for default user image if none uploaded
 const SAMPLE_USER_IMAGE = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'><rect width='100%' height='100%' fill='%231f2937'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' fill='%239ca3af' font-family='sans-serif' font-size='14'>User Photo Preview</text></svg>";
 
+interface ApiResponsePayload {
+  error?: string;
+  message?: string;
+  classifiedCategory?: string;
+  descriptionPreview?: string;
+  pipelineStatus?: string;
+  note?: string;
+}
+
 export default function TryOnPreviewPage() {
   const [userImage, setUserImage] = useState<string>(SAMPLE_USER_IMAGE);
   const [productName, setProductName] = useState<string>(PRESETS[0].name);
@@ -53,7 +62,7 @@ export default function TryOnPreviewPage() {
   const [productDescription, setProductDescription] = useState<string>(PRESETS[0].description);
 
   const [loading, setLoading] = useState<boolean>(false);
-  const [apiResponse, setApiResponse] = useState<any>(null);
+  const [apiResponse, setApiResponse] = useState<ApiResponsePayload | null>(null);
   const [responseStatus, setResponseStatus] = useState<number | null>(null);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -100,11 +109,12 @@ export default function TryOnPreviewPage() {
       });
 
       setResponseStatus(res.status);
-      const data = await res.json();
+      const data = (await res.json()) as ApiResponsePayload;
       setApiResponse(data);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setResponseStatus(500);
-      setApiResponse({ error: "Network Error", message: err?.message || "Failed to reach /api/tryon endpoint." });
+      const message = err instanceof Error ? err.message : "Failed to reach /api/tryon endpoint.";
+      setApiResponse({ error: "Network Error", message });
     } finally {
       setLoading(false);
     }

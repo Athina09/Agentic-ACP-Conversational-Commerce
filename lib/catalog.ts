@@ -88,7 +88,7 @@ export function getProducts(filters: ProductFilters = {}): Product[] {
   for (const product of products) {
     merged.set(product.id, product);
   }
-  for (const product of liveCatalog().values()) {
+  for (const product of Array.from(liveCatalog().values())) {
     merged.set(product.id, product);
   }
 

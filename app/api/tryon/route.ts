@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json(result, { status: 200 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof TryOnNotImplementedError) {
       return NextResponse.json(
         {
@@ -89,10 +89,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const errorMessage = error instanceof Error ? error.message : "An unexpected error occurred during Virtual Try-On processing.";
+
     return NextResponse.json(
       {
         error: "Internal Server Error",
-        message: error?.message || "An unexpected error occurred during Virtual Try-On processing.",
+        message: errorMessage,
       },
       { status: 500 }
     );
