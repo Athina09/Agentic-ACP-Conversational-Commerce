@@ -265,5 +265,63 @@
       { "type": "color", "options": ["Khaki", "Navy", "Olive"] },
       { "type": "size", "options": ["30", "32", "34", "36", "38"] }
     ]
+  },
+  {
+    "id": "p-leather-bag",
+    "name": "Leather Commuter Messenger Bag",
+    "category": "accessories",
+    "price": 2799,
+    "occasion_tags": ["office", "interview", "travel"],
+    "description": "Premium top-grain leather messenger bag with dedicated laptop sleeve. Built for office commutes.",
+    "image_url": "https://picsum.photos/seed/p-leather-bag/400/400",
+    "stock": 15,
+    "delivery_days": 3,
+    "variants": [
+      { "type": "color", "options": ["Tan", "Dark Brown", "Black"] }
+    ]
+  },
+  {
+    "id": "p-canvas-tote",
+    "name": "Canvas Everyday Duffel Bag",
+    "category": "accessories",
+    "price": 1499,
+    "occasion_tags": ["travel", "casual", "weekend"],
+    "description": "Spacious heavy-duty canvas bag for weekend trips and gym sessions.",
+    "image_url": "https://picsum.photos/seed/p-canvas-tote/400/400",
+    "stock": 25,
+    "delivery_days": 2,
+    "variants": [
+      { "type": "color", "options": ["Navy", "Olive"] }
+    ]
+  },
+  {
+    "id": "p-incomplete-bag",
+    "name": "Basic Unbranded Sling Bag",
+    "category": "accessories",
+    "price": 899,
+    "occasion_tags": [],
+    "description": "Simple nylon sling bag. Lacks occasion tags in merchant feed — item is in stock but invisible to intent-parser occasion filtering.",
+    "image_url": "https://picsum.photos/seed/p-incomplete-bag/400/400",
+    "stock": 40,
+    "delivery_days": 2,
+    "variants": [
+      { "type": "color", "options": ["Black"] }
+    ]
+  },
+  {
+    "id": "p-incomplete-shoe",
+    "name": "Generic Canvas Slip-Ons",
+    "category": "footwear",
+    "price": 1199,
+    "occasion_tags": [],
+    "description": "Casual canvas slip-on shoes. Incomplete merchant feed metadata (missing occasion_tags), rendering it un-rankable by occasion constraints.",
+    "image_url": "https://picsum.photos/seed/p-incomplete-shoe/400/400",
+    "stock": 18,
+    "delivery_days": 3,
+    "variants": [
+      { "type": "color", "options": ["Grey", "Navy"] },
+      { "type": "size", "options": ["7", "8", "9", "10"] }
+    ]
   }
 ]
+
