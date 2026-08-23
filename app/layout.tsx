@@ -14,9 +14,8 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "ACP Mart — Shop India in chat",
-  description:
-    "Conversational shopping for India. Ask in everyday English, see GST-inclusive ₹ prices, and pay with UPI or COD.",
+  title: "ACP",
+  description: "Shop in chat.",
 };
 
 export default function RootLayout({

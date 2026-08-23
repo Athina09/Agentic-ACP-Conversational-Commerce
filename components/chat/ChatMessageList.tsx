@@ -1,44 +1,51 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { ChatMessage } from "@/components/chat/types";
 import { ProductCard } from "@/components/product/ProductCard";
 import { ProductCarousel } from "@/components/product/ProductCarousel";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { formatINR } from "@/lib/india";
-
-const SUGGESTIONS = [
-  "formal shoes for an interview under 4000",
-  "cotton kurta for Diwali under 2000",
-  "monsoon umbrella, tomorrow delivery",
-  "kolhapuri chappals under 1500",
-];
+import type { Product } from "@/lib/catalog";
 
 type ChatMessageListProps = {
   messages: ChatMessage[];
   onSuggest?: (utterance: string) => void;
+  onChoose?: (product: Product) => void;
 };
 
-export function ChatMessageList({ messages = [], onSuggest }: ChatMessageListProps) {
-  if (messages.length === 0) {
+const STARTERS = [
+  "Amul milk",
+  "Women’s kurti under 500",
+  "Cotton kurta for Diwali",
+  "Formal shoes for an interview",
+];
+
+export function ChatMessageList({ messages = [], onSuggest, onChoose }: ChatMessageListProps) {
+  const endRef = useRef<HTMLDivElement>(null);
+  const empty =
+    messages.length === 1 &&
+    messages[0]?.role === "assistant" &&
+    messages[0].id === "greet";
+
+  useEffect(() => {
+    if (!empty) endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, empty]);
+
+  if (empty) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-border bg-muted/40 px-4 py-10">
-        <p className="text-center text-sm text-muted-foreground">
-          Try a search shoppers in India actually type.
-        </p>
-        <div className="mt-4 flex max-w-lg flex-wrap justify-center gap-2">
-          {SUGGESTIONS.map((suggestion) => (
-            <Button
-              key={suggestion}
+      <div className="flex flex-1 flex-col items-center justify-center px-4">
+        <h1 className="text-center text-3xl font-semibold tracking-tight text-foreground">
+          What are you shopping for?
+        </h1>
+        <div className="mt-8 grid w-full max-w-xl grid-cols-2 gap-2">
+          {STARTERS.map((starter) => (
+            <button
+              key={starter}
               type="button"
-              variant="outline"
-              size="sm"
-              className="h-auto whitespace-normal px-3 py-1.5 text-left text-xs"
-              onClick={() => onSuggest?.(suggestion)}
+              className="rounded-2xl border border-border bg-card px-4 py-3 text-left text-sm text-foreground shadow-sm transition hover:bg-muted"
+              onClick={() => onSuggest?.(starter)}
             >
-              {suggestion}
-            </Button>
+              {starter}
+            </button>
           ))}
         </div>
       </div>
@@ -46,78 +53,74 @@ export function ChatMessageList({ messages = [], onSuggest }: ChatMessageListPro
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-muted/20 p-3">
-      {messages.map((message) => {
-        if (message.role === "user") {
-          return (
-            <div key={message.id} className="ml-8 rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">
-              {message.text}
-            </div>
-          );
-        }
-
-        if (message.role === "loading") {
-          return (
-            <div key={message.id} className="mr-8 space-y-2 rounded-lg bg-background p-3">
-              <Skeleton className="h-4 w-2/3" />
-              <Skeleton className="h-4 w-1/2" />
-              <div className="flex gap-2 pt-1">
-                <Skeleton className="h-36 w-[248px]" />
-                <Skeleton className="h-36 w-[248px]" />
+    <div className="flex-1 overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
+        {messages.map((message) => {
+          if (message.role === "user") {
+            return (
+              <div key={message.id} className="flex justify-end">
+                <div className="max-w-[80%] rounded-3xl bg-secondary px-4 py-2.5 text-[15px] leading-relaxed text-foreground">
+                  {message.text}
+                </div>
               </div>
-            </div>
-          );
-        }
+            );
+          }
 
-        if (message.error) {
-          return (
-            <div key={message.id} className="mr-8 rounded-lg border border-destructive/40 bg-background px-3 py-2 text-sm text-destructive">
-              {message.error}
-            </div>
-          );
-        }
-
-        const constraints = message.constraints;
-        const constraintBits = [
-          constraints?.category,
-          constraints?.occasion,
-          constraints?.maxPrice ? `under ${formatINR(constraints.maxPrice)}` : null,
-        ].filter(Boolean);
-
-        return (
-          <div key={message.id} className="mr-8 space-y-3 rounded-lg bg-background p-3">
-            <p className="text-sm text-foreground">
-              {message.candidates && message.candidates.length > 0
-                ? `Here are ${message.candidates.length} options with GST-inclusive prices.`
-                : "No strong matches in the India catalogue."}
-            </p>
-            {constraintBits.length > 0 ? (
-              <div className="flex flex-wrap gap-1">
-                {constraintBits.map((bit) => (
-                  <Badge key={String(bit)} variant="outline">
-                    {bit}
-                  </Badge>
-                ))}
+          if (message.role === "loading") {
+            return (
+              <div key={message.id} className="flex gap-3">
+                <div className="mt-1 h-7 w-7 shrink-0 rounded-full bg-foreground" />
+                <p className="pt-1.5 text-sm text-muted-foreground">Thinking…</p>
               </div>
-            ) : null}
-            {message.candidates && message.candidates.length > 0 ? (
-              <ProductCarousel>
-                {message.candidates.map((candidate) => (
-                  <div key={candidate.product.id} className="w-[248px] shrink-0 space-y-1.5">
-                    <ProductCard product={candidate.product} />
-                    <p className="px-0.5 text-xs text-muted-foreground">
-                      {candidate.reasoning}
-                    </p>
-                    {candidate.tradeoff ? (
-                      <p className="px-0.5 text-xs text-amber-700">{candidate.tradeoff}</p>
-                    ) : null}
+            );
+          }
+
+          if (message.error) {
+            return (
+              <p key={message.id} className="text-sm text-destructive">
+                {message.error}
+              </p>
+            );
+          }
+
+          return (
+            <div key={message.id} className="flex gap-3">
+              <div className="mt-1 h-7 w-7 shrink-0 rounded-full bg-foreground" />
+              <div className="min-w-0 flex-1 space-y-3">
+                <p className="whitespace-pre-wrap text-[15px] leading-7 text-foreground">
+                  {message.reply}
+                </p>
+                {message.candidates && message.candidates.length > 0 ? (
+                  <ProductCarousel>
+                    {message.candidates.map((candidate) => (
+                      <ProductCard
+                        key={candidate.product.id}
+                        product={candidate.product}
+                        onChoose={onChoose}
+                      />
+                    ))}
+                  </ProductCarousel>
+                ) : null}
+                {message.followUps && message.followUps.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {message.followUps.map((followUp) => (
+                      <button
+                        key={followUp}
+                        type="button"
+                        className="rounded-full border border-border bg-card px-3 py-1.5 text-xs text-foreground hover:bg-muted"
+                        onClick={() => onSuggest?.(followUp)}
+                      >
+                        {followUp}
+                      </button>
+                    ))}
                   </div>
-                ))}
-              </ProductCarousel>
-            ) : null}
-          </div>
-        );
-      })}
+                ) : null}
+              </div>
+            </div>
+          );
+        })}
+        <div ref={endRef} />
+      </div>
     </div>
   );
 }

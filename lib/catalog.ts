@@ -24,6 +24,7 @@ export interface Product {
   variants: ProductVariant[];
   source?: "local" | "dummyjson" | "ucp" | "amazon" | "bigcommerce" | "quickcommerce";
   merchant?: string;
+  brand?: string;
 }
 
 export type ProductFilters = {

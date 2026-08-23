@@ -7,7 +7,7 @@ export function SiteHeader() {
         <div>
           <p className="text-lg font-semibold tracking-tight">{STORE_NAME}</p>
           <p className="text-[11px] text-white/70">
-            Shop India in chat · Prices in ₹ · GST included
+            Conversational shop · ACP discover · UCP checkout
           </p>
         </div>
         <div className="text-right text-xs">

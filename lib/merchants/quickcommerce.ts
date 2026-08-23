@@ -1,3 +1,5 @@
+import type { ConstraintSet } from "@/lib/agent/intent-parser";
+import { catalogSearchQuery } from "@/lib/agent/search-query";
 import type { Product } from "@/lib/catalog";
 
 const GROUP_SEARCH = "https://api.quickcommerceapi.com/v1/groupsearch";
@@ -49,6 +51,8 @@ type QcProduct = {
 };
 
 function credentials() {
+  const enabled = process.env.QUICKCOMMERCE_ENABLED?.trim().toLowerCase();
+  if (enabled !== "true" && enabled !== "1" && enabled !== "yes") return null;
   const apiKey = process.env.QUICKCOMMERCE_API_KEY?.trim();
   if (!apiKey) return null;
   const fromEnv = process.env.QUICKCOMMERCE_PLATFORMS?.trim();
@@ -96,6 +100,9 @@ function mapProduct(
   const price = Math.round(raw.offer_price ?? raw.mrp ?? 0);
   const mrp = Math.round(raw.mrp ?? price);
   const id = raw.id != null ? String(raw.id) : name.toLowerCase().replace(/\s+/g, "-");
+  const brand = raw.brand?.trim();
+  const titled =
+    brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${name}` : name;
   const merchant = displayName(raw.platform?.name || platform);
   const eta = raw.platform?.sla;
   const reviews = raw.rating_count ?? raw.ratingCount ?? 0;
@@ -106,12 +113,12 @@ function mapProduct(
 
   return {
     id: `qc-${platform}-${id}`,
-    name,
+    name: titled,
     category,
     price,
     mrp: mrp || price,
     occasion_tags: [category, merchant],
-    description: [raw.brand, raw.quantity, name].filter(Boolean).join(" · "),
+    description: [brand, raw.quantity, name].filter(Boolean).join(" · "),
     image_url: raw.images?.[0] || "",
     stock: raw.available === false ? 0 : raw.inventory ?? 10,
     delivery_days: slaToDays(eta),
@@ -123,6 +130,7 @@ function mapProduct(
     variants: [],
     source: "quickcommerce",
     merchant,
+    brand,
   };
 }
 
@@ -132,37 +140,63 @@ const BEAUTY = ["Nykaa", "Amazon", "Flipkart"];
 const MAX_GROUP_PLATFORMS = 4;
 
 function pickPlatforms(available: string[], query: string, category?: string): string[] {
-  const haystack = `${category ?? ""} ${query}`.toLowerCase();
+  const cat = (category ?? "").toLowerCase();
+  const haystack = `${cat} ${query}`.toLowerCase();
   const prefer =
-    /lipstick|serum|makeup|perfume|skincare|beauty|nykaa/.test(haystack)
+    cat === "beauty" || /lipstick|serum|makeup|perfume|skincare|nykaa/.test(haystack)
       ? BEAUTY
-      : /kurta|saree|jeans|shirt|dress|clothing|fashion|myntra/.test(haystack)
+      : ["clothing", "ethnic", "footwear", "jewellery", "outerwear", "accessories"].includes(cat) ||
+          /kurta|kurti|saree|jeans|shirt|dress|shoe|chappal|umbrella|fashion|myntra/.test(haystack)
         ? FASHION
-        : /milk|atta|rice|oil|bread|egg|grocery|vegetable|fruit|snack|zepto|blinkit/.test(
-              haystack
-            ) || /grocery/.test(haystack)
+        : cat === "grocery" ||
+            /milk|atta|rice|oil|bread|egg|grocery|vegetable|fruit|snack|zepto|blinkit/.test(haystack)
           ? GROCERY
-          : [...GROCERY.slice(0, 3), "Amazon", "Flipkart"];
+          : FASHION;
 
   const chosen = prefer.filter((name) => available.includes(name)).slice(0, MAX_GROUP_PLATFORMS);
   return chosen.length > 0 ? chosen : available.slice(0, MAX_GROUP_PLATFORMS);
 }
 
 export async function searchQuickCommerceCatalog(
-  query: string,
+  constraints: ConstraintSet | string,
   category?: string
 ): Promise<Product[]> {
   const creds = credentials();
   if (!creds) return [];
 
-  const q = query.trim();
+  const parsed: ConstraintSet =
+    typeof constraints === "string"
+      ? { rawUtterance: constraints, searchQuery: constraints, category }
+      : constraints;
+  const q = catalogSearchQuery(parsed);
   if (!q) return [];
 
-  const platforms = pickPlatforms(creds.platforms, q, category);
-  const grouped = await groupSearch({ ...creds, platforms }, q, category);
-  if (grouped.length > 0) return grouped;
+  const platforms = pickPlatforms(creds.platforms, q, parsed.category);
+  const groceryOnly = platforms.every((platform) => GROCERY.includes(platform));
 
-  return singleSearch({ ...creds, platforms }, q, category);
+  async function fetchQuery(query: string): Promise<Product[]> {
+    let rows: Product[] = [];
+    if (groceryOnly) {
+      rows = await groupSearch({ ...creds, platforms }, query, parsed.category);
+    }
+    if (rows.length === 0) {
+      rows = await searchPlatforms({ ...creds, platforms }, query, parsed.category);
+    }
+    return rows;
+  }
+
+  let source = await fetchQuery(q);
+  if (source.length === 0 && parsed.productNoun) {
+    const simple = parsed.productNoun === "kurta" ? "kurti" : parsed.productNoun;
+    if (simple.toLowerCase() !== q.toLowerCase()) {
+      source = await fetchQuery(simple);
+    }
+  }
+  if (source.length === 0 && parsed.brand) {
+    source = await fetchQuery(`${parsed.brand} ${parsed.productNoun || q}`.trim());
+  }
+
+  return source;
 }
 
 async function groupSearch(
@@ -200,10 +234,22 @@ async function groupSearch(
     const mapped = rows
       .map((row) => mapProduct(row, platform, category))
       .filter((product): product is Product => Boolean(product))
-      .slice(0, 2);
+      .slice(0, 12);
     products.push(...mapped);
   }
   return products;
+}
+
+async function searchPlatforms(
+  creds: NonNullable<ReturnType<typeof credentials>>,
+  q: string,
+  category?: string
+): Promise<Product[]> {
+  const platforms = creds.platforms.slice(0, 2);
+  const batches = await Promise.all(
+    platforms.map((platform) => singleSearch({ ...creds, platforms: [platform] }, q, category))
+  );
+  return batches.flat();
 }
 
 async function singleSearch(
@@ -211,7 +257,7 @@ async function singleSearch(
   q: string,
   category?: string
 ): Promise<Product[]> {
-  const platform = process.env.QUICKCOMMERCE_PLATFORM?.trim() || creds.platforms[0] || "BlinkIt";
+  const platform = creds.platforms[0] || "BlinkIt";
   const url = new URL("https://api.quickcommerceapi.com/v1/search");
   url.searchParams.set("q", q);
   url.searchParams.set("platform", platform);
@@ -232,7 +278,7 @@ async function singleSearch(
   return rows
     .map((row) => mapProduct(row, platform, category))
     .filter((product): product is Product => Boolean(product))
-    .slice(0, 8);
+    .slice(0, 12);
 }
 
 async function fetchJson(

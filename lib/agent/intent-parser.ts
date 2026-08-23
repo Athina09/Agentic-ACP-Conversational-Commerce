@@ -1,5 +1,17 @@
+import {
+  extractAudience,
+  extractBrand,
+  extractProductNoun,
+  extractSearchQuery,
+  queryTokens,
+} from "@/lib/agent/search-query";
+
 export interface ConstraintSet {
+  searchQuery: string;
+  productNoun?: string;
+  audience?: "women" | "men";
   category?: string;
+  brand?: string;
   maxPrice?: number;
   occasion?: string;
   useCase?: string;
@@ -8,40 +20,124 @@ export interface ConstraintSet {
   rawUtterance: string;
 }
 
-/**
- * Extracts a structured constraint set from a buyer's natural language message.
- * Supports zero-dependency heuristic intent parsing and optional LLM integration
- * when OPENAI_API_KEY is present.
- */
-export async function parseIntent(utterance: string): Promise<ConstraintSet> {
-  const apiKey = process.env.OPENAI_API_KEY;
+const GROCERY =
+  /(milk|atta|dal|rice|grocery|groceries|bread|egg|curd|dahi|paneer|oil|ghee|sugar|salt|tea|coffee|biscuit|snack|vegetable|fruit|onion|tomato|potato)/i;
+const BEAUTY = /(lipstick|serum|makeup|perfume|sunscreen|skincare|moisturizer|shampoo|beauty|nykaa)/i;
+const ETHNIC = /(kurta|kurti|kurtis|saree|sari|lehenga|sherwani|ethnic|dupatta|salwar)/i;
+const JEWELLERY = /(jhumka|earring|jewellery|jewelry|necklace)/i;
+const FOOTWEAR =
+  /(shoe|footwear|boot|oxford|derby|sneaker|loafer|flip-flop|flipflop|hiker|slipper|chappal|kolhapuri|mojari|sandal|bellies|belly)/i;
+const OUTERWEAR = /(jacket|blazer|hoodie|outerwear|coat|poncho)/i;
+const ACCESSORIES = /(watch|sock|daypack|backpack|tie|umbrella|accessory|accessories)/i;
+const CLOTHING = /(tee|t-shirt|shirt|jeans|pant|chino|trouser|clothing|apparel|formals|dress)/i;
 
-  if (apiKey && apiKey.trim().length > 0) {
-    try {
-      const llmConstraint = await parseIntentWithLLM(utterance, apiKey);
-      if (llmConstraint) {
-        return llmConstraint;
-      }
-    } catch (err) {
-      console.warn("LLM intent parsing failed, falling back to heuristic parser:", err);
-    }
-  }
+function inferCategory(text: string): string | undefined {
+  if (GROCERY.test(text)) return "grocery";
+  if (BEAUTY.test(text)) return "beauty";
+  if (ETHNIC.test(text)) return "ethnic";
+  if (JEWELLERY.test(text)) return "jewellery";
+  if (FOOTWEAR.test(text)) return "footwear";
+  if (OUTERWEAR.test(text)) return "outerwear";
+  if (ACCESSORIES.test(text)) return "accessories";
+  if (CLOTHING.test(text)) return "clothing";
+  return undefined;
+}
 
-  return parseIntentHeuristic(utterance);
+function normalizeCategory(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  const value = raw.toLowerCase().trim();
+  if (["grocery", "groceries", "food"].includes(value)) return "grocery";
+  if (["beauty", "skincare", "makeup"].includes(value)) return "beauty";
+  if (["ethnic", "festive wear"].includes(value)) return "ethnic";
+  if (["jewellery", "jewelry"].includes(value)) return "jewellery";
+  if (["footwear", "shoes", "shoe"].includes(value)) return "footwear";
+  if (["outerwear"].includes(value)) return "outerwear";
+  if (["accessories", "accessory"].includes(value)) return "accessories";
+  if (["clothing", "apparel", "fashion", "clothes"].includes(value)) return "clothing";
+  if (["shopping", "general"].includes(value)) return "shopping";
+  return value;
 }
 
 /**
- * Rule/heuristic-based intent parser operating with zero external dependencies.
+ * ACP discover step: turn a buyer sentence into catalog search constraints.
+ * Product binding happens after live search — that is what keeps recommendations on-intent.
  */
+export async function parseIntent(
+  utterance: string,
+  previous?: ConstraintSet
+): Promise<ConstraintSet> {
+  const next = parseIntentHeuristic(utterance);
+  if (!previous) return next;
+  return mergeFollowUp(previous, next, utterance);
+}
+
+function isFollowUp(utterance: string, next: ConstraintSet, previous: ConstraintSet): boolean {
+  const text = utterance.toLowerCase();
+  if (
+    /\b(cheaper|sasta|lower|another|more|instead|today|tomorrow|cod|first|same)\b/.test(text)
+  ) {
+    return true;
+  }
+  if (next.productNoun && previous.productNoun && next.productNoun !== previous.productNoun) {
+    return false;
+  }
+  if (next.brand && previous.brand && next.brand !== previous.brand) {
+    return false;
+  }
+  return !next.productNoun || utterance.trim().split(/\s+/).length <= 5;
+}
+
+export function mergeFollowUp(
+  previous: ConstraintSet,
+  next: ConstraintSet,
+  utterance: string
+): ConstraintSet {
+  if (!isFollowUp(utterance, next, previous)) return next;
+
+  const text = utterance.toLowerCase();
+  let maxPrice = next.maxPrice ?? previous.maxPrice;
+  if (/\b(cheaper|sasta|lower)\b/.test(text)) {
+    const base = previous.maxPrice ?? next.maxPrice ?? 800;
+    maxPrice = Math.max(99, Math.round(base * 0.7));
+  }
+
+  const productNoun = next.productNoun ?? previous.productNoun;
+  const audience = next.audience ?? previous.audience;
+  const brand = next.brand ?? previous.brand;
+  const seen = new Set(queryTokens(previous.searchQuery));
+  if (productNoun) seen.add(productNoun);
+  if (audience) seen.add(audience);
+  if (brand) seen.add(brand);
+  const extraTokens = queryTokens(next.searchQuery).filter((token) => !seen.has(token));
+  const searchQuery = extraTokens.length
+    ? `${previous.searchQuery} ${extraTokens.join(" ")}`.trim()
+    : previous.searchQuery;
+
+  return {
+    ...previous,
+    audience,
+    brand,
+    productNoun,
+    category: next.category ?? previous.category,
+    occasion: next.occasion ?? previous.occasion,
+    maxPrice,
+    maxDeliveryDays: next.maxDeliveryDays ?? previous.maxDeliveryDays,
+    compatibility: next.compatibility ?? previous.compatibility,
+    rawUtterance: `${previous.rawUtterance}; ${utterance}`,
+    searchQuery,
+  };
+}
+
 export function parseIntentHeuristic(utterance: string): ConstraintSet {
   const text = utterance.toLowerCase();
   const constraints: ConstraintSet = {
     rawUtterance: utterance,
+    searchQuery: extractSearchQuery(utterance),
   };
 
-  // 1. Extract budget / maxPrice
-  // Handle formats like: under 2000, under rs 2000, under ₹2000, below 3000, less than 1500, 2k, budget of 2500
-  const kBudgetMatch = text.match(/(?:under|below|less than|max|budget of|within)\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)\s*k\b/i);
+  const kBudgetMatch = text.match(
+    /(?:under|below|less than|max|budget of|within)\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)\s*k\b/i
+  );
   if (kBudgetMatch) {
     constraints.maxPrice = parseFloat(kBudgetMatch[1]) * 1000;
   } else {
@@ -56,28 +152,28 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
     }
   }
 
-  // 2. Extract Category
-  if (/(milk|atta|dal|rice|grocery|groceries|bread|egg|curd|paneer|oil)/i.test(text)) {
-    constraints.category = "grocery";
-  } else if (/(kurta|saree|sari|lehenga|sherwani|ethnic|dupatta)/i.test(text)) {
-    constraints.category = "ethnic";
-  } else if (/(jhumka|earring|jewellery|jewelry|necklace)/i.test(text)) {
-    constraints.category = "jewellery";
-  } else if (
-    /(shoe|footwear|boot|oxford|derby|sneaker|loafer|flip-flop|flipflop|hiker|slipper|chappal|kolhapuri|mojari|sandal|bellies|belly)/i.test(
-      text
-    )
-  ) {
-    constraints.category = "footwear";
-  } else if (/(jacket|blazer|hoodie|outerwear|coat|poncho)/i.test(text)) {
-    constraints.category = "outerwear";
-  } else if (/(watch|sock|daypack|backpack|tie|umbrella|accessory|accessories)/i.test(text)) {
-    constraints.category = "accessories";
-  } else if (/(tee|t-shirt|shirt|pant|chino|trouser|clothing|apparel|formals)/i.test(text)) {
-    constraints.category = "clothing";
-  }
+  constraints.category = inferCategory(text);
+  constraints.brand = extractBrand(text);
+  constraints.audience = extractAudience(text);
+  constraints.productNoun = extractProductNoun(constraints.searchQuery);
 
-  // 3. Extract Occasion
+  const spokenNoun = /\bkurtis?\b/.test(text)
+    ? text.includes("kurti")
+      ? "kurti"
+      : "kurta"
+    : constraints.productNoun;
+  const extras = queryTokens(constraints.searchQuery).filter((token) => {
+    if (token === constraints.brand) return false;
+    if (token === constraints.audience) return false;
+    if (token === spokenNoun || token === constraints.productNoun) return false;
+    if (token === "kurti" || token === "kurta" || token === "kurtis") return false;
+    return true;
+  });
+  const rebuilt = [constraints.audience, constraints.brand, ...extras, spokenNoun]
+    .filter((part): part is string => Boolean(part))
+    .join(" ");
+  if (rebuilt && spokenNoun) constraints.searchQuery = rebuilt;
+
   if (/(interview|job interview|panel|placement)/i.test(text)) {
     constraints.occasion = "interview";
   } else if (/(diwali|deepavali|festive|navratri|eid|puja|pooja|durga)/i.test(text)) {
@@ -102,31 +198,21 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
     constraints.occasion = "outdoor";
   }
 
-  // 4. Extract Use Case
   if (constraints.occasion && constraints.category) {
     constraints.useCase = `${constraints.occasion} ${constraints.category}`;
   } else if (constraints.occasion) {
     constraints.useCase = `${constraints.occasion} use`;
-  } else if (/(protect|rain|commute|travel|walk|run|hike|climb)/i.test(text)) {
-    const match = text.match(/(?:for|to)\s+([a-z0-9\s]+?)(?:under|below|with|fast|urgently|$)/i);
-    constraints.useCase = match ? match[1].trim() : "general merchandise";
   }
 
-  // 5. Extract Timing / Urgency (maxDeliveryDays)
   if (/\b(aaj|same day)\b/i.test(text)) {
     constraints.maxDeliveryDays = 1;
   } else if (/\b(kal tak|kal|tomorrow|next[- ]day)\b/i.test(text)) {
     constraints.maxDeliveryDays = 1;
   } else if (/(urgent|asap|fast|quick|express|immediately|soon)/i.test(text)) {
     const daysMatch = text.match(/(?:within|in|under)\s*(\d+)\s*day/i);
-    if (daysMatch) {
-      constraints.maxDeliveryDays = parseInt(daysMatch[1], 10);
-    } else {
-      constraints.maxDeliveryDays = 3;
-    }
+    constraints.maxDeliveryDays = daysMatch ? parseInt(daysMatch[1], 10) : 1;
   }
 
-  // 6. Extract Compatibility / Feature Requirements
   const compatibilities: string[] = [];
   const featureKeywords = [
     "waterproof",
@@ -136,6 +222,7 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
     "lightweight",
     "breathable",
     "leather",
+    "cotton",
     "quick-dry",
     "quick dry",
     "fleece",
@@ -157,53 +244,84 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
   return constraints;
 }
 
+function mergeIntent(heuristic: ConstraintSet, llm: ConstraintSet): ConstraintSet {
+  const searchQuery = llm.searchQuery || heuristic.searchQuery;
+  return {
+    rawUtterance: heuristic.rawUtterance,
+    searchQuery,
+    productNoun: extractProductNoun(searchQuery) || heuristic.productNoun || llm.productNoun,
+    category: heuristic.category ?? llm.category,
+    brand: heuristic.brand || llm.brand,
+    maxPrice: heuristic.maxPrice ?? llm.maxPrice,
+    occasion: heuristic.occasion ?? llm.occasion,
+    useCase: llm.useCase || heuristic.useCase,
+    maxDeliveryDays: heuristic.maxDeliveryDays ?? llm.maxDeliveryDays,
+    compatibility: heuristic.compatibility ?? llm.compatibility,
+  };
+}
+
 async function parseIntentWithLLM(utterance: string, apiKey: string): Promise<ConstraintSet | null> {
-  const prompt = `Extract buyer constraints from the following user query for an Indian e-commerce catalogue (INR, GST-inclusive).
-Catalogue categories: ["footwear", "outerwear", "accessories", "clothing", "ethnic", "jewellery"].
-Catalogue occasions: ["rainy season", "monsoon", "trek", "outdoor", "travel", "office", "interview", "formal", "casual", "beach", "summer", "winter", "weekend", "wedding", "festive", "diwali", "puja", "navratri", "college"].
+  const prompt = `You parse buyer intent for an ACP shopping agent in India (INR, GST-inclusive).
+The next step is a live catalog search (QuickCommerce / UCP catalog.search). Return keywords a store search box would accept.
 
 User query: "${utterance}"
 
-Return ONLY a JSON object with these fields:
-- category: (string or null)
-- maxPrice: (number or null)
-- occasion: (string or null)
-- useCase: (string or null)
-- maxDeliveryDays: (number or null)
-- compatibility: (array of strings or null)
-- rawUtterance: "${utterance}"
-`;
+Return ONLY JSON:
+- searchQuery: 1-6 product keywords. No budget, city, delivery, or "I need". Examples: "milk", "amul milk", "cotton kurta", "formal shoes"
+- productNoun: the item type only, e.g. milk, kurta, shoes
+- category: grocery | beauty | clothing | ethnic | footwear | jewellery | accessories | outerwear | shopping | null
+- brand: string or null. Use it when the shopper named a brand.
+- maxPrice: number in rupees or null
+- occasion: string or null
+- useCase: string or null
+- maxDeliveryDays: number or null
+- compatibility: string[] or null`;
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-3.5-turbo",
-      messages: [{ role: "user", content: prompt }],
-      temperature: 0,
-      response_format: { type: "json_object" },
-    }),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: "gpt-3.5-turbo",
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0,
+        response_format: { type: "json_object" },
+      }),
+    });
 
-  if (!res.ok) {
-    return null;
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    const content = data.choices?.[0]?.message?.content;
+    if (!content) return null;
+
+    const parsed = JSON.parse(content) as Record<string, unknown>;
+    const searchQuery =
+      typeof parsed.searchQuery === "string" ? extractSearchQuery(parsed.searchQuery) : extractSearchQuery(utterance);
+
+    return {
+      rawUtterance: utterance,
+      searchQuery,
+      productNoun:
+        typeof parsed.productNoun === "string" ? extractProductNoun(parsed.productNoun) : undefined,
+      category: normalizeCategory(typeof parsed.category === "string" ? parsed.category : null),
+      brand: typeof parsed.brand === "string" && parsed.brand.trim() ? parsed.brand.trim() : undefined,
+      maxPrice: typeof parsed.maxPrice === "number" && parsed.maxPrice > 0 ? parsed.maxPrice : undefined,
+      occasion: typeof parsed.occasion === "string" ? parsed.occasion : undefined,
+      useCase: typeof parsed.useCase === "string" ? parsed.useCase : undefined,
+      maxDeliveryDays:
+        typeof parsed.maxDeliveryDays === "number" ? parsed.maxDeliveryDays : undefined,
+      compatibility: Array.isArray(parsed.compatibility)
+        ? parsed.compatibility.filter((item): item is string => typeof item === "string")
+        : undefined,
+    };
+  } finally {
+    clearTimeout(timer);
   }
-
-  const data = await res.json();
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) return null;
-
-  const parsed = JSON.parse(content);
-  return {
-    category: parsed.category || undefined,
-    maxPrice: typeof parsed.maxPrice === "number" ? parsed.maxPrice : undefined,
-    occasion: parsed.occasion || undefined,
-    useCase: parsed.useCase || undefined,
-    maxDeliveryDays: typeof parsed.maxDeliveryDays === "number" ? parsed.maxDeliveryDays : undefined,
-    compatibility: Array.isArray(parsed.compatibility) ? parsed.compatibility : undefined,
-    rawUtterance: utterance,
-  };
 }

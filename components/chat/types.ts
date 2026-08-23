@@ -6,8 +6,10 @@ export type ChatMessage =
   | {
       id: string;
       role: "assistant";
+      reply?: string;
       constraints?: ConstraintSet;
       candidates?: Candidate[];
+      followUps?: string[];
       error?: string;
     }
   | { id: string; role: "loading" };
