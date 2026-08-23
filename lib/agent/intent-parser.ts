@@ -57,30 +57,44 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
   }
 
   // 2. Extract Category
-  if (/(shoe|footwear|boot|oxford|derby|sneaker|loafer|flip-flop|flipflop|hiker|slipper)/i.test(text)) {
+  if (/(milk|atta|dal|rice|grocery|groceries|bread|egg|curd|paneer|oil)/i.test(text)) {
+    constraints.category = "grocery";
+  } else if (/(kurta|saree|sari|lehenga|sherwani|ethnic|dupatta)/i.test(text)) {
+    constraints.category = "ethnic";
+  } else if (/(jhumka|earring|jewellery|jewelry|necklace)/i.test(text)) {
+    constraints.category = "jewellery";
+  } else if (
+    /(shoe|footwear|boot|oxford|derby|sneaker|loafer|flip-flop|flipflop|hiker|slipper|chappal|kolhapuri|mojari|sandal|bellies|belly)/i.test(
+      text
+    )
+  ) {
     constraints.category = "footwear";
   } else if (/(jacket|blazer|hoodie|outerwear|coat|poncho)/i.test(text)) {
     constraints.category = "outerwear";
-  } else if (/(sock|daypack|backpack|tie|umbrella|accessory|accessories)/i.test(text)) {
+  } else if (/(watch|sock|daypack|backpack|tie|umbrella|accessory|accessories)/i.test(text)) {
     constraints.category = "accessories";
-  } else if (/(tee|t-shirt|shirt|pant|chino|trouser|clothing|apparel)/i.test(text)) {
+  } else if (/(tee|t-shirt|shirt|pant|chino|trouser|clothing|apparel|formals)/i.test(text)) {
     constraints.category = "clothing";
   }
 
   // 3. Extract Occasion
-  if (/(interview|job interview|panel)/i.test(text)) {
+  if (/(interview|job interview|panel|placement)/i.test(text)) {
     constraints.occasion = "interview";
+  } else if (/(diwali|deepavali|festive|navratri|eid|puja|pooja|durga)/i.test(text)) {
+    constraints.occasion = "festive";
   } else if (/(trek|trekking|hike|hiking|trail)/i.test(text)) {
     constraints.occasion = "trek";
   } else if (/(rain|rainy|monsoon|shower|downpour)/i.test(text)) {
-    constraints.occasion = "rainy season";
+    constraints.occasion = "monsoon";
   } else if (/(office|work|desk|corporate)/i.test(text)) {
     constraints.occasion = "office";
-  } else if (/(formal|black-tie|black tie)/i.test(text)) {
+  } else if (/(formal|formals|black-tie|black tie)/i.test(text)) {
     constraints.occasion = "formal";
+  } else if (/(college|campus|hostel)/i.test(text)) {
+    constraints.occasion = "college";
   } else if (/(beach|pool)/i.test(text)) {
     constraints.occasion = "beach";
-  } else if (/(wedding)/i.test(text)) {
+  } else if (/(wedding|sangeet|reception)/i.test(text)) {
     constraints.occasion = "wedding";
   } else if (/(casual|weekend)/i.test(text)) {
     constraints.occasion = "casual";
@@ -99,7 +113,11 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
   }
 
   // 5. Extract Timing / Urgency (maxDeliveryDays)
-  if (/(urgent|asap|fast|quick|express|immediately|soon|tomorrow)/i.test(text)) {
+  if (/\b(aaj|same day)\b/i.test(text)) {
+    constraints.maxDeliveryDays = 1;
+  } else if (/\b(kal tak|kal|tomorrow|next[- ]day)\b/i.test(text)) {
+    constraints.maxDeliveryDays = 1;
+  } else if (/(urgent|asap|fast|quick|express|immediately|soon)/i.test(text)) {
     const daysMatch = text.match(/(?:within|in|under)\s*(\d+)\s*day/i);
     if (daysMatch) {
       constraints.maxDeliveryDays = parseInt(daysMatch[1], 10);
@@ -140,9 +158,9 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
 }
 
 async function parseIntentWithLLM(utterance: string, apiKey: string): Promise<ConstraintSet | null> {
-  const prompt = `Extract buyer constraints from the following user query for an e-commerce catalogue.
-Catalogue categories: ["footwear", "outerwear", "accessories", "clothing"].
-Catalogue occasions: ["rainy season", "trek", "outdoor", "travel", "office", "interview", "formal", "casual", "beach", "summer", "winter", "weekend", "wedding"].
+  const prompt = `Extract buyer constraints from the following user query for an Indian e-commerce catalogue (INR, GST-inclusive).
+Catalogue categories: ["footwear", "outerwear", "accessories", "clothing", "ethnic", "jewellery"].
+Catalogue occasions: ["rainy season", "monsoon", "trek", "outdoor", "travel", "office", "interview", "formal", "casual", "beach", "summer", "winter", "weekend", "wedding", "festive", "diwali", "puja", "navratri", "college"].
 
 User query: "${utterance}"
 

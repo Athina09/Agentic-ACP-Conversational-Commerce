@@ -78,3 +78,38 @@ curl -X POST http://localhost:3000/api/discover \
   -d '{"utterance": "I need formal shoes for a job interview under 3000"}'
 ```
 
+## Universal Commerce Protocol (UCP)
+
+This app implements the [UCP](https://github.com/universal-commerce-protocol/ucp) REST checkout capability ([spec](https://ucp.dev/2026-04-08/specification/checkout-rest/)). Agents discover the store, then create and complete checkout sessions against the catalogue.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/.well-known/ucp` | Business profile (discovery) |
+| GET | `/api/ucp/catalog` | Catalogue as UCP items (price in paise) |
+| POST | `/api/ucp/checkout-sessions` | Create checkout |
+| GET | `/api/ucp/checkout-sessions/{id}` | Read checkout |
+| PUT | `/api/ucp/checkout-sessions/{id}` | Replace items / buyer |
+| POST | `/api/ucp/checkout-sessions/{id}/complete` | Place order (mocked payment) |
+| POST | `/api/ucp/checkout-sessions/{id}/cancel` | Cancel session |
+
+```bash
+# 1. Discover the merchant
+curl http://localhost:3000/.well-known/ucp
+
+# 2. Create a checkout (status will be incomplete until buyer.email is set)
+curl -X POST http://localhost:3000/api/ucp/checkout-sessions \
+  -H "Content-Type: application/json" \
+  -H 'UCP-Agent: profile="https://agent.example/profile"' \
+  -d '{"line_items":[{"item":{"id":"p-oxford-black"},"quantity":1}]}'
+
+# 3. Add buyer email so the session becomes ready_for_complete
+curl -X PUT http://localhost:3000/api/ucp/checkout-sessions/chk_REPLACE_ME \
+  -H "Content-Type: application/json" \
+  -d '{"buyer":{"email":"jane@example.com","first_name":"Jane","last_name":"Doe"},"line_items":[{"item":{"id":"p-oxford-black"},"quantity":1}]}'
+
+# 4. Complete (demo — no real charge)
+curl -X POST http://localhost:3000/api/ucp/checkout-sessions/chk_REPLACE_ME/complete
+```
+
+Prices in UCP responses are **INR minor units** (paise). ₹3,499 is `349900`. Payment is mocked (`dev.ucp.mock_payment`). Sessions live in memory and reset when the server restarts.
+

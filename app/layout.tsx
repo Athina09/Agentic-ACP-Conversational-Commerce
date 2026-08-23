@@ -14,9 +14,9 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Conversational Commerce Demo",
+  title: "ACP Mart — Shop India in chat",
   description:
-    "ACP shopping agent — ask for products in natural language and check out in chat.",
+    "Conversational shopping for India. Ask in everyday English, see GST-inclusive ₹ prices, and pay with UPI or COD.",
 };
 
 export default function RootLayout({
@@ -25,7 +25,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en-IN">
       <body
         className={`${geistSans.className} ${geistSans.variable} ${geistMono.variable} min-h-dvh bg-background antialiased`}
       >

@@ -4,7 +4,7 @@ export async function POST() {
   return NextResponse.json(
     {
       error:
-        "Not implemented. Checkout session create/update/complete/cancel arrives on Day 3.",
+        "Use the UCP checkout API at POST /api/ucp/checkout-sessions. See GET /.well-known/ucp.",
     },
     { status: 501 }
   );

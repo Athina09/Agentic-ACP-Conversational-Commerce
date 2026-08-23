@@ -1,5 +1,6 @@
 import { Product } from "@/lib/catalog";
 import { ConstraintSet } from "@/lib/agent/intent-parser";
+import { formatINR } from "@/lib/india";
 
 export interface Candidate {
   product: Product;
@@ -69,32 +70,46 @@ export function selectCandidates(
     if (constraints.maxPrice !== undefined && constraints.maxPrice > 0) {
       if (product.price <= constraints.maxPrice) {
         score += 20;
-        reasoningParts.push(`Priced within budget at ₹${product.price}`);
+        reasoningParts.push(`Within budget at ${formatINR(product.price)}`);
       } else {
         const delta = product.price - constraints.maxPrice;
         score -= Math.min(30, Math.floor(delta / 100));
-        tradeoffParts.push(`Exceeds budget of ₹${constraints.maxPrice} by ₹${delta}`);
+        tradeoffParts.push(
+          `Exceeds budget of ${formatINR(constraints.maxPrice)} by ${formatINR(delta)}`
+        );
       }
     } else {
-      reasoningParts.push(`Priced at ₹${product.price}`);
+      reasoningParts.push(`Priced at ${formatINR(product.price)} (GST included)`);
     }
 
     // Delivery urgency match
     if (constraints.maxDeliveryDays !== undefined) {
       if (product.delivery_days <= constraints.maxDeliveryDays) {
         score += 15;
-        reasoningParts.push(`Fast delivery in ${product.delivery_days} days`);
+        reasoningParts.push(
+          product.delivery_days <= 1
+            ? "Tomorrow delivery to most metros"
+            : `Delivery in ${product.delivery_days} days across India`
+        );
       } else {
         score -= 10;
         tradeoffParts.push(
-          `Delivery takes ${product.delivery_days} days (longer than ${constraints.maxDeliveryDays} days target)`
+          `Delivery takes ${product.delivery_days} days (longer than ${constraints.maxDeliveryDays} days)`
         );
       }
     }
 
-    // Low stock indicator
-    if (product.stock <= 15) {
-      tradeoffParts.push(`Low stock (${product.stock} items remaining)`);
+    if (product.cod) {
+      reasoningParts.push("COD available");
+    }
+
+    if (product.source === "dummyjson" || product.source === "quickcommerce") {
+      score += 12;
+      reasoningParts.push("Live merchant photo");
+    }
+
+    if (product.source !== "quickcommerce" && product.stock > 0 && product.stock <= 8) {
+      tradeoffParts.push(`Only ${product.stock} left`);
     }
 
     // Fallback reasoning if no specific points matched
