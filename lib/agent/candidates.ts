@@ -1,7 +1,8 @@
 import { Product } from "@/lib/catalog";
 import { ConstraintSet } from "@/lib/agent/intent-parser";
-import { bindProductsToIntent, intentFitScore } from "@/lib/agent/bind-intent";
+import { keepRelevantProducts, intentFitScore } from "@/lib/agent/bind-intent";
 import { catalogSearchQuery } from "@/lib/agent/search-query";
+import { arrivesBy } from "@/lib/agent/delivery";
 import { formatINR } from "@/lib/india";
 
 export interface Candidate {
@@ -9,6 +10,11 @@ export interface Candidate {
   score: number;
   reasoning: string;
   tradeoff?: string;
+  pros?: string[];
+  cons?: string[];
+  suitScore?: number;
+  suitWhy?: string;
+  suitsYou?: boolean;
 }
 
 export function selectCandidates(
@@ -17,10 +23,16 @@ export function selectCandidates(
   limit: number = 4
 ): Candidate[] {
   const query = catalogSearchQuery(constraints);
-  const bound = bindProductsToIntent(
-    products.filter((product) => product.stock > 0),
-    constraints
-  );
+  const relevant = keepRelevantProducts(products, constraints);
+  const storeHits = constraints.preferredMerchant
+    ? relevant.filter((product) =>
+        `${product.merchant ?? ""} ${product.ships_from ?? ""}`
+          .toLowerCase()
+          .includes(constraints.preferredMerchant!.toLowerCase())
+      )
+    : [];
+  const bound = storeHits.length > 0 ? storeHits : relevant;
+  if (bound.length === 0) return [];
 
   const candidates: Candidate[] = bound.map((product) => {
     let score = 10 + intentFitScore(product, constraints);
@@ -47,6 +59,40 @@ export function selectCandidates(
 
     if (constraints.occasion && product.occasion_tags.includes(constraints.occasion)) {
       reasoningParts.push(constraints.occasion);
+    }
+
+    if (product.source === "quickcommerce") {
+      score += 16;
+      reasoningParts.push(product.merchant ? `Live on ${product.merchant}` : "Live listing");
+    }
+
+    if (constraints.preferredMerchant) {
+      const store = `${product.merchant ?? ""} ${product.ships_from ?? ""}`.toLowerCase();
+      if (store.includes(constraints.preferredMerchant.toLowerCase())) {
+        score += 28;
+        reasoningParts.push(constraints.preferredMerchant);
+      } else {
+        score -= 18;
+      }
+    }
+
+    if (constraints.deliverBy) {
+      const by = new Date(`${constraints.deliverBy}T00:00:00`);
+      if (arrivesBy(product, by)) {
+        score += 24;
+        reasoningParts.push(`By ${product.eta || constraints.deliverBy}`);
+      } else {
+        score -= 16;
+        tradeoffParts.push("Arrives after you asked");
+      }
+    } else if (constraints.maxDeliveryDays) {
+      if (product.delivery_days <= constraints.maxDeliveryDays) {
+        score += 22;
+        reasoningParts.push("Faster delivery");
+      } else {
+        score -= 12;
+        tradeoffParts.push("Slower than you asked");
+      }
     }
 
     if (product.eta) {

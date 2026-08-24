@@ -3,8 +3,16 @@ import {
   extractBrand,
   extractProductNoun,
   extractSearchQuery,
+  looksLikeFootwear,
   queryTokens,
 } from "@/lib/agent/search-query";
+import {
+  daysUntil,
+  looksLikeDeliveryFollowUp,
+  parseDeliverByDate,
+  toIsoDay,
+} from "@/lib/agent/delivery";
+import { completeChat, stripJsonFences } from "@/lib/chat/llm-client";
 
 export interface ConstraintSet {
   searchQuery: string;
@@ -16,6 +24,8 @@ export interface ConstraintSet {
   occasion?: string;
   useCase?: string;
   maxDeliveryDays?: number;
+  deliverBy?: string;
+  preferredMerchant?: string;
   compatibility?: string[];
   rawUtterance: string;
 }
@@ -26,7 +36,7 @@ const BEAUTY = /(lipstick|serum|makeup|perfume|sunscreen|skincare|moisturizer|sh
 const ETHNIC = /(kurta|kurti|kurtis|saree|sari|lehenga|sherwani|ethnic|dupatta|salwar)/i;
 const JEWELLERY = /(jhumka|earring|jewellery|jewelry|necklace)/i;
 const FOOTWEAR =
-  /(shoe|footwear|boot|oxford|derby|sneaker|loafer|flip-flop|flipflop|hiker|slipper|chappal|kolhapuri|mojari|sandal|bellies|belly)/i;
+  /(shoe|footwear|boot|oxford|derby|sneaker|loafer|flip-flop|flipflop|hiker|slipper|chappal|kolhapuri|mojari|sandal|bellies|belly|lace[- ]?up)/i;
 const OUTERWEAR = /(jacket|blazer|hoodie|outerwear|coat|poncho)/i;
 const ACCESSORIES = /(watch|sock|daypack|backpack|tie|umbrella|accessory|accessories)/i;
 const CLOTHING = /(tee|t-shirt|shirt|jeans|pant|chino|trouser|clothing|apparel|formals|dress)/i;
@@ -34,9 +44,9 @@ const CLOTHING = /(tee|t-shirt|shirt|jeans|pant|chino|trouser|clothing|apparel|f
 function inferCategory(text: string): string | undefined {
   if (GROCERY.test(text)) return "grocery";
   if (BEAUTY.test(text)) return "beauty";
-  if (ETHNIC.test(text)) return "ethnic";
+  if (looksLikeFootwear(text) || FOOTWEAR.test(text)) return "footwear";
+  if (ETHNIC.test(text) && !/\b(bodycon|dress)\b/i.test(text)) return "ethnic";
   if (JEWELLERY.test(text)) return "jewellery";
-  if (FOOTWEAR.test(text)) return "footwear";
   if (OUTERWEAR.test(text)) return "outerwear";
   if (ACCESSORIES.test(text)) return "accessories";
   if (CLOTHING.test(text)) return "clothing";
@@ -58,6 +68,27 @@ function normalizeCategory(raw?: string | null): string | undefined {
   return value;
 }
 
+function extractPreferredMerchant(text: string): string | undefined {
+  const match =
+    text.match(/\bfrom\s+(amazon|flipkart|myntra|nykaa|zepto|blinkit|swiggy|bigbasket|jiomart)\b/i) ||
+    (/\bfaster\b/.test(text)
+      ? text.match(/\b(amazon|flipkart|myntra|nykaa|zepto|blinkit)\b/i)
+      : null);
+  if (!match) return undefined;
+  const names: Record<string, string> = {
+    amazon: "Amazon",
+    flipkart: "Flipkart",
+    myntra: "Myntra",
+    nykaa: "Nykaa",
+    zepto: "Zepto",
+    blinkit: "BlinkIt",
+    swiggy: "Swiggy",
+    bigbasket: "BigBasket",
+    jiomart: "JioMart",
+  };
+  return names[match[1].toLowerCase()];
+}
+
 /**
  * ACP discover step: turn a buyer sentence into catalog search constraints.
  * Product binding happens after live search — that is what keeps recommendations on-intent.
@@ -74,11 +105,25 @@ export async function parseIntent(
 function isFollowUp(utterance: string, next: ConstraintSet, previous: ConstraintSet): boolean {
   const text = utterance.toLowerCase();
   if (
-    /\b(cheaper|sasta|lower|another|more|instead|today|tomorrow|cod|first|same)\b/.test(text)
+    /\b(cheaper|sasta|lower|another|more|instead|cod|first|same|again|that one|this one|those|the other|compare|pros|cons|suits me|suit me|better|faster|fastest|delivery|deliver|arrive)\b/.test(
+      text
+    )
+  ) {
+    return !/\b(party|parties|wedding|sangeet|interview|diwali|shaadi)\b/.test(text);
+  }
+  if (
+    looksLikeDeliveryFollowUp(utterance) ||
+    /\b(delivery|deliver|arrive)\b/.test(text)
   ) {
     return true;
   }
   if (next.productNoun && previous.productNoun && next.productNoun !== previous.productNoun) {
+    return false;
+  }
+  if (next.category && previous.category && next.category !== previous.category) {
+    return false;
+  }
+  if (looksLikeFootwear(utterance) || /\b(shoes?|oxfords?|footwear|milk|kurti|kurta|saree)\b/.test(text)) {
     return false;
   }
   if (next.brand && previous.brand && next.brand !== previous.brand) {
@@ -108,7 +153,34 @@ export function mergeFollowUp(
   if (productNoun) seen.add(productNoun);
   if (audience) seen.add(audience);
   if (brand) seen.add(brand);
-  const extraTokens = queryTokens(next.searchQuery).filter((token) => !seen.has(token));
+  const FOLLOW_NOISE = new Set([
+    "faster",
+    "fastest",
+    "amazon",
+    "flipkart",
+    "myntra",
+    "nykaa",
+    "zepto",
+    "blinkit",
+    "need",
+    "delivery",
+    "deliver",
+    "august",
+    "aug",
+    "january",
+    "february",
+    "march",
+    "april",
+    "june",
+    "july",
+    "september",
+    "october",
+    "november",
+    "december",
+  ]);
+  const extraTokens = queryTokens(next.searchQuery).filter(
+    (token) => !seen.has(token) && !FOLLOW_NOISE.has(token) && !/^\d+$/.test(token)
+  );
   const searchQuery = extraTokens.length
     ? `${previous.searchQuery} ${extraTokens.join(" ")}`.trim()
     : previous.searchQuery;
@@ -122,6 +194,8 @@ export function mergeFollowUp(
     occasion: next.occasion ?? previous.occasion,
     maxPrice,
     maxDeliveryDays: next.maxDeliveryDays ?? previous.maxDeliveryDays,
+    deliverBy: next.deliverBy ?? previous.deliverBy,
+    preferredMerchant: next.preferredMerchant ?? previous.preferredMerchant,
     compatibility: next.compatibility ?? previous.compatibility,
     rawUtterance: `${previous.rawUtterance}; ${utterance}`,
     searchQuery,
@@ -156,6 +230,14 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
   constraints.brand = extractBrand(text);
   constraints.audience = extractAudience(text);
   constraints.productNoun = extractProductNoun(constraints.searchQuery);
+  constraints.preferredMerchant = extractPreferredMerchant(text);
+  if (looksLikeFootwear(utterance)) {
+    constraints.category = "footwear";
+    constraints.productNoun = "shoes";
+    if (!/\bshoes?\b/i.test(constraints.searchQuery)) {
+      constraints.searchQuery = `shoes ${constraints.searchQuery}`.trim();
+    }
+  }
 
   const spokenNoun = /\bkurtis?\b/.test(text)
     ? text.includes("kurti")
@@ -176,7 +258,7 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
 
   if (/(interview|job interview|panel|placement)/i.test(text)) {
     constraints.occasion = "interview";
-  } else if (/(diwali|deepavali|festive|navratri|eid|puja|pooja|durga)/i.test(text)) {
+  } else if (/(diwali|deepavali|festive|navratri|eid|puja|pooja|durga|part+y|parties|club|night out)/i.test(text)) {
     constraints.occasion = "festive";
   } else if (/(trek|trekking|hike|hiking|trail)/i.test(text)) {
     constraints.occasion = "trek";
@@ -206,11 +288,20 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
 
   if (/\b(aaj|same day)\b/i.test(text)) {
     constraints.maxDeliveryDays = 1;
+  } else if (/\b(?:in|within)\s*(?:a|1|one)\s*days?\b/.test(text)) {
+    constraints.maxDeliveryDays = 1;
   } else if (/\b(kal tak|kal|tomorrow|next[- ]day)\b/i.test(text)) {
     constraints.maxDeliveryDays = 1;
   } else if (/(urgent|asap|fast|quick|express|immediately|soon)/i.test(text)) {
     const daysMatch = text.match(/(?:within|in|under)\s*(\d+)\s*day/i);
     constraints.maxDeliveryDays = daysMatch ? parseInt(daysMatch[1], 10) : 1;
+  }
+
+  const deliverBy = parseDeliverByDate(utterance);
+  if (deliverBy) {
+    constraints.deliverBy = toIsoDay(deliverBy);
+    const days = daysUntil(deliverBy);
+    constraints.maxDeliveryDays = days < 1 ? 1 : days;
   }
 
   const compatibilities: string[] = [];
@@ -256,6 +347,8 @@ export function mergeIntent(heuristic: ConstraintSet, llm: ConstraintSet): Const
     occasion: heuristic.occasion ?? llm.occasion,
     useCase: llm.useCase || heuristic.useCase,
     maxDeliveryDays: heuristic.maxDeliveryDays ?? llm.maxDeliveryDays,
+    deliverBy: heuristic.deliverBy ?? llm.deliverBy,
+    preferredMerchant: heuristic.preferredMerchant ?? llm.preferredMerchant,
     compatibility: heuristic.compatibility ?? llm.compatibility,
   };
 }
@@ -277,31 +370,17 @@ Return ONLY JSON:
 - maxDeliveryDays: number or null
 - compatibility: string[] or null`;
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      signal: controller.signal,
-      body: JSON.stringify({
-        model: "gpt-3.5-turbo",
-        messages: [{ role: "user", content: prompt }],
-        temperature: 0,
-        response_format: { type: "json_object" },
-      }),
+    const content = await completeChat({
+      apiKey,
+      timeoutMs: 8000,
+      json: true,
+      temperature: 0,
+      messages: [{ role: "user", content: prompt }],
     });
-
-    if (!res.ok) return null;
-
-    const data = await res.json();
-    const content = data.choices?.[0]?.message?.content;
     if (!content) return null;
 
-    const parsed = JSON.parse(content) as Record<string, unknown>;
+    const parsed = JSON.parse(stripJsonFences(content)) as Record<string, unknown>;
     const searchQuery =
       typeof parsed.searchQuery === "string" ? extractSearchQuery(parsed.searchQuery) : extractSearchQuery(utterance);
 
@@ -321,7 +400,7 @@ Return ONLY JSON:
         ? parsed.compatibility.filter((item): item is string => typeof item === "string")
         : undefined,
     };
-  } finally {
-    clearTimeout(timer);
+  } catch {
+    return null;
   }
 }

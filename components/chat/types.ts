@@ -11,5 +11,6 @@ export type ChatMessage =
       candidates?: Candidate[];
       followUps?: string[];
       error?: string;
+      compareView?: boolean;
     }
   | { id: string; role: "loading" };

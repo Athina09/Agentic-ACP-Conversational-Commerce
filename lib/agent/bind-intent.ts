@@ -4,6 +4,7 @@ import {
   catalogSearchQuery,
   containsTerm,
   extractProductNoun,
+  looksLikeFootwear,
   queryTokens,
 } from "@/lib/agent/search-query";
 
@@ -17,8 +18,8 @@ const NOUN_ALIASES: Record<string, string[]> = {
   saree: ["saree", "sari", "sarees"],
   jeans: ["jeans", "denim"],
   shirt: ["shirt", "shirts"],
-  shoes: ["shoe", "shoes", "oxford", "derby", "loafer", "brogue"],
-  shoe: ["shoe", "shoes", "oxford", "derby", "loafer", "brogue"],
+  shoes: ["shoe", "shoes", "oxford", "derby", "loafer", "brogue", "lace-up", "lace"],
+  shoe: ["shoe", "shoes", "oxford", "derby", "loafer", "brogue", "lace-up", "lace"],
   chappal: ["chappal", "chappals", "slipper", "slippers", "kolhapuri"],
   sandal: ["sandal", "sandals"],
   umbrella: ["umbrella"],
@@ -108,7 +109,27 @@ function hasForbidden(product: Product, constraints: ConstraintSet): boolean {
   if (!/\b(boy|boys|girl|girls|kid|kids|baby|infant|child)\b/.test(asked)) {
     if (/\b(boys|girls|kids|kid's|baby|infant)\b/.test(hay)) return true;
   }
+  if (isMilkAsk(constraints)) {
+    const sides =
+      /\b(condensed|mithai|mate|flavoured|flavored|kesar|chocolate|badam|shake|lassi|buttermilk|whey|rabri|peda|ice.?cream|milkshake|paneer|curd|dahi|ghee)\b/i;
+    if (sides.test(hay) && !sides.test(asked)) return true;
+    if (!containsTerm(`${product.name} ${product.brand ?? ""}`, "milk")) return true;
+  }
+  const noun = constraints.productNoun || extractProductNoun(catalogSearchQuery(constraints));
+  if (noun === "shoes" || noun === "shoe" || looksLikeFootwear(asked)) {
+    if (/\b(kurti|kurta|saree|sari|lehenga|dress|top|blouse)\b/.test(hay)) return true;
+  }
+  if (/\b(bodycon|dress)\b/.test(asked) && !looksLikeFootwear(asked)) {
+    if (/\b(kurti|kurta|saree|sari|oxford|shoe)\b/.test(hay) && !/\b(bodycon|dress)\b/.test(hay)) {
+      return true;
+    }
+  }
   return false;
+}
+
+function isMilkAsk(constraints: ConstraintSet): boolean {
+  const noun = constraints.productNoun || extractProductNoun(catalogSearchQuery(constraints));
+  return noun === "milk" || containsTerm(askedText(constraints), "milk");
 }
 
 function matchesFormal(product: Product): boolean {
@@ -217,6 +238,23 @@ export function bindProductsToIntent(products: Product[], constraints: Constrain
   const rankedPool = withMods.length > 0 ? withMods : pool;
   return [...rankedPool].sort(
     (a, b) => intentFitScore(b, constraints) - intentFitScore(a, constraints)
+  );
+}
+
+export function keepRelevantProducts(products: Product[], constraints: ConstraintSet): Product[] {
+  const live = products.filter(
+    (product) => product.source === "quickcommerce" && product.stock > 0 && product.price > 0
+  );
+  const bound = bindProductsToIntent(live, constraints);
+  if (bound.length > 0) return bound;
+
+  const tokens = queryTokens(catalogSearchQuery(constraints)).filter(
+    (token) => !["women", "woman", "womens", "men", "mens", "ladies"].includes(token)
+  );
+  const head = tokens[tokens.length - 1];
+  if (!head || head.length < 3) return [];
+  return live.filter(
+    (product) => containsTerm(product.name, head) && !hasForbidden(product, constraints)
   );
 }
 

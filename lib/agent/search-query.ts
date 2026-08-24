@@ -53,6 +53,7 @@ const STOPWORDS = new Set([
   "urgent",
   "asap",
   "fast",
+  "faster",
   "quick",
   "same",
   "day",
@@ -68,10 +69,12 @@ const STOPWORDS = new Set([
   "something",
   "nearby",
   "instead",
+  "da",
+  "recommend",
 ]);
 
 const PURPOSE =
-  /\bfor\s+(?:an?\s+)?(?:job\s+)?(?:interview|panel|placement|diwali|deepavali|festive|navratri|eid|office|wedding|sangeet|college|work|puja|pooja)\b/gi;
+  /\bfor\s+(?:an?\s+)?(?:job\s+)?(?:interview|panel|placement|diwali|deepavali|festive|navratri|eid|office|wedding|sangeet|college|work|puja|pooja|party)\b/gi;
 
 const BRANDS = [
   "mother dairy",
@@ -108,22 +111,51 @@ const NOUN_KEYS = [
   "shirt",
   "shoes",
   "shoe",
+  "oxford",
+  "oxfords",
   "chappal",
   "sandal",
   "umbrella",
   "sunscreen",
   "lipstick",
   "serum",
+  "bodycon",
+  "dress",
 ];
 
 const NOUN_NORMALIZE: Record<string, string> = {
   kurti: "kurta",
   kurtis: "kurta",
   kurtas: "kurta",
+  oxford: "shoes",
+  oxfords: "shoes",
   shoe: "shoes",
   sarees: "saree",
   sari: "saree",
+  bodycon: "dress",
+  dresses: "dress",
 };
+
+export function fixShopTypos(utterance: string) {
+  let q = utterance
+    .replace(/\bloace\b/gi, "lace")
+    .replace(/\breco+[aeo]*m+e*n*d\b/gi, "recommend")
+    .replace(/\b(shos|shose|showes|shoee)\b/gi, "shoes");
+  if (
+    /\bhoe\b/i.test(q) &&
+    /\b(lace|laces|lace[- ]?up|office|meeting|formal|recommend|oxford|shoe|with)\b/i.test(q)
+  ) {
+    q = q.replace(/\bhoe\b/gi, "shoe");
+  }
+  return q;
+}
+
+export function looksLikeFootwear(utterance: string) {
+  const text = fixShopTypos(utterance).toLowerCase();
+  return /\b(shoes?|oxfords?|footwear|sneakers?|loafers?|sandals?|chappals?|lace[- ]?ups?)\b/.test(
+    text
+  );
+}
 
 export function extractAudience(text: string): "women" | "men" | undefined {
   const hay = text.toLowerCase();
@@ -191,7 +223,7 @@ export function extractProductNoun(searchQuery: string): string | undefined {
 }
 
 export function extractSearchQuery(utterance: string): string {
-  let q = utterance.toLowerCase();
+  let q = fixShopTypos(utterance).toLowerCase();
   q = q.replace(/[₹,]/g, " ");
   q = q.replace(
     /(?:under|below|less than|max|budget of|within|around)\s*(?:rs\.?|inr)?\s*\d+(?:\.\d+)?\s*k?\b/gi,

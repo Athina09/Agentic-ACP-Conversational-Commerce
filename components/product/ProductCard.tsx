@@ -24,6 +24,7 @@ export type ProductCardProps = {
   product: Product;
   isChosen?: boolean;
   isCompared?: boolean;
+  suitsYou?: boolean;
   selectedVariants?: Record<string, string>;
   quantity?: number;
   onChoose?: () => void;
@@ -39,6 +40,7 @@ export function ProductCard({
   product,
   isChosen = false,
   isCompared = false,
+  suitsYou = false,
   selectedVariants = {},
   quantity = 1,
   onChoose,
@@ -111,6 +113,12 @@ export function ProductCard({
           <CardTitle className="text-sm leading-snug line-clamp-1">
             {product.name}
           </CardTitle>
+          {suitsYou ? (
+            <p className="text-[11px] font-medium text-emerald-800 dark:text-emerald-400">Suits you</p>
+          ) : null}
+          {product.description ? (
+            <p className="line-clamp-2 text-[11px] leading-4 text-muted-foreground">{product.description}</p>
+          ) : null}
           {product.merchant ? (
             <p className="text-[11px] text-muted-foreground">{product.merchant}</p>
           ) : null}

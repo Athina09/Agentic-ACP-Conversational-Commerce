@@ -9,6 +9,7 @@ type ChatInputProps = {
   disabled?: boolean;
   speakReplies?: boolean;
   onToggleSpeak?: () => void;
+  placeholder?: string;
 };
 
 interface SpeechRecognitionInstance {
@@ -28,6 +29,7 @@ export function ChatInput({
   disabled = false,
   speakReplies = false,
   onToggleSpeak,
+  placeholder = "Message ACP",
 }: ChatInputProps) {
   const [value, setValue] = useState("");
   const [listening, setListening] = useState(false);
@@ -132,7 +134,7 @@ export function ChatInput({
           rows={1}
           value={value}
           disabled={disabled}
-          placeholder={listening ? "Listening…" : "Message ACP"}
+          placeholder={listening ? "Listening…" : placeholder}
           aria-label="Message"
           className="max-h-36 min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none placeholder:text-muted-foreground"
           onChange={(event) => {
@@ -159,15 +161,24 @@ export function ChatInput({
             {speakReplies ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           </Button>
         ) : null}
-        <Button
-          type="submit"
-          size="icon"
-          className="mb-0.5 h-9 w-9 shrink-0 rounded-full"
-          disabled={disabled || value.trim() === ""}
-          aria-label="Send"
-        >
-          <ArrowUp className="h-4 w-4" />
-        </Button>
+        {disabled ? (
+          <div
+            className="mb-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted"
+            aria-label="Thinking"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-foreground/50 animate-pulse" />
+          </div>
+        ) : (
+          <Button
+            type="submit"
+            size="icon"
+            className="mb-0.5 h-9 w-9 shrink-0 rounded-full"
+            disabled={value.trim() === ""}
+            aria-label="Send"
+          >
+            <ArrowUp className="h-4 w-4" />
+          </Button>
+        )}
       </div>
     </form>
   );

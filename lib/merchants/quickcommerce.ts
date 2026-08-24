@@ -1,4 +1,5 @@
 import type { ConstraintSet } from "@/lib/agent/intent-parser";
+import { keepRelevantProducts } from "@/lib/agent/bind-intent";
 import { catalogSearchQuery } from "@/lib/agent/search-query";
 import type { Product } from "@/lib/catalog";
 
@@ -118,7 +119,9 @@ function mapProduct(
     price,
     mrp: mrp || price,
     occasion_tags: [category, merchant],
-    description: [brand, raw.quantity, name].filter(Boolean).join(" · "),
+    description: [brand, raw.quantity, eta ? `Get it ${eta}` : null, raw.rating != null ? `${Number(raw.rating).toFixed(1)}★` : null]
+      .filter(Boolean)
+      .join(" · "),
     image_url: raw.images?.[0] || "",
     stock: raw.available === false ? 0 : raw.inventory ?? 10,
     delivery_days: slaToDays(eta),
@@ -139,14 +142,59 @@ const FASHION = ["Myntra", "Flipkart", "Amazon"];
 const BEAUTY = ["Nykaa", "Amazon", "Flipkart"];
 const MAX_GROUP_PLATFORMS = 4;
 
-function pickPlatforms(available: string[], query: string, category?: string): string[] {
+function spokenNoun(constraints: ConstraintSet): string | undefined {
+  const raw = constraints.rawUtterance.toLowerCase();
+  if (/\bkurtis?\b/.test(raw) && raw.includes("kurti")) return "kurti";
+  if (constraints.productNoun === "kurta") return "kurta";
+  return constraints.productNoun;
+}
+
+function liveQueries(constraints: ConstraintSet): string[] {
+  const noun = spokenNoun(constraints);
+  const brand = constraints.brand?.trim();
+  const audience = constraints.audience;
+  const full = catalogSearchQuery(constraints).trim();
+  const queries: string[] = [];
+  const push = (value?: string) => {
+    const next = value?.trim();
+    if (!next) return;
+    if (queries.some((item) => item.toLowerCase() === next.toLowerCase())) return;
+    queries.push(next);
+  };
+  if (brand && noun) push(`${brand} ${noun}`);
+  if (noun === "shoes" || noun === "shoe") {
+    const blob = `${constraints.rawUtterance} ${constraints.occasion ?? ""} ${full}`.toLowerCase();
+    if (/\b(lace|laces|lace[- ]?up)\b/.test(blob)) {
+      push("lace-up shoes");
+      push("formal lace shoes");
+    }
+    if (/\b(office|meeting|formal|interview|panel)\b/.test(blob)) {
+      push("formal office shoes");
+      push("formal shoes");
+    }
+  }
+  if (audience && noun && noun !== "shoes" && noun !== "shoe") push(`${audience} ${noun}`);
+  if (noun) push(noun);
+  push(full);
+  return queries;
+}
+
+function pickPlatforms(
+  available: string[],
+  query: string,
+  category?: string,
+  preferredMerchant?: string
+): string[] {
   const cat = (category ?? "").toLowerCase();
   const haystack = `${cat} ${query}`.toLowerCase();
+  const footwear =
+    cat === "footwear" || /shoe|oxford|footwear|sneaker|loafer/.test(haystack);
   const prefer =
     cat === "beauty" || /lipstick|serum|makeup|perfume|skincare|nykaa/.test(haystack)
       ? BEAUTY
-      : ["clothing", "ethnic", "footwear", "jewellery", "outerwear", "accessories"].includes(cat) ||
-          /kurta|kurti|saree|jeans|shirt|dress|shoe|chappal|umbrella|fashion|myntra/.test(haystack)
+      : footwear ||
+          ["clothing", "ethnic", "jewellery", "outerwear", "accessories"].includes(cat) ||
+          /kurta|kurti|saree|jeans|shirt|dress|bodycon|chappal|umbrella|fashion|myntra/.test(haystack)
         ? FASHION
         : cat === "grocery" ||
             /milk|atta|rice|oil|bread|egg|grocery|vegetable|fruit|snack|zepto|blinkit/.test(haystack)
@@ -154,7 +202,16 @@ function pickPlatforms(available: string[], query: string, category?: string): s
           : FASHION;
 
   const chosen = prefer.filter((name) => available.includes(name)).slice(0, MAX_GROUP_PLATFORMS);
-  return chosen.length > 0 ? chosen : available.slice(0, MAX_GROUP_PLATFORMS);
+  const base = chosen.length > 0 ? chosen : available.slice(0, MAX_GROUP_PLATFORMS);
+  if (!preferredMerchant) return base;
+  const want = available.find(
+    (name) =>
+      name.toLowerCase() === preferredMerchant.toLowerCase() ||
+      displayName(name).toLowerCase().includes(preferredMerchant.toLowerCase())
+  );
+  if (!want) return base;
+  if (footwear && GROCERY.includes(want)) return base;
+  return [want, ...base.filter((name) => name !== want)].slice(0, MAX_GROUP_PLATFORMS);
 }
 
 export async function searchQuickCommerceCatalog(
@@ -168,15 +225,20 @@ export async function searchQuickCommerceCatalog(
     typeof constraints === "string"
       ? { rawUtterance: constraints, searchQuery: constraints, category }
       : constraints;
-  const q = catalogSearchQuery(parsed);
-  if (!q) return [];
+  const queries = liveQueries(parsed);
+  if (queries.length === 0) return [];
 
-  const platforms = pickPlatforms(creds.platforms, q, parsed.category);
-  const groceryOnly = platforms.every((platform) => GROCERY.includes(platform));
+  const platforms = pickPlatforms(
+    creds.platforms,
+    queries[0],
+    parsed.category,
+    parsed.preferredMerchant
+  );
 
   const activeCreds: NonNullable<ReturnType<typeof credentials>> = { ...creds, platforms };
 
   async function fetchQuery(query: string): Promise<Product[]> {
+    const groceryOnly = platforms.every((platform) => GROCERY.includes(platform));
     let rows: Product[] = [];
     if (groceryOnly) {
       rows = await groupSearch(activeCreds, query, parsed.category);
@@ -187,18 +249,16 @@ export async function searchQuickCommerceCatalog(
     return rows;
   }
 
-  let source = await fetchQuery(q);
-  if (source.length === 0 && parsed.productNoun) {
-    const simple = parsed.productNoun === "kurta" ? "kurti" : parsed.productNoun;
-    if (simple.toLowerCase() !== q.toLowerCase()) {
-      source = await fetchQuery(simple);
-    }
+  let best: Product[] = [];
+  let rawBest: Product[] = [];
+  for (const query of queries) {
+    const fetched = await fetchQuery(query);
+    if (fetched.length > rawBest.length) rawBest = fetched;
+    const relevant = keepRelevantProducts(fetched, parsed);
+    if (relevant.length >= 4) return relevant;
+    if (relevant.length > best.length) best = relevant;
   }
-  if (source.length === 0 && parsed.brand) {
-    source = await fetchQuery(`${parsed.brand} ${parsed.productNoun || q}`.trim());
-  }
-
-  return source;
+  return best.length > 0 ? best : rawBest;
 }
 
 async function groupSearch(
@@ -247,7 +307,7 @@ async function searchPlatforms(
   q: string,
   category?: string
 ): Promise<Product[]> {
-  const platforms = creds.platforms.slice(0, 2);
+  const platforms = creds.platforms.slice(0, MAX_GROUP_PLATFORMS);
   const batches = await Promise.all(
     platforms.map((platform) => singleSearch({ ...creds, platforms: [platform] }, q, category))
   );

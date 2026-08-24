@@ -11,7 +11,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Leave `OPENAI_API_KEY` and `STRIPE_SECRET_KEY` empty until Day 2–3.
+Open [http://localhost:3000](http://localhost:3000). Leave `XAI_API_KEY` and `STRIPE_SECRET_KEY` empty until Day 2–3. Chat uses Grok (xAI); paste a key in Settings or set `XAI_API_KEY` in `.env.local`.
 
 ```bash
 npm run build   # production build

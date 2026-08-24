@@ -4,9 +4,10 @@ import {
   rememberProducts,
   type Product,
 } from "@/lib/catalog";
-import { bindProductsToIntent } from "@/lib/agent/bind-intent";
+import { keepRelevantProducts } from "@/lib/agent/bind-intent";
 import type { ConstraintSet } from "@/lib/agent/intent-parser";
 import { catalogSearchQuery } from "@/lib/agent/search-query";
+import { hasServerLlmKey } from "@/lib/chat/openai-key";
 import {
   fetchDummyJsonProducts,
   merchantSearchTerms,
@@ -95,20 +96,22 @@ export async function searchMerchantCatalog(
   rememberProducts(quickcommerce);
 
   if (quickCommerceConfigured()) {
-    const localHits = bindProductsToIntent(getLocalProducts(), constraints);
-    const boundLive = bindProductsToIntent(quickcommerce, constraints);
-    const products = boundLive.length > 0 ? boundLive : localHits;
+    const bound = keepRelevantProducts(quickcommerce, constraints);
+    const products =
+      bound.length > 0
+        ? bound
+        : quickcommerce.filter((product) => product.stock > 0 && product.price > 0);
     rememberProducts(products);
     return {
       products,
       meta: {
         merchants: [],
         usedDummyJson: false,
-        usedLocal: boundLive.length === 0 && localHits.length > 0,
+        usedLocal: false,
         usedAmazon: false,
         usedBigCommerce: false,
-        usedQuickCommerce: boundLive.length > 0,
-        openaiIntent: Boolean(process.env.OPENAI_API_KEY),
+        usedQuickCommerce: products.length > 0,
+        openaiIntent: hasServerLlmKey(),
       },
     };
   }
@@ -160,7 +163,7 @@ export async function searchMerchantCatalog(
       usedAmazon: amazonCreatorsConfigured() && amazon.length > 0,
       usedBigCommerce: bigCommerceConfigured() && bigcommerce.length > 0,
       usedQuickCommerce: quickCommerceConfigured() && quickcommerce.length > 0,
-      openaiIntent: Boolean(process.env.OPENAI_API_KEY),
+      openaiIntent: hasServerLlmKey(),
     },
   };
 }
