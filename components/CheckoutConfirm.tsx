@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ShieldCheck, Truck, RotateCcw, Building2, Lock } from "lucide-react";
+import { ShieldCheck, Truck, RotateCcw, Building2, Lock, CreditCard, ArrowLeft } from "lucide-react";
 import {
   Card,
   CardHeader,
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import type { UcpCheckoutSession } from "@/lib/ucp/types";
 
 export interface CheckoutProductProps {
   id: string;
@@ -31,150 +32,202 @@ export interface CheckoutPricingProps {
 }
 
 export interface CheckoutConfirmProps {
-  product: CheckoutProductProps;
-  pricing: CheckoutPricingProps;
+  session?: UcpCheckoutSession | null;
+  product?: CheckoutProductProps;
+  pricing?: CheckoutPricingProps;
   merchantName?: string;
   deliveryEstimate?: string;
   returnPolicyNote?: string;
+  selectedVariant?: string;
   onConfirm?: () => void;
   onCancel?: () => void;
   isSubmitting?: boolean;
 }
 
 export function CheckoutConfirm({
+  session,
   product,
   pricing,
-  merchantName = "Demo Merchant Co.",
+  merchantName = "ACP Partner Merchant",
   deliveryEstimate = "3–5 business days",
-  returnPolicyNote = "Returns accepted within 14 days of delivery. Items must be in original condition with tags intact.",
+  returnPolicyNote = "Returns accepted within 14 days of delivery. Items must be in original condition.",
+  selectedVariant,
   onConfirm,
   onCancel,
   isSubmitting = false,
 }: CheckoutConfirmProps) {
-  const currency = pricing.currencySymbol || "₹";
-  const subtotal = pricing.subtotal;
-  const tax = pricing.tax ?? Math.round(subtotal * 0.18);
-  const shipping = pricing.shipping ?? 0;
-  const grandTotal = pricing.total ?? subtotal + tax + shipping;
+  // Extract values directly from session if provided (strictly zero client calculation/recalculation)
+  const lineItem = session?.line_items?.[0];
+  const subtotalObj = session?.totals?.find((t) => t.type === "subtotal");
+  const taxObj = session?.totals?.find((t) => t.type === "tax");
+  const shippingObj = session?.totals?.find((t) => t.type === "shipping");
+  const totalObj = session?.totals?.find((t) => t.type === "total");
+
+  // Minor units to currency units conversion when using UCP session (paise -> rupees)
+  const currency = session ? (session.currency === "INR" ? "₹" : session.currency) : (pricing?.currencySymbol || "₹");
+  const subtotal = subtotalObj !== undefined ? subtotalObj.amount / 100 : (pricing?.subtotal ?? 0);
+  const tax = taxObj !== undefined ? taxObj.amount / 100 : (pricing?.tax ?? 0);
+  const shipping = shippingObj !== undefined ? shippingObj.amount / 100 : (pricing?.shipping ?? 0);
+  const grandTotal = totalObj !== undefined ? totalObj.amount / 100 : (pricing?.total ?? (subtotal + tax + shipping));
+
+  const name = lineItem?.item?.title || product?.name || "Product";
+  const imageUrl = lineItem?.item?.image_url || product?.imageUrl;
+  const unitPrice = lineItem?.item?.price !== undefined ? lineItem.item.price / 100 : (product?.price ?? 0);
+  const quantity = lineItem?.quantity ?? 1;
+  const variantText = selectedVariant || product?.selectedVariant;
+
+  // Extract payment handler instruments from session object
+  const rawHandlers = session?.ucp?.payment_handlers;
+  const firstHandler = rawHandlers ? Object.values(rawHandlers)[0]?.[0] as { available_instruments?: { type: string }[] } | undefined : undefined;
+  const instruments = firstHandler?.available_instruments;
+  const paymentMethodLabel = instruments && Array.isArray(instruments) && instruments.length > 0
+    ? instruments.map((inst) => inst.type.toUpperCase()).join(" / ")
+    : "UPI / Card / COD";
+
+  // Merchant terms from session links
+  const termsLink = session?.links?.find((l) => l.type === "terms_of_service")?.url;
+  const termsText = termsLink
+    ? `${returnPolicyNote} (Terms: ${termsLink})`
+    : returnPolicyNote;
 
   return (
-    <Card className="w-full max-w-lg mx-auto shadow-lg border-border">
-      <CardHeader className="space-y-3 pb-4">
+    <Card className="w-full shadow-lg border-2 border-primary/20 bg-card/95 backdrop-blur">
+      <CardHeader className="space-y-2 pb-3 border-b">
         <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2 text-muted-foreground text-sm font-medium">
+          <div className="flex items-center space-x-2 text-muted-foreground text-xs font-medium">
             <Building2 className="h-4 w-4 text-primary" />
             <span>{merchantName}</span>
           </div>
-          <Badge variant="secondary" className="gap-1.5 font-normal text-xs">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-            ACP Verified Pricing
+          <Badge variant="secondary" className="gap-1 font-normal text-[11px] bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+            {session ? `Session ${session.id.slice(0, 12)}` : "Verified Merchant"}
           </Badge>
         </div>
 
         <div>
-          <CardTitle className="text-xl font-bold tracking-tight">
-            Checkout Confirmation
+          <CardTitle className="text-lg font-bold tracking-tight text-foreground flex items-center justify-between">
+            <span>Checkout Confirmation</span>
+            <span className="text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded">
+              Inline Order Panel
+            </span>
           </CardTitle>
-          <CardDescription className="text-xs text-muted-foreground mt-0.5">
-            Review full transparent pricing and merchant terms before placing your order.
+          <CardDescription className="text-xs text-muted-foreground">
+            Review your order details directly from the checkout session before confirming payment.
           </CardDescription>
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-5 text-sm">
-        {/* Product Details Section */}
-        <div className="flex items-start gap-4 p-3.5 rounded-lg border bg-muted/30">
-          {product.imageUrl ? (
+      <CardContent className="space-y-4 pt-3 text-xs">
+        {/* Item Summary */}
+        <div className="flex items-start gap-3 p-3 rounded-lg border bg-muted/40">
+          {imageUrl ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
             <img
-              src={product.imageUrl}
-              alt={product.name}
+              src={imageUrl}
+              alt={name}
               className="h-16 w-16 rounded-md object-cover border shrink-0 bg-background"
             />
           ) : (
-            <div className="h-16 w-16 rounded-md bg-muted flex items-center justify-center text-xs font-semibold text-muted-foreground shrink-0 border">
+            <div className="h-16 w-16 rounded-md bg-muted flex items-center justify-center text-[10px] font-semibold text-muted-foreground shrink-0 border">
               No Image
             </div>
           )}
 
-          <div className="flex-1 min-w-0">
-            <h4 className="font-semibold text-foreground truncate">{product.name}</h4>
-            {product.category && (
-              <Badge variant="outline" className="mt-1 text-[11px] capitalize">
-                {product.category}
-              </Badge>
-            )}
-            {product.selectedVariant && (
-              <p className="text-xs text-muted-foreground mt-1">
-                Variant: <span className="font-medium text-foreground">{product.selectedVariant}</span>
+          <div className="flex-1 min-w-0 space-y-1">
+            <h4 className="font-bold text-sm text-foreground truncate">{name}</h4>
+            {variantText && (
+              <p className="text-xs text-muted-foreground">
+                Variant: <span className="font-semibold text-foreground">{variantText}</span>
               </p>
             )}
-            <p className="text-xs font-medium text-muted-foreground mt-1">
-              Unit Price: <span className="text-foreground">{currency}{product.price.toLocaleString()}</span>
-            </p>
+            <div className="flex items-center justify-between text-xs pt-0.5">
+              <span className="text-muted-foreground">
+                Qty: <strong className="text-foreground">{quantity}</strong> × {currency}{unitPrice.toLocaleString("en-IN")}
+              </span>
+              <span className="font-bold text-foreground">
+                {currency}{(unitPrice * quantity).toLocaleString("en-IN")}
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Cost Breakdown */}
-        <div className="space-y-2 border-t pt-4">
-          <div className="flex justify-between text-muted-foreground text-xs">
+        {/* Cost Breakdown — pulled directly from session.totals */}
+        <div className="space-y-1.5 border-t pt-3">
+          <div className="flex justify-between text-muted-foreground">
             <span>Subtotal</span>
-            <span className="font-medium text-foreground">{currency}{subtotal.toLocaleString()}</span>
+            <span className="font-medium text-foreground">{currency}{subtotal.toLocaleString("en-IN")}</span>
           </div>
 
-          <div className="flex justify-between text-muted-foreground text-xs">
-            <span>Estimated Tax (GST 18%)</span>
-            <span className="font-medium text-foreground">{currency}{tax.toLocaleString()}</span>
+          <div className="flex justify-between text-muted-foreground">
+            <span>GST / Tax</span>
+            <span className="font-medium text-foreground">{currency}{tax.toLocaleString("en-IN")}</span>
           </div>
 
-          <div className="flex justify-between text-muted-foreground text-xs">
-            <span>Shipping & Handling</span>
+          <div className="flex justify-between text-muted-foreground">
+            <span>Shipping</span>
             <span className="font-medium text-foreground">
               {shipping === 0 ? (
-                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">FREE</span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-bold">FREE</span>
               ) : (
-                `${currency}${shipping.toLocaleString()}`
+                `${currency}${shipping.toLocaleString("en-IN")}`
               )}
             </span>
           </div>
 
-          <div className="flex justify-between text-base font-bold text-foreground border-t pt-2 mt-2">
-            <span>Total</span>
-            <span className="text-primary">{currency}{grandTotal.toLocaleString()}</span>
+          <div className="flex justify-between text-sm font-extrabold text-foreground border-t pt-2 mt-1">
+            <span>Total Payable</span>
+            <span className="text-primary text-base">{currency}{grandTotal.toLocaleString("en-IN")}</span>
           </div>
         </div>
 
-        {/* Merchant Terms & Delivery */}
-        <div className="space-y-2.5 text-xs text-muted-foreground bg-muted/20 p-3 rounded-md border">
-          <div className="flex items-center gap-2">
-            <Truck className="h-4 w-4 text-primary shrink-0" />
-            <span>
-              Estimated Delivery: <strong className="text-foreground">{deliveryEstimate}</strong>
-            </span>
+        {/* Delivery, Payment & Terms */}
+        <div className="space-y-2 text-xs text-muted-foreground bg-muted/30 p-3 rounded-lg border">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <Truck className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>Delivery:</span>
+            </div>
+            <strong className="text-foreground">{deliveryEstimate}</strong>
           </div>
 
-          <div className="flex items-start gap-2">
-            <RotateCcw className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-            <span>{returnPolicyNote}</span>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <CreditCard className="h-3.5 w-3.5 text-primary shrink-0" />
+              <span>Payment Method:</span>
+            </div>
+            <strong className="text-foreground font-semibold">{paymentMethodLabel}</strong>
+          </div>
+
+          <div className="flex items-start gap-1.5 border-t pt-2 mt-1">
+            <RotateCcw className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
+            <span className="text-[11px] leading-tight">{termsText}</span>
           </div>
         </div>
       </CardContent>
 
-      <CardFooter className="flex flex-col sm:flex-row gap-2.5 pt-2 border-t mt-2">
+      <CardFooter className="flex flex-col sm:flex-row gap-2 pt-3 border-t bg-muted/20 rounded-b-xl">
         <Button
+          type="button"
           variant="outline"
-          className="w-full sm:w-1/2"
+          size="sm"
+          className="w-full sm:w-1/3 gap-1 h-10 text-xs"
           onClick={onCancel}
           disabled={isSubmitting}
         >
-          Cancel
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back
         </Button>
+
+        {/* Visually distinct "Confirm and pay" button */}
         <Button
-          className="w-full sm:w-1/2 gap-2"
+          type="button"
+          size="lg"
+          className="w-full sm:w-2/3 gap-2 h-11 text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 active:scale-[0.99] transition-transform"
           onClick={onConfirm}
           disabled={isSubmitting}
         >
-          <Lock className="h-3.5 w-3.5" />
-          {isSubmitting ? "Processing..." : "Confirm & pay"}
+          <Lock className="h-4 w-4" />
+          {isSubmitting ? "Processing Payment..." : "Confirm and pay"}
         </Button>
       </CardFooter>
     </Card>

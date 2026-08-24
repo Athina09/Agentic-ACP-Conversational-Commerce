@@ -10,6 +10,7 @@ import type { SelectedProduct } from "@/components/product/types";
 import type { Candidate } from "@/lib/agent/candidates";
 import type { ConstraintSet } from "@/lib/agent/intent-parser";
 import { getProductById, rememberProducts, type Product } from "@/lib/catalog";
+import type { UcpCheckoutSession } from "@/lib/ucp/types";
 import {
   clearShopMemory,
   loadShopMemory,
@@ -97,6 +98,10 @@ export function ChatShell() {
   );
   const [comparedProductIds, setComparedProductIds] = useState<string[]>([]);
 
+  // Checkout Session State
+  const [activeCheckoutSession, setActiveCheckoutSession] = useState<UcpCheckoutSession | null>(null);
+  const [isCheckoutLoading, setIsCheckoutLoading] = useState(false);
+
   // Modal UI state
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [isCompareOpen, setIsCompareOpen] = useState(false);
@@ -182,11 +187,7 @@ export function ChatShell() {
           },
         }),
       });
-      const session = (await created.json()) as {
-        id?: string;
-        status?: string;
-        totals?: { type: string; amount: number }[];
-      };
+      const session = (await created.json()) as UcpCheckoutSession;
       if (session.status === "ready_for_complete" && session.id) {
         await fetch(`/api/ucp/checkout-sessions/${session.id}/complete`, {
           method: "POST",
@@ -245,6 +246,8 @@ export function ChatShell() {
     setLastOrder(undefined);
     setSelectedProduct(null);
     setComparedProductIds([]);
+    setActiveCheckoutSession(null);
+    setIsCheckoutLoading(false);
     nextId = 0;
   }
 
@@ -363,6 +366,7 @@ export function ChatShell() {
 
   // Selection Handlers
   function handleChooseProduct(product: Product) {
+    setActiveCheckoutSession(null);
     setSelectedProduct({
       productId: product.id,
       product,
@@ -373,6 +377,7 @@ export function ChatShell() {
 
   function handleDeselectProduct() {
     setSelectedProduct(null);
+    setActiveCheckoutSession(null);
   }
 
   function handleUpdateVariant(type: string, value: string) {
@@ -386,6 +391,7 @@ export function ChatShell() {
         },
       };
     });
+    setActiveCheckoutSession(null);
   }
 
   function handleUpdateQuantity(qty: number) {
@@ -396,6 +402,111 @@ export function ChatShell() {
         quantity: qty,
       };
     });
+    setActiveCheckoutSession(null);
+  }
+
+  // Checkout Session Actions (Phase 8)
+  async function handleStartCheckout() {
+    if (!selectedProduct) return;
+    setIsCheckoutLoading(true);
+
+    try {
+      const res = await fetch("/api/ucp/checkout-sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          line_items: [
+            {
+              item: { id: selectedProduct.productId },
+              quantity: selectedProduct.quantity,
+            },
+          ],
+          buyer: {
+            email: "shopper@acpmart.in",
+            first_name: "Chat",
+            last_name: "Shopper",
+          },
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error("Failed to create checkout session.");
+      }
+
+      const session = (await res.json()) as UcpCheckoutSession;
+      setActiveCheckoutSession(session);
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : "Error starting checkout session.";
+      setMessages((current) => [
+        ...current,
+        {
+          id: id(),
+          role: "assistant",
+          error: errorMsg,
+        },
+      ]);
+    } finally {
+      setIsCheckoutLoading(false);
+    }
+  }
+
+  async function handleConfirmCheckout() {
+    if (!activeCheckoutSession) return;
+    setIsCheckoutLoading(true);
+
+    try {
+      const res = await fetch(`/api/ucp/checkout-sessions/${activeCheckoutSession.id}/complete`, {
+        method: "POST",
+      });
+
+      const completedSession = (await res.json()) as UcpCheckoutSession;
+      const totalObj = completedSession.totals?.find((t) => t.type === "total");
+      const totalAmount = totalObj ? totalObj.amount / 100 : (selectedProduct?.product.price || 0);
+      const productName = selectedProduct?.product.name || "Item";
+      const orderId = completedSession.id;
+
+      setLastOrder(`${productName} (${formatINR(totalAmount)}, ${orderId})`);
+
+      setMessages((current) => [
+        ...current,
+        {
+          id: id(),
+          role: "assistant",
+          reply: `🎉 Order Confirmed! ${productName} (Order #${orderId}) for ${formatINR(
+            totalAmount
+          )}. Payment status: ${completedSession.status}. Pay with UPI or COD on delivery.`,
+          followUps: ["Track delivery", "Shop another item", "That's all"],
+        },
+      ]);
+
+      setActiveCheckoutSession(null);
+      setSelectedProduct(null);
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : "Failed to complete checkout.";
+      setMessages((current) => [
+        ...current,
+        {
+          id: id(),
+          role: "assistant",
+          error: errorMsg,
+        },
+      ]);
+    } finally {
+      setIsCheckoutLoading(false);
+    }
+  }
+
+  async function handleCancelCheckout() {
+    if (!activeCheckoutSession) return;
+    try {
+      await fetch(`/api/ucp/checkout-sessions/${activeCheckoutSession.id}/cancel`, {
+        method: "POST",
+      });
+    } catch {
+      // Ignore cancel network error
+    } finally {
+      setActiveCheckoutSession(null);
+    }
   }
 
   // Comparison Handlers
@@ -455,10 +566,15 @@ export function ChatShell() {
         onSuggest={handleSend}
         selectedProduct={selectedProduct}
         comparedProductIds={comparedProductIds}
+        checkoutSession={activeCheckoutSession}
+        isCheckoutLoading={isCheckoutLoading}
         onChooseProduct={handleChooseProduct}
         onDeselectProduct={handleDeselectProduct}
         onUpdateVariant={handleUpdateVariant}
         onUpdateQuantity={handleUpdateQuantity}
+        onStartCheckout={handleStartCheckout}
+        onConfirmCheckout={handleConfirmCheckout}
+        onCancelCheckout={handleCancelCheckout}
         onToggleCompare={handleToggleCompare}
         onClearCompare={handleClearCompare}
         onSeeDetail={(prod) => setDetailProduct(prod)}

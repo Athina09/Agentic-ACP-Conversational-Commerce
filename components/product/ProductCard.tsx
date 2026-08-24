@@ -17,7 +17,7 @@ import {
   formatINR,
   FREE_DELIVERY_MIN_RUPEES,
 } from "@/lib/india";
-import { Check, Eye, Minus, Plus, Scale, Sparkles, X } from "lucide-react";
+import { Check, Eye, Minus, Plus, Scale, ShoppingBag, Sparkles, X } from "lucide-react";
 import { TryOnModal } from "@/components/product/TryOnModal";
 
 export type ProductCardProps = {
@@ -32,6 +32,7 @@ export type ProductCardProps = {
   onUpdateVariant?: (type: string, value: string) => void;
   onUpdateQuantity?: (qty: number) => void;
   onDeselect?: () => void;
+  onStartCheckout?: () => void;
 };
 
 export function ProductCard({
@@ -46,6 +47,7 @@ export function ProductCard({
   onUpdateVariant,
   onUpdateQuantity,
   onDeselect,
+  onStartCheckout,
 }: ProductCardProps) {
   const fallbackSrc = "/product-fallback.svg";
   const [imageSrc, setImageSrc] = useState(product.image_url || fallbackSrc);
@@ -159,7 +161,7 @@ export function ProductCard({
           {/* Action Controls Section */}
           <div className="pt-2 border-t mt-2">
             {isChosen ? (
-              /* Swapped Section when Card is Chosen: Variant & Quantity Selector */
+              /* Swapped Section when Card is Chosen: Variant & Quantity Selector + Checkout Action */
               <div className="space-y-2.5 bg-background/80 rounded-md p-2 border border-primary/20">
                 {/* Variants Selector (Color / Size) */}
                 {product.variants && product.variants.length > 0 ? (
@@ -231,13 +233,25 @@ export function ProductCard({
                   </div>
                 </div>
 
+                {/* Prominent Checkout Action Button */}
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  className="w-full h-8 text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white mt-1.5 shadow-sm"
+                  onClick={onStartCheckout}
+                >
+                  <ShoppingBag className="h-3.5 w-3.5" />
+                  Checkout
+                </Button>
+
                 {/* Button to Unselect / Change */}
                 {onDeselect ? (
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="w-full h-6 text-[11px] text-muted-foreground hover:text-destructive gap-1 mt-1"
+                    className="w-full h-6 text-[11px] text-muted-foreground hover:text-destructive gap-1 mt-0.5"
                     onClick={onDeselect}
                   >
                     <X className="h-3 w-3" />

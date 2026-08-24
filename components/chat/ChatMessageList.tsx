@@ -5,10 +5,12 @@ import type { ChatMessage } from "@/components/chat/types";
 import { ProductCard } from "@/components/product/ProductCard";
 import { ProductCarousel } from "@/components/product/ProductCarousel";
 import type { SelectedProduct } from "@/components/product/types";
+import { CheckoutConfirm } from "@/components/CheckoutConfirm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Product } from "@/lib/catalog";
+import type { UcpCheckoutSession } from "@/lib/ucp/types";
 import { formatINR } from "@/lib/india";
 import { Scale, X } from "lucide-react";
 
@@ -24,10 +26,15 @@ type ChatMessageListProps = {
   onSuggest?: (utterance: string) => void;
   selectedProduct?: SelectedProduct | null;
   comparedProductIds?: string[];
+  checkoutSession?: UcpCheckoutSession | null;
+  isCheckoutLoading?: boolean;
   onChooseProduct?: (product: Product) => void;
   onDeselectProduct?: () => void;
   onUpdateVariant?: (type: string, value: string) => void;
   onUpdateQuantity?: (qty: number) => void;
+  onStartCheckout?: () => void;
+  onConfirmCheckout?: () => void;
+  onCancelCheckout?: () => void;
   onToggleCompare?: (productId: string) => void;
   onClearCompare?: () => void;
   onSeeDetail?: (product: Product) => void;
@@ -39,10 +46,15 @@ export function ChatMessageList({
   onSuggest,
   selectedProduct,
   comparedProductIds = [],
+  checkoutSession,
+  isCheckoutLoading = false,
   onChooseProduct,
   onDeselectProduct,
   onUpdateVariant,
   onUpdateQuantity,
+  onStartCheckout,
+  onConfirmCheckout,
+  onCancelCheckout,
   onToggleCompare,
   onClearCompare,
   onSeeDetail,
@@ -52,7 +64,7 @@ export function ChatMessageList({
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, checkoutSession, isCheckoutLoading]);
 
   if (messages.length === 0) {
     return (
@@ -144,6 +156,7 @@ export function ChatMessageList({
                 ))}
               </div>
             ) : null}
+
             {message.candidates && message.candidates.length > 0 ? (
               <ProductCarousel>
                 {message.candidates.map((candidate) => {
@@ -152,42 +165,90 @@ export function ChatMessageList({
                   const isCompared = comparedProductIds.includes(
                     candidate.product.id
                   );
+                  const isCardInCheckout = isChosen && (Boolean(checkoutSession) || isCheckoutLoading);
 
                   return (
                     <div
                       key={candidate.product.id}
-                      className="w-[248px] shrink-0 space-y-1.5"
+                      className={`${
+                        isCardInCheckout && checkoutSession ? "w-[340px] sm:w-[380px]" : "w-[248px]"
+                      } shrink-0 space-y-1.5 transition-all duration-300`}
                     >
-                      <ProductCard
-                        product={candidate.product}
-                        isChosen={isChosen}
-                        isCompared={isCompared}
-                        selectedVariants={
-                          isChosen ? selectedProduct.selectedVariants : undefined
-                        }
-                        quantity={isChosen ? selectedProduct.quantity : 1}
-                        onChoose={() => onChooseProduct?.(candidate.product)}
-                        onDeselect={onDeselectProduct}
-                        onSeeDetail={() => onSeeDetail?.(candidate.product)}
-                        onToggleCompare={() =>
-                          onToggleCompare?.(candidate.product.id)
-                        }
-                        onUpdateVariant={onUpdateVariant}
-                        onUpdateQuantity={onUpdateQuantity}
-                      />
-                      <p className="px-0.5 text-xs text-muted-foreground">
-                        {candidate.reasoning}
-                      </p>
-                      {candidate.tradeoff ? (
-                        <p className="px-0.5 text-xs text-amber-700">
-                          {candidate.tradeoff}
-                        </p>
-                      ) : null}
+                      {isCardInCheckout && checkoutSession ? (
+                        /* Inline Checkout Confirmation Panel */
+                        <CheckoutConfirm
+                          session={checkoutSession}
+                          product={{
+                            id: candidate.product.id,
+                            name: candidate.product.name,
+                            price: candidate.product.price,
+                            imageUrl: candidate.product.image_url,
+                            category: candidate.product.category,
+                          }}
+                          selectedVariant={
+                            selectedProduct?.selectedVariants && Object.keys(selectedProduct.selectedVariants).length > 0
+                              ? Object.entries(selectedProduct.selectedVariants)
+                                  .map(([k, v]) => `${k}: ${v}`)
+                                  .join(", ")
+                              : undefined
+                          }
+                          merchantName={candidate.product.merchant || "ACP Partner Merchant"}
+                          deliveryEstimate={
+                            candidate.product.eta
+                              ? `Get it in ${candidate.product.eta.replace(/^in\s+/i, "")}`
+                              : undefined
+                          }
+                          onConfirm={onConfirmCheckout}
+                          onCancel={onCancelCheckout}
+                          isSubmitting={isCheckoutLoading}
+                        />
+                      ) : isCardInCheckout && isCheckoutLoading ? (
+                        /* Loading state while session is being created */
+                        <div className="p-4 rounded-xl border bg-card flex flex-col items-center justify-center space-y-3 h-[320px]">
+                          <Skeleton className="h-6 w-3/4" />
+                          <Skeleton className="h-4 w-1/2" />
+                          <Skeleton className="h-24 w-full" />
+                          <p className="text-xs font-semibold text-primary animate-pulse mt-2">
+                            Creating Checkout Session...
+                          </p>
+                        </div>
+                      ) : (
+                        /* Default / Chosen Product Card */
+                        <>
+                          <ProductCard
+                            product={candidate.product}
+                            isChosen={isChosen}
+                            isCompared={isCompared}
+                            selectedVariants={
+                              isChosen ? selectedProduct.selectedVariants : undefined
+                            }
+                            quantity={isChosen ? selectedProduct.quantity : 1}
+                            onChoose={() => onChooseProduct?.(candidate.product)}
+                            onDeselect={onDeselectProduct}
+                            onSeeDetail={() => onSeeDetail?.(candidate.product)}
+                            onToggleCompare={() =>
+                              onToggleCompare?.(candidate.product.id)
+                            }
+                            onUpdateVariant={onUpdateVariant}
+                            onUpdateQuantity={onUpdateQuantity}
+                            onStartCheckout={onStartCheckout}
+                          />
+                          <p className="px-0.5 text-xs text-muted-foreground">
+                            {candidate.reasoning}
+                          </p>
+                          {candidate.tradeoff ? (
+                            <p className="px-0.5 text-xs text-amber-700">
+                              {candidate.tradeoff}
+                            </p>
+                          ) : null}
+                        </>
+                      )}
                     </div>
                   );
                 })}
               </ProductCarousel>
             ) : null}
+
             {message.followUps && message.followUps.length > 0 ? (
               <div className="flex flex-wrap gap-2 pt-1">
                 {message.followUps.map((followUp) => (
