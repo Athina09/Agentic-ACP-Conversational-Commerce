@@ -145,7 +145,7 @@ export function containsTerm(haystack: string, term: string): boolean {
   if (needle.endsWith("ies") && needle.length > 4) variants.add(`${needle.slice(0, -3)}y`);
   else if (needle.endsWith("s") && needle.length > 3) variants.add(needle.slice(0, -1));
   else variants.add(`${needle}s`);
-  return [...variants].some((variant) => {
+  return Array.from(variants).some((variant) => {
     const escaped = variant.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:[^a-z0-9]|$)`, "i").test(hay);
   });
