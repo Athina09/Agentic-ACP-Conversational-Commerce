@@ -174,13 +174,15 @@ export async function searchQuickCommerceCatalog(
   const platforms = pickPlatforms(creds.platforms, q, parsed.category);
   const groceryOnly = platforms.every((platform) => GROCERY.includes(platform));
 
+  const activeCreds: NonNullable<ReturnType<typeof credentials>> = { ...creds, platforms };
+
   async function fetchQuery(query: string): Promise<Product[]> {
     let rows: Product[] = [];
     if (groceryOnly) {
-      rows = await groupSearch({ ...creds, platforms }, query, parsed.category);
+      rows = await groupSearch(activeCreds, query, parsed.category);
     }
     if (rows.length === 0) {
-      rows = await searchPlatforms({ ...creds, platforms }, query, parsed.category);
+      rows = await searchPlatforms(activeCreds, query, parsed.category);
     }
     return rows;
   }
