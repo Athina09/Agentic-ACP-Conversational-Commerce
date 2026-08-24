@@ -244,7 +244,7 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
   return constraints;
 }
 
-function mergeIntent(heuristic: ConstraintSet, llm: ConstraintSet): ConstraintSet {
+export function mergeIntent(heuristic: ConstraintSet, llm: ConstraintSet): ConstraintSet {
   const searchQuery = llm.searchQuery || heuristic.searchQuery;
   return {
     rawUtterance: heuristic.rawUtterance,
@@ -260,7 +260,7 @@ function mergeIntent(heuristic: ConstraintSet, llm: ConstraintSet): ConstraintSe
   };
 }
 
-async function parseIntentWithLLM(utterance: string, apiKey: string): Promise<ConstraintSet | null> {
+export async function parseIntentWithLLM(utterance: string, apiKey: string): Promise<ConstraintSet | null> {
   const prompt = `You parse buyer intent for an ACP shopping agent in India (INR, GST-inclusive).
 The next step is a live catalog search (QuickCommerce / UCP catalog.search). Return keywords a store search box would accept.
 
