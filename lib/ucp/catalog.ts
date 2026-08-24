@@ -4,7 +4,9 @@ import {
   rememberProducts,
   type Product,
 } from "@/lib/catalog";
+import { bindProductsToIntent } from "@/lib/agent/bind-intent";
 import type { ConstraintSet } from "@/lib/agent/intent-parser";
+import { catalogSearchQuery } from "@/lib/agent/search-query";
 import {
   fetchDummyJsonProducts,
   merchantSearchTerms,
@@ -88,36 +90,53 @@ export function toUcpProduct(product: Product): UcpCatalogProduct {
 export async function searchMerchantCatalog(
   constraints: ConstraintSet
 ): Promise<{ products: Product[]; meta: CatalogSearchMeta }> {
+  const query = catalogSearchQuery(constraints);
+  const quickcommerce = await searchQuickCommerceCatalog(constraints);
+  rememberProducts(quickcommerce);
+
+  if (quickCommerceConfigured()) {
+    const localHits = bindProductsToIntent(getLocalProducts(), constraints);
+    const boundLive = bindProductsToIntent(quickcommerce, constraints);
+    const products = boundLive.length > 0 ? boundLive : localHits;
+    rememberProducts(products);
+    return {
+      products,
+      meta: {
+        merchants: [],
+        usedDummyJson: false,
+        usedLocal: boundLive.length === 0 && localHits.length > 0,
+        usedAmazon: false,
+        usedBigCommerce: false,
+        usedQuickCommerce: boundLive.length > 0,
+        openaiIntent: Boolean(process.env.OPENAI_API_KEY),
+      },
+    };
+  }
+
   const allowDummy = process.env.CATALOG_PROVIDER === "dummyjson";
-  const remote = await searchRemoteUcpMerchants(constraints.rawUtterance);
+  const remote = await searchRemoteUcpMerchants(query);
   rememberProducts(remote.products);
 
   let dummy: Product[] = [];
   if (allowDummy) {
-    const terms = merchantSearchTerms(constraints.rawUtterance, constraints.category);
+    const terms = merchantSearchTerms(query, constraints.category);
     dummy = await fetchDummyJsonProducts(terms);
     rememberProducts(dummy);
   }
 
   const amazon = await searchAmazonCatalog({
-    keywords: constraints.rawUtterance,
+    keywords: query,
     category: constraints.category,
     maxPrice: constraints.maxPrice,
   });
   rememberProducts(amazon);
 
   const bigcommerce = await searchBigCommerceCatalog({
-    keywords: constraints.rawUtterance,
+    keywords: query,
     category: constraints.category,
     maxPrice: constraints.maxPrice,
   });
   rememberProducts(bigcommerce);
-
-  const quickcommerce = await searchQuickCommerceCatalog(
-    constraints.rawUtterance,
-    constraints.category
-  );
-  rememberProducts(quickcommerce);
 
   const local = getLocalProducts();
   const merged = new Map<string, Product>();
@@ -150,6 +169,7 @@ export async function searchCatalog(request: UcpCatalogSearchRequest) {
   const query = request.query?.trim() ?? "";
   const constraints: ConstraintSet = {
     rawUtterance: query || "popular",
+    searchQuery: query || "popular",
     category: request.filters?.categories?.[0],
     maxPrice:
       typeof request.filters?.price?.max === "number"

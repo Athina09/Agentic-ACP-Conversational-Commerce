@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { ChatMessage } from "@/components/chat/types";
 import { ProductCard } from "@/components/product/ProductCard";
 import { ProductCarousel } from "@/components/product/ProductCarousel";
@@ -47,6 +48,12 @@ export function ChatMessageList({
   onSeeDetail,
   onOpenCompare,
 }: ChatMessageListProps) {
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
   if (messages.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-border bg-muted/40 px-4 py-10">
@@ -122,7 +129,9 @@ export function ChatMessageList({
         return (
           <div key={message.id} className="mr-8 space-y-3 rounded-lg bg-background p-3">
             <p className="text-sm text-foreground">
-              {message.candidates && message.candidates.length > 0
+              {message.reply
+                ? message.reply
+                : message.candidates && message.candidates.length > 0
                 ? `Here are ${message.candidates.length} options with GST-inclusive prices.`
                 : "No strong matches in the India catalogue."}
             </p>
@@ -179,9 +188,25 @@ export function ChatMessageList({
                 })}
               </ProductCarousel>
             ) : null}
+            {message.followUps && message.followUps.length > 0 ? (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {message.followUps.map((followUp) => (
+                  <button
+                    key={followUp}
+                    type="button"
+                    className="rounded-full border border-border bg-card px-3 py-1 text-xs text-foreground hover:bg-muted"
+                    onClick={() => onSuggest?.(followUp)}
+                  >
+                    {followUp}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
         );
       })}
+
+      <div ref={endRef} />
 
       {/* Floating Sticky Comparison Bar when products are compared */}
       {comparedProductIds.length > 0 ? (

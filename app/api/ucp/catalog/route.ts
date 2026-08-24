@@ -3,7 +3,11 @@ import { getProducts } from "@/lib/catalog";
 import { searchMerchantCatalog } from "@/lib/ucp/catalog";
 
 export async function GET() {
-  await searchMerchantCatalog({ rawUtterance: "popular india fashion" });
+  await searchMerchantCatalog({
+    rawUtterance: "popular india fashion",
+    searchQuery: "kurta",
+    category: "ethnic",
+  });
   const items = getProducts().map((product) => ({
     id: product.id,
     title: product.name,

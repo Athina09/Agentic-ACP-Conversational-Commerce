@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,6 +46,13 @@ export function ProductCard({
   onUpdateQuantity,
   onDeselect,
 }: ProductCardProps) {
+  const fallbackSrc = "/product-fallback.svg";
+  const [imageSrc, setImageSrc] = useState(product.image_url || fallbackSrc);
+
+  useEffect(() => {
+    setImageSrc(product.image_url || fallbackSrc);
+  }, [product.id, product.image_url]);
+
   const off = discountPercent(product.price, product.mrp);
   const delivery = product.eta
     ? product.eta.replace(/^in\s+/i, "")
@@ -58,14 +66,17 @@ export function ProductCard({
           : "hover:border-primary/50"
       }`}
     >
-      {/* Product Image Header with Selected Banner if Chosen */}
+      {/* Product Image Header with Selected / Compared Banner */}
       <div className="relative">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={product.image_url}
+          src={imageSrc}
           alt={product.name}
           referrerPolicy="no-referrer"
           className="h-40 w-full bg-muted object-cover"
+          onError={() => {
+            if (imageSrc !== fallbackSrc) setImageSrc(fallbackSrc);
+          }}
         />
         {isChosen ? (
           <div className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground shadow">

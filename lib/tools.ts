@@ -21,7 +21,7 @@ export const tools: ToolSchema[] = [
     parameters: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Buyer utterance or keywords" },
+        query: { type: "string", description: "ACP search keywords from parsed buyer intent" },
         category: { type: "string" },
         maxPrice: { type: "number", description: "Max price in rupees" },
       },
