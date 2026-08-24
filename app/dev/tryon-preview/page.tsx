@@ -45,6 +45,10 @@ const PRESETS: SamplePreset[] = [
 const SAMPLE_USER_IMAGE = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'><rect width='100%' height='100%' fill='%231f2937'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' fill='%239ca3af' font-family='sans-serif' font-size='14'>User Photo Preview</text></svg>";
 
 interface ApiResponsePayload {
+  generatedImageUrl?: string;
+  description?: string;
+  productName?: string;
+  productCategory?: string;
   error?: string;
   message?: string;
   classifiedCategory?: string;
@@ -281,6 +285,25 @@ export default function TryOnPreviewPage() {
                   {responseStatus} {responseStatus === 501 ? "(Not Implemented — Stubbed Generation)" : responseStatus === 200 ? "OK" : "Error"}
                 </span>
               </div>
+
+              {/* Generated Image Preview */}
+              {apiResponse.generatedImageUrl && (
+                <div style={{ marginBottom: "1rem", textAlign: "center" }}>
+                  <h3 style={styles.descTitle}>Generated Try-On Result Image:</h3>
+                  <img
+                    src={apiResponse.generatedImageUrl}
+                    alt="Generated Try-On Result"
+                    style={{
+                      maxHeight: "300px",
+                      maxWidth: "100%",
+                      borderRadius: "8px",
+                      border: "1px solid #3b82f6",
+                      marginTop: "0.5rem",
+                      objectFit: "cover",
+                    }}
+                  />
+                </div>
+              )}
 
               {/* Classification & Routing Info */}
               {apiResponse.classifiedCategory && (
