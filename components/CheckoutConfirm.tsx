@@ -18,41 +18,10 @@ import {
   CardFooter,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/ucp/types";
+import { DEFAULT_SHIPPING_ADDRESS } from "@/lib/india";
+import { loadRazorpayCheckout } from "@/lib/payments/razorpay-browser";
 import { shortProductTitle } from "@/lib/product-title";
-
-type RazorpayCheckout = {
-  open: () => void;
-  on: (event: string, handler: (response: { error?: { description?: string } }) => void) => void;
-};
-
-type RazorpayCtor = new (options: Record<string, unknown>) => RazorpayCheckout;
-
-function loadRazorpayCheckout(): Promise<RazorpayCtor> {
-  const existing = (window as Window & { Razorpay?: RazorpayCtor }).Razorpay;
-  if (existing) return Promise.resolve(existing);
-
-  return new Promise((resolve, reject) => {
-    const src = "https://checkout.razorpay.com/v1/checkout.js";
-    const ready = document.querySelector(`script[src="${src}"]`);
-    const finish = () => {
-      const ctor = (window as Window & { Razorpay?: RazorpayCtor }).Razorpay;
-      if (ctor) resolve(ctor);
-      else reject(new Error("Razorpay Checkout failed to load."));
-    };
-    if (ready) {
-      ready.addEventListener("load", finish);
-      ready.addEventListener("error", () => reject(new Error("Razorpay Checkout failed to load.")));
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = src;
-    script.async = true;
-    script.onload = finish;
-    script.onerror = () => reject(new Error("Razorpay Checkout failed to load."));
-    document.body.appendChild(script);
-  });
-}
+import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/ucp/types";
 
 export interface CheckoutProductProps {
   id: string;
@@ -71,7 +40,7 @@ export interface CheckoutPricingProps {
   currencySymbol?: string;
 }
 
-export const DEFAULT_DELIVERY_ADDRESS = "44 A, Original Well Street, Sattur";
+export const DEFAULT_DELIVERY_ADDRESS = DEFAULT_SHIPPING_ADDRESS;
 
 
 export interface CheckoutConfirmProps {

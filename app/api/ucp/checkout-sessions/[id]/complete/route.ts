@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ucpErrorResponse } from "@/lib/ucp/http";
 import { completeCheckout } from "@/lib/ucp/sessions";
 import type { RazorpayPaymentProof } from "@/lib/ucp/types";
 
@@ -21,20 +22,7 @@ export async function POST(req: Request, { params }: RouteContext) {
 
   const session = completeCheckout(params.id, payment);
   if (!session) {
-    return NextResponse.json(
-      {
-        ucp: { version: "2026-04-08", status: "error" },
-        messages: [
-          {
-            type: "error",
-            code: "not_found",
-            content: `Checkout session '${params.id}' was not found.`,
-            severity: "unrecoverable",
-          },
-        ],
-      },
-      { status: 404 }
-    );
+    return ucpErrorResponse(`Checkout session '${params.id}' was not found.`, 404, "not_found");
   }
 
   const blocked = session.messages.some(

@@ -1,4 +1,4 @@
-import type { DiscoverMemory } from "@/lib/agent/discover";
+import type { DiscoverMemory } from "@/lib/agent/types";
 import {
   historyWindowFor,
   looksLikeAffection,

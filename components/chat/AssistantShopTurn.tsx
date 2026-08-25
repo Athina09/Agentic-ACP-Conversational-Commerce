@@ -1,0 +1,168 @@
+"use client";
+
+import { CheckoutConfirm } from "@/components/CheckoutConfirm";
+import type { ChatCommerce } from "@/components/chat/commerce";
+import { ProductCard } from "@/components/product/ProductCard";
+import { ProductCarousel } from "@/components/product/ProductCarousel";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { Candidate } from "@/lib/agent/candidates";
+import { shortProductTitle } from "@/lib/product-title";
+
+export function liveCandidates(candidates?: Candidate[]) {
+  return (candidates ?? []).filter((row) => row.product.source === "quickcommerce");
+}
+
+export function shortenReply(reply: string | undefined, shop: Candidate[]) {
+  if (!reply) return reply;
+  let text = reply;
+  for (const row of shop) {
+    const full = row.product.name;
+    if (full.length > 36 && text.includes(full)) {
+      text = text.split(full).join(shortProductTitle(full));
+    }
+  }
+  return text;
+}
+
+export function AssistantShopTurn({
+  reply,
+  shop,
+  followUps,
+  commerce,
+  onSuggest,
+}: {
+  reply?: string;
+  shop: Candidate[];
+  followUps?: string[];
+  commerce: ChatCommerce;
+  onSuggest?: (utterance: string) => void;
+}) {
+  const {
+    selectedProduct,
+    comparedProductIds,
+    checkoutSession,
+    isCheckoutLoading,
+    onChooseProduct,
+    onDeselectProduct,
+    onUpdateVariant,
+    onUpdateQuantity,
+    onStartCheckout,
+    onConfirmCheckout,
+    onCancelCheckout,
+    onToggleCompare,
+    onSeeDetail,
+  } = commerce;
+  const hero = shop.find((candidate) => candidate.suitsYou);
+
+  return (
+    <div className="flex gap-4">
+      <div className="min-w-0 flex-1 space-y-3">
+        <p className="whitespace-pre-wrap text-base leading-7 text-foreground">
+          {shortenReply(reply, shop)}
+        </p>
+        {shop.length > 0 ? (
+          <>
+            <ProductCarousel>
+              {shop.map((candidate) => {
+                const isChosen = selectedProduct?.productId === candidate.product.id;
+                const isCompared = comparedProductIds.includes(candidate.product.id);
+                const isCardInCheckout = isChosen && (Boolean(checkoutSession) || isCheckoutLoading);
+
+                return (
+                  <div
+                    key={candidate.product.id}
+                    className={`${
+                      isCardInCheckout && checkoutSession
+                        ? "w-[340px] sm:w-[380px]"
+                        : "w-[256px]"
+                    } snap-start shrink-0 space-y-1.5 transition-all duration-300`}
+                  >
+                    {isCardInCheckout && checkoutSession ? (
+                      <CheckoutConfirm
+                        session={checkoutSession}
+                        product={{
+                          id: candidate.product.id,
+                          name: candidate.product.name,
+                          price: candidate.product.price,
+                          imageUrl: candidate.product.image_url,
+                          category: candidate.product.category,
+                        }}
+                        selectedVariant={
+                          selectedProduct?.selectedVariants &&
+                          Object.keys(selectedProduct.selectedVariants).length > 0
+                            ? Object.entries(selectedProduct.selectedVariants)
+                                .map(([k, v]) => `${k}: ${v}`)
+                                .join(", ")
+                            : undefined
+                        }
+                        merchantName={candidate.product.merchant || "ACP Partner Merchant"}
+                        deliveryEstimate={
+                          candidate.product.eta
+                            ? `Get it in ${candidate.product.eta.replace(/^in\s+/i, "")}`
+                            : undefined
+                        }
+                        onConfirm={onConfirmCheckout}
+                        onCancel={onCancelCheckout}
+                        isSubmitting={isCheckoutLoading}
+                      />
+                    ) : isCardInCheckout && isCheckoutLoading ? (
+                      <div className="flex h-[320px] flex-col items-center justify-center space-y-3 rounded-xl border bg-card p-4">
+                        <Skeleton className="h-6 w-3/4" />
+                        <Skeleton className="h-4 w-1/2" />
+                        <Skeleton className="h-24 w-full" />
+                        <p className="mt-2 animate-pulse text-xs font-semibold text-primary">
+                          Creating Checkout Session...
+                        </p>
+                      </div>
+                    ) : (
+                      <ProductCard
+                        product={candidate.product}
+                        isChosen={isChosen}
+                        isCompared={isCompared}
+                        suitsYou={candidate.suitsYou}
+                        selectedVariants={isChosen ? selectedProduct.selectedVariants : undefined}
+                        quantity={isChosen ? selectedProduct.quantity : 1}
+                        onChoose={() => onChooseProduct?.(candidate.product)}
+                        onDeselect={onDeselectProduct}
+                        onSeeDetail={() => onSeeDetail?.(candidate.product)}
+                        onToggleCompare={() => onToggleCompare?.(candidate.product)}
+                        onUpdateVariant={onUpdateVariant}
+                        onUpdateQuantity={onUpdateQuantity}
+                        onStartCheckout={onStartCheckout}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </ProductCarousel>
+            {hero ? (
+              <div className="max-w-md rounded-2xl bg-[#f4f4f4] px-3.5 py-2.5">
+                <p className="text-[11px] text-muted-foreground">Suits you</p>
+                <p className="text-sm font-medium leading-5 text-foreground">
+                  {shortProductTitle(hero.product.name)}
+                </p>
+                {hero.suitWhy ? (
+                  <p className="mt-0.5 text-xs text-muted-foreground">{hero.suitWhy}</p>
+                ) : null}
+              </div>
+            ) : null}
+          </>
+        ) : null}
+        {followUps && followUps.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {followUps.map((followUp) => (
+              <button
+                key={followUp}
+                type="button"
+                className="rounded-full border border-[#e5e5e5] bg-white px-3 py-1.5 text-xs text-foreground hover:bg-[#f4f4f4]"
+                onClick={() => onSuggest?.(followUp)}
+              >
+                {followUp}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}

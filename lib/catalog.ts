@@ -80,6 +80,16 @@ export function getProductById(id: string): Product | undefined {
   return liveCatalog().get(id) ?? products.find((product) => product.id === id);
 }
 
+export function getDefaultVariants(product: Product): Record<string, string> {
+  const initial: Record<string, string> = {};
+  for (const variant of product.variants ?? []) {
+    if (variant.options && variant.options.length > 0) {
+      initial[variant.type] = variant.options[0];
+    }
+  }
+  return initial;
+}
+
 export function getLocalProducts(): Product[] {
   return products;
 }
