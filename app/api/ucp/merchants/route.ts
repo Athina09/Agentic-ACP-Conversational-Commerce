@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { discoverConfiguredMerchants } from "@/lib/ucp/remote-merchants";
+import { discoverConfiguredMerchants } from "@/lib/infrastructure/ucp/remote-merchants";
 
 export async function GET() {
   const merchants = await discoverConfiguredMerchants();

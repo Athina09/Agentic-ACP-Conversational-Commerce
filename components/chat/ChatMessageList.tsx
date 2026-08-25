@@ -5,9 +5,10 @@ import { AssistantShopTurn, liveCandidates } from "@/components/chat/AssistantSh
 import { ChatEmptyState } from "@/components/chat/ChatEmptyState";
 import { CompareTray } from "@/components/chat/CompareTray";
 import type { ChatCommerce } from "@/components/chat/commerce";
-import type { ChatMessage } from "@/components/chat/types";
-import type { Personality } from "@/lib/chat/personalities";
-import { friendlyError, shortProductTitle } from "@/lib/product-title";
+import type { ChatMessage } from "@/lib/domain/chat/message";
+import type { Personality } from "@/lib/domain/chat/personalities";
+import { friendlyError } from "@/lib/domain/chat/errors";
+import { shortProductTitle } from "@/lib/domain/product-title";
 
 function pickLabel(text: string) {
   const match = text.match(/^I want this:\s*(.+)$/i);

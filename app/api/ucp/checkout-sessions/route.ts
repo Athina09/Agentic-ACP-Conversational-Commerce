@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { rememberProducts, type Product } from "@/lib/catalog";
-import { requestOrigin, ucpErrorResponse } from "@/lib/ucp/http";
-import { createCheckout } from "@/lib/ucp/sessions";
-import type { UcpBuyer, UcpLineItemInput } from "@/lib/ucp/types";
+import type { Product } from "@/lib/domain/product";
+import { rememberProducts } from "@/lib/infrastructure/persistence/catalog";
+import { requestOrigin, ucpErrorResponse } from "@/lib/infrastructure/http/ucp";
+import { createCheckout } from "@/lib/application/checkout/sessions";
+import type { UcpBuyer, UcpLineItemInput } from "@/lib/domain/checkout/types";
 
 export async function GET() {
   return NextResponse.json({

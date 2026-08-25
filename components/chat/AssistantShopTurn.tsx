@@ -1,12 +1,12 @@
 "use client";
 
-import { CheckoutConfirm } from "@/components/CheckoutConfirm";
+import { CheckoutConfirm } from "@/components/checkout/CheckoutConfirm";
 import type { ChatCommerce } from "@/components/chat/commerce";
 import { ProductCard } from "@/components/product/ProductCard";
 import { ProductCarousel } from "@/components/product/ProductCarousel";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Candidate } from "@/lib/agent/candidates";
-import { shortProductTitle } from "@/lib/product-title";
+import type { Candidate } from "@/lib/domain/shopping/candidates";
+import { shortProductTitle } from "@/lib/domain/product-title";
 
 export function liveCandidates(candidates?: Candidate[]) {
   return (candidates ?? []).filter((row) => row.product.source === "quickcommerce");

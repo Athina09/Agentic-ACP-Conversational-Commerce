@@ -1,0 +1,167 @@
+import { attachRazorpayOrder } from "@/lib/infrastructure/ucp/attach-razorpay";
+import { decorateSession } from "@/lib/application/checkout/session-build";
+import { checkoutSessionStore } from "@/lib/infrastructure/ucp/session-store";
+import { buildLineItems, newCheckoutId } from "@/lib/application/checkout/line-items";
+import {
+  type RazorpayPaymentProof,
+  type UcpBuyer,
+  type UcpCheckoutSession,
+  type UcpLineItemInput,
+  UCP_VERSION,
+} from "@/lib/domain/checkout/types";
+import { verifyRazorpaySignature } from "@/lib/infrastructure/payments/razorpay";
+
+const store = checkoutSessionStore;
+
+export async function createCheckout(
+  inputs: UcpLineItemInput[],
+  buyer: UcpBuyer | undefined,
+  origin: string
+): Promise<{ status: number; body: UcpCheckoutSession | Record<string, unknown> }> {
+  const { lineItems, messages } = buildLineItems(inputs);
+
+  if (lineItems.length === 0) {
+    return {
+      status: 200,
+      body: {
+        ucp: { version: UCP_VERSION, status: "error" },
+        messages:
+          messages.length > 0
+            ? messages.map((message) => ({
+                ...message,
+                severity: "unrecoverable" as const,
+              }))
+            : [
+                {
+                  type: "error",
+                  code: "invalid",
+                  content: "No purchasable line items were provided.",
+                  severity: "unrecoverable",
+                },
+              ],
+        continue_url: origin,
+      },
+    };
+  }
+
+  const id = newCheckoutId("chk");
+  const session = decorateSession(id, lineItems, messages, buyer, origin);
+  const razorpayOrderId = await attachRazorpayOrder(session, buyer);
+  store().set(id, { session, razorpayOrderId });
+  return { status: 201, body: session };
+}
+
+export function getCheckout(id: string) {
+  return store().get(id)?.session;
+}
+
+export function updateCheckout(
+  id: string,
+  inputs: UcpLineItemInput[],
+  buyer: UcpBuyer | undefined,
+  origin: string
+) {
+  const existing = store().get(id);
+  if (!existing) return null;
+  if (existing.session.status === "completed" || existing.session.status === "canceled") {
+    return existing.session;
+  }
+
+  const { lineItems, messages } = buildLineItems(inputs);
+  const session = decorateSession(id, lineItems, messages, buyer, origin);
+  store().set(id, { session });
+  return session;
+}
+
+export function completeCheckout(id: string, payment?: RazorpayPaymentProof) {
+  const existing = store().get(id);
+  if (!existing) return null;
+
+  if (existing.session.status === "completed") {
+    return existing.session;
+  }
+
+  if (existing.session.status !== "ready_for_complete") {
+    existing.session.messages.push({
+      type: "error",
+      code: "not_ready",
+      content: "Checkout is not ready to complete. Add a buyer email and valid items.",
+      severity: "recoverable",
+    });
+    return existing.session;
+  }
+
+  if (existing.razorpayOrderId) {
+    if (
+      !payment?.razorpay_order_id ||
+      !payment.razorpay_payment_id ||
+      !payment.razorpay_signature
+    ) {
+      existing.session.messages.push({
+        type: "error",
+        code: "payment_required",
+        content: "Complete payment before placing this order.",
+        severity: "recoverable",
+      });
+      return existing.session;
+    }
+    if (payment.razorpay_order_id !== existing.razorpayOrderId) {
+      existing.session.messages.push({
+        type: "error",
+        code: "payment_mismatch",
+        content: "Razorpay order does not match this checkout session.",
+        severity: "recoverable",
+      });
+      return existing.session;
+    }
+    if (!verifyRazorpaySignature(payment)) {
+      existing.session.messages.push({
+        type: "error",
+        code: "payment_invalid",
+        content: "Razorpay signature could not be verified.",
+        severity: "recoverable",
+      });
+      return existing.session;
+    }
+    existing.session.payment = {
+      instruments: [
+        {
+          type: "razorpay_test",
+          payment_id: payment.razorpay_payment_id,
+          order_id: payment.razorpay_order_id,
+        },
+      ],
+    };
+  }
+
+  existing.session.status = "completed";
+  existing.session.messages = [
+    {
+      type: "info",
+      code: "order_placed",
+      content: existing.razorpayOrderId
+        ? `Order placed. Payment ${payment?.razorpay_payment_id} received.`
+        : "Order placed (demo). Pay with UPI, card, or COD. Prices include GST. No charge was made.",
+      severity: "recoverable",
+    },
+  ];
+  return existing.session;
+}
+
+export function cancelCheckout(id: string) {
+  const existing = store().get(id);
+  if (!existing) return null;
+  if (existing.session.status === "completed") {
+    return existing.session;
+  }
+  existing.session.status = "canceled";
+  existing.session.messages = [
+    {
+      type: "info",
+      code: "canceled",
+      content: "Checkout session canceled.",
+      severity: "recoverable",
+    },
+  ];
+  return existing.session;
+}

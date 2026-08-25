@@ -1,6 +1,6 @@
 "use client";
 
-import { PERSONALITIES, type Personality } from "@/lib/chat/personalities";
+import { PERSONALITIES, type Personality } from "@/lib/domain/chat/personalities";
 
 export function ChatEmptyState({
   personality,

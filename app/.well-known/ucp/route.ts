@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { buildBusinessProfile } from "@/lib/ucp/profile";
+import { buildBusinessProfile } from "@/lib/application/checkout/profile";
 
 export async function GET(req: Request) {
   const origin = new URL(req.url).origin;

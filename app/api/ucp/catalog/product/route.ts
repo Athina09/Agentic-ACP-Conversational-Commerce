@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getProductById } from "@/lib/catalog";
-import { toUcpProduct } from "@/lib/ucp/catalog";
+import { getProductById } from "@/lib/infrastructure/persistence/catalog";
+import { toUcpProduct } from "@/lib/application/checkout/ucp-catalog";
 
 export async function POST(req: Request) {
   try {

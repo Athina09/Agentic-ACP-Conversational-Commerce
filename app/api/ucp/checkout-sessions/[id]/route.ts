@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { requestOrigin, ucpErrorResponse } from "@/lib/ucp/http";
-import { getCheckout, updateCheckout } from "@/lib/ucp/sessions";
-import type { UcpBuyer, UcpLineItemInput } from "@/lib/ucp/types";
+import { requestOrigin, ucpErrorResponse } from "@/lib/infrastructure/http/ucp";
+import { getCheckout, updateCheckout } from "@/lib/application/checkout/sessions";
+import type { UcpBuyer, UcpLineItemInput } from "@/lib/domain/checkout/types";
 
 type RouteContext = { params: { id: string } };
 

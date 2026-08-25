@@ -1,4 +1,8 @@
-import { searchProducts, getProduct, checkAvailability } from "../lib/catalogue";
+import {
+  checkAvailability,
+  getProduct,
+  searchProducts,
+} from "../lib/infrastructure/persistence/catalog";
 
 console.log("=== Testing Merchant Catalogue Feed ===");
 

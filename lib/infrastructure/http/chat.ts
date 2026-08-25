@@ -1,0 +1,42 @@
+import type { Candidate } from "@/lib/domain/shopping/candidates";
+import type { ConstraintSet } from "@/lib/domain/shopping/intent";
+import type { DiscoverMemory } from "@/lib/domain/shopping/memory";
+import { openaiHeaders } from "@/lib/infrastructure/llm/keys";
+
+export type ChatRequestBody = {
+  utterance: string;
+  personalityId: string;
+  previous?: ConstraintSet;
+  history: { role: string; text: string }[];
+  memory?: DiscoverMemory;
+};
+
+export type ChatResponseBody = {
+  constraints?: ConstraintSet;
+  candidates?: Candidate[];
+  reply?: string;
+  followUps?: string[];
+  error?: string;
+  personalityId?: string;
+  usedAI?: boolean;
+  needsKey?: boolean;
+};
+
+export async function fetchServerKeyStatus() {
+  const response = await fetch("/api/chat");
+  const data = (await response.json()) as { hasServerKey?: boolean };
+  return Boolean(data.hasServerKey);
+}
+
+export async function postChat(body: ChatRequestBody): Promise<ChatResponseBody> {
+  const response = await fetch("/api/chat", {
+    method: "POST",
+    headers: openaiHeaders(),
+    body: JSON.stringify(body),
+  });
+  const data = (await response.json()) as ChatResponseBody;
+  if (!response.ok) {
+    throw new Error(data.error || "Could not shop that just now.");
+  }
+  return data;
+}

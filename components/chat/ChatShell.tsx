@@ -8,13 +8,13 @@ import { ChatSidebar } from "@/components/chat/ChatSidebar";
 import { SettingsDialog } from "@/components/chat/SettingsDialog";
 import { ProductCompareModal } from "@/components/product/ProductCompareModal";
 import { ProductDetailModal } from "@/components/product/ProductDetailModal";
-import { useChatController } from "@/hooks/use-chat-controller";
-import { useCheckout } from "@/hooks/use-checkout";
-import { useProductCompare } from "@/hooks/use-product-compare";
-import { useProductSelection } from "@/hooks/use-product-selection";
-import { useServerLlmKey } from "@/hooks/use-server-llm-key";
-import { useShopStore } from "@/hooks/use-shop-store";
-import { useSpeech } from "@/hooks/use-speech";
+import { useChatController } from "@/hooks/chat/use-chat-controller";
+import { useCheckout } from "@/hooks/checkout/use-checkout";
+import { useProductCompare } from "@/hooks/product/use-product-compare";
+import { useProductSelection } from "@/hooks/product/use-product-selection";
+import { useServerLlmKey } from "@/hooks/chat/use-server-llm-key";
+import { useShopStore } from "@/hooks/chat/use-shop-store";
+import { useSpeech } from "@/hooks/chat/use-speech";
 
 export function ChatShell() {
   const shop = useShopStore();

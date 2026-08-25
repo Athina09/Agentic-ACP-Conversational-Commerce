@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import type { DiscoverMemory } from "@/lib/agent/types";
-import type { ConstraintSet } from "@/lib/agent/intent-parser";
-import { orchestrateChat } from "@/lib/chat/orchestrate";
-import { apiKeyFromRequest, hasServerLlmKey } from "@/lib/chat/openai-key";
+import type { DiscoverMemory } from "@/lib/domain/shopping/memory";
+import type { ConstraintSet } from "@/lib/domain/shopping/intent";
+import { orchestrateChat } from "@/lib/application/chat/orchestrate";
+import { apiKeyFromRequest, hasServerLlmKey } from "@/lib/infrastructure/llm/keys";
 
 export async function GET() {
   return NextResponse.json({

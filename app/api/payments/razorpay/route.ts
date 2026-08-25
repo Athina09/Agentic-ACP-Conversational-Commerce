@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { razorpayConfigured, razorpayPublicKeyId } from "@/lib/payments/razorpay";
+import { razorpayConfigured, razorpayPublicKeyId } from "@/lib/infrastructure/payments/razorpay";
 
 export async function GET() {
   let testOnly = true;

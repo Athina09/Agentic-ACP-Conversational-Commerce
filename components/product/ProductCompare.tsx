@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { Check, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { Candidate } from "@/lib/agent/candidates";
-import type { Product } from "@/lib/catalog";
-import { formatINR } from "@/lib/india";
-import { shortProductTitle } from "@/lib/product-title";
+import type { Candidate } from "@/lib/domain/shopping/candidates";
+import type { Product } from "@/lib/domain/product";
+import { formatINR } from "@/lib/domain/market";
+import { shortProductTitle } from "@/lib/domain/product-title";
 
 type ProductCompareProps = {
   candidates: Candidate[];

@@ -1,8 +1,7 @@
 "use client";
 
-import type { SelectedProduct } from "@/components/product/types";
-import type { Product } from "@/lib/catalog";
-import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/ucp/types";
+import type { Product, SelectedProduct } from "@/lib/domain/product";
+import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/domain/checkout/types";
 
 export type ChatCommerce = {
   selectedProduct: SelectedProduct | null;

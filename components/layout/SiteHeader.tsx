@@ -1,4 +1,4 @@
-import { DEFAULT_CITY, DEFAULT_PIN, STORE_NAME } from "@/lib/india";
+import { DEFAULT_CITY, DEFAULT_PIN, STORE_NAME } from "@/lib/domain/market";
 
 export function SiteHeader() {
   return (
