@@ -1,0 +1,95 @@
+import { keepRelevantProducts } from "@/lib/agent/bind-intent";
+import { selectCandidates, type Candidate } from "@/lib/agent/candidates";
+import { arrivesBy, etaDate, parseDeliverByDate } from "@/lib/agent/delivery";
+import type { ConstraintSet } from "@/lib/agent/intent-parser";
+import type { ShopperTaste } from "@/lib/agent/taste";
+import type { DiscoverMemory } from "@/lib/agent/types";
+import type { Product } from "@/lib/catalog";
+import { isShopFollowUp } from "@/lib/chat/history-talk";
+
+export function applyCatalogQueryOverride(
+  constraints: ConstraintSet,
+  utterance: string,
+  catalogQuery?: string,
+  previous?: ConstraintSet
+) {
+  if (
+    catalogQuery?.trim() &&
+    (isShopFollowUp(utterance) ||
+      !constraints.searchQuery ||
+      constraints.searchQuery.trim().length < 3 ||
+      /recommend|something/i.test(constraints.searchQuery))
+  ) {
+    constraints.searchQuery = (previous?.searchQuery || catalogQuery).trim();
+    if (previous?.productNoun && !constraints.productNoun) constraints.productNoun = previous.productNoun;
+    if (previous?.category && !constraints.category) constraints.category = previous.category;
+    if (previous?.audience && !constraints.audience) constraints.audience = previous.audience;
+  }
+  return constraints;
+}
+
+export function pickLivePool(products: Product[], constraints: ConstraintSet) {
+  const pool = products.filter((product) => product.source === "quickcommerce");
+  const bound = keepRelevantProducts(pool, constraints);
+  const storeHits = constraints.preferredMerchant
+    ? (bound.length > 0 ? bound : pool).filter((product) =>
+        `${product.merchant ?? ""} ${product.ships_from ?? ""}`
+          .toLowerCase()
+          .includes(constraints.preferredMerchant!.toLowerCase())
+      )
+    : [];
+  return storeHits.length > 0 ? storeHits : bound.length > 0 ? bound : pool;
+}
+
+export function filterByDelivery(live: Product[], utterance: string, constraints: ConstraintSet) {
+  const deliverBy = constraints.deliverBy
+    ? new Date(`${constraints.deliverBy}T00:00:00`)
+    : parseDeliverByDate(utterance);
+  if (!deliverBy) return live;
+  const onTime = live.filter((product) => arrivesBy(product, deliverBy));
+  return onTime.length > 0
+    ? onTime
+    : [...live].sort((a, b) => etaDate(a).getTime() - etaDate(b).getTime());
+}
+
+export function rankForUtterance(
+  live: Product[],
+  constraints: ConstraintSet,
+  utterance: string,
+  previous?: ConstraintSet
+): { candidates: Candidate[]; cheapestFloor: boolean | 0 | undefined } {
+  const cheaperAsk = /\b(cheaper|sasta|lower)\b/i.test(utterance);
+  let candidates = selectCandidates(live, constraints, live.length > 0 ? Math.min(6, live.length) : 4);
+  const cheapestFloor =
+    cheaperAsk &&
+    candidates.length > 0 &&
+    previous?.maxPrice != null &&
+    candidates.every((row) => row.product.price >= (constraints.maxPrice ?? 0));
+
+  if (cheapestFloor) {
+    candidates = [...candidates]
+      .sort((a, b) => a.product.price - b.product.price)
+      .map((candidate) => ({ ...candidate, tradeoff: undefined }));
+  }
+
+  return { candidates, cheapestFloor };
+}
+
+export function mergeTasteFromMemory(taste: ShopperTaste, memory?: DiscoverMemory) {
+  if (!memory) return taste;
+  if (memory.typicalBudget) taste.typicalBudget = memory.typicalBudget;
+  if (memory.brands?.length) taste.brands = Array.from(new Set([...memory.brands, ...taste.brands]));
+  if (memory.likesValue) taste.likesValue = true;
+  if (memory.likesSpeed) taste.likesSpeed = true;
+  if (memory.wantsEveryday) taste.wantsEveryday = true;
+  if (memory.occasions?.length) {
+    taste.occasions = Array.from(new Set([...memory.occasions, ...taste.occasions]));
+  }
+  if (memory.nouns?.length) {
+    taste.nouns = Array.from(new Set([...memory.nouns, ...taste.nouns]));
+  }
+  if (memory.pastChats?.length) {
+    taste.pastChats = Array.from(new Set([...memory.pastChats, ...taste.pastChats])).slice(0, 12);
+  }
+  return taste;
+}

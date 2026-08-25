@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { discoverProducts } from "@/lib/agent/discover";
 import type { ConstraintSet } from "@/lib/agent/intent-parser";
-import type { DiscoverMemory } from "@/lib/agent/discover";
+import type { DiscoverMemory } from "@/lib/agent/types";
 import { apiKeyFromRequest } from "@/lib/chat/openai-key";
 
 export async function POST(req: Request) {

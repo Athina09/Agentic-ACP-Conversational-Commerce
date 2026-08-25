@@ -1,4 +1,4 @@
-import type { DiscoverMemory } from "@/lib/agent/discover";
+import type { DiscoverMemory } from "@/lib/agent/types";
 import { looksLikeFootwear } from "@/lib/agent/search-query";
 import { looksLikeDeliveryFollowUp } from "@/lib/agent/delivery";
 

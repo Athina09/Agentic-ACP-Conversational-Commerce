@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { rememberProducts, type Product } from "@/lib/catalog";
+import { requestOrigin, ucpErrorResponse } from "@/lib/ucp/http";
 import { createCheckout } from "@/lib/ucp/sessions";
 import type { UcpBuyer, UcpLineItemInput } from "@/lib/ucp/types";
 
@@ -30,39 +31,12 @@ export async function POST(req: Request) {
     }
 
     if (!Array.isArray(body.line_items)) {
-      return NextResponse.json(
-        {
-          ucp: { version: "2026-04-08", status: "error" },
-          messages: [
-            {
-              type: "error",
-              code: "invalid",
-              content: "Request body must include a line_items array.",
-              severity: "unrecoverable",
-            },
-          ],
-        },
-        { status: 400 }
-      );
+      return ucpErrorResponse("Request body must include a line_items array.", 400);
     }
 
-    const origin = new URL(req.url).origin;
-    const result = await createCheckout(body.line_items, body.buyer, origin);
+    const result = await createCheckout(body.line_items, body.buyer, requestOrigin(req));
     return NextResponse.json(result.body, { status: result.status });
   } catch {
-    return NextResponse.json(
-      {
-        ucp: { version: "2026-04-08", status: "error" },
-        messages: [
-          {
-            type: "error",
-            code: "invalid",
-            content: "Invalid JSON body.",
-            severity: "unrecoverable",
-          },
-        ],
-      },
-      { status: 400 }
-    );
+    return ucpErrorResponse("Invalid JSON body.", 400);
   }
 }
