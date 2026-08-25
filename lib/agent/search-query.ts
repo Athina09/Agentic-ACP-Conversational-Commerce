@@ -71,6 +71,24 @@ const STOPWORDS = new Set([
   "instead",
   "da",
   "recommend",
+  "good",
+  "look",
+  "find",
+  "search",
+  "itself",
+  "available",
+  "blinkit",
+  "zepto",
+  "amazon",
+  "flipkart",
+  "myntra",
+  "nykaa",
+  "swiggy",
+  "instamart",
+  "bigbasket",
+  "jiomart",
+  "dmart",
+  "minutes",
 ]);
 
 const PURPOSE =
@@ -121,6 +139,13 @@ const NOUN_KEYS = [
   "serum",
   "bodycon",
   "dress",
+  "pepper",
+  "spice",
+  "spices",
+  "masala",
+  "paste",
+  "ginger",
+  "garlic",
 ];
 
 const NOUN_NORMALIZE: Record<string, string> = {
@@ -134,13 +159,17 @@ const NOUN_NORMALIZE: Record<string, string> = {
   sari: "saree",
   bodycon: "dress",
   dresses: "dress",
+  spices: "spice",
+  chilli: "spice",
+  chili: "spice",
 };
 
 export function fixShopTypos(utterance: string) {
   let q = utterance
     .replace(/\bloace\b/gi, "lace")
     .replace(/\breco+[aeo]*m+e*n*d\b/gi, "recommend")
-    .replace(/\b(shos|shose|showes|shoee)\b/gi, "shoes");
+    .replace(/\b(shos|shose|showes|shoee)\b/gi, "shoes")
+    .replace(/\brup+e*s+\b/gi, "rupees");
   if (
     /\bhoe\b/i.test(q) &&
     /\b(lace|laces|lace[- ]?up|office|meeting|formal|recommend|oxford|shoe|with)\b/i.test(q)
@@ -225,14 +254,17 @@ export function extractProductNoun(searchQuery: string): string | undefined {
 export function extractSearchQuery(utterance: string): string {
   let q = fixShopTypos(utterance).toLowerCase();
   q = q.replace(/[₹,]/g, " ");
+  q = q.replace(/\brup+e*s+\b/gi, "rupees");
   q = q.replace(
-    /(?:under|below|less than|max|budget of|within|around)\s*(?:rs\.?|inr)?\s*\d+(?:\.\d+)?\s*k?\b/gi,
+    /(?:under|below|less than|max|budget of|within|around|about|near|approx(?:imately)?|for|at)\s*(?:rs\.?|inr)?\s*\d+(?:\.\d+)?\s*k?\b/gi,
     " "
   );
   q = q.replace(/\b(?:rs\.?|inr)\s*\d+(?:\.\d+)?\s*k?\b/gi, " ");
+  q = q.replace(/\b\d+(?:\.\d+)?\s*(?:rs|inr|rupees|k)\b/gi, " ");
+  q = q.replace(/\b\d{3,7}\b/g, " ");
   q = q.replace(PURPOSE, " ");
   q = q.replace(
-    /\b(i need|i want|i'm looking for|im looking for|looking for|get me|buy me|find me|show me|can you|please)\b/gi,
+    /\b(i need|i want|i'm looking for|im looking for|looking for|look for|search for|get me|buy me|find me|show me|can you|please)\b/gi,
     " "
   );
   q = q.replace(/\b(tomorrow delivery|same day|next day|kal tak)\b/gi, " ");

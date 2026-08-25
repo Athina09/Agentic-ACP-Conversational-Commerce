@@ -175,6 +175,13 @@ function liveQueries(constraints: ConstraintSet): string[] {
   }
   if (audience && noun && noun !== "shoes" && noun !== "shoe") push(`${audience} ${noun}`);
   if (noun) push(noun);
+  if (constraints.maxPrice && constraints.maxPrice >= 800) {
+    if (noun === "saree" && (constraints.priceIntent === "around" || constraints.maxPrice >= 2000)) {
+      push("silk saree");
+      push("banarasi silk saree");
+    }
+    if (noun) push(`${noun} under ${constraints.maxPrice}`);
+  }
   push(full);
   return queries;
 }

@@ -7,7 +7,7 @@ import {
   looksLikeShopping,
   isShopFollowUp,
   resolveShopQuery,
-  wantsRecommend,
+  wantsLiveCatalog,
 } from "@/lib/chat/history-talk";
 import { completeChat } from "@/lib/chat/llm-client";
 
@@ -61,7 +61,7 @@ export async function converseWithLlm(input: {
 }): Promise<LlmTalk | null> {
   const greeting = looksLikeGreeting(input.utterance);
   const affection = looksLikeAffection(input.utterance);
-  const shopNow = wantsRecommend(input.utterance) || isShopFollowUp(input.utterance);
+  const shopNow = wantsLiveCatalog(input.utterance);
   const partyTalk = looksLikeParty(input.utterance) && !shopNow;
   const chatting = !shopNow && (greeting || affection || partyTalk || !looksLikeShopping(input.utterance));
   const keep = chatting ? 8 : Math.min(12, historyWindowFor(input.memory?.depth ?? "new"));
@@ -75,7 +75,7 @@ export async function converseWithLlm(input: {
     : chatting
     ? "They are hanging out, not shopping. Answer THIS message like a close friend. If it's Tamil / a movie / oii / deii / how was your day, actually talk about that. Do not mention kurtis, parties, milk, last orders, or products unless they asked."
     : shopNow
-    ? `They said recommend. After a short friendly line, shop the item they named this turn. Ignore leftover kurti/milk memory if they asked for shoes, bodycon, or something else. ${
+    ? `They asked to find a product or named a store. After a short friendly line, shop the item they named this turn via live catalog. ${
         input.memory?.lookingFor ? `Last shop thread was ${input.memory.lookingFor}.` : ""
       }`
     : "No extra memory.";

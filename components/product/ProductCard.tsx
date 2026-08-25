@@ -3,21 +3,16 @@
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import type { Product } from "@/lib/catalog";
+import { shortProductTitle } from "@/lib/product-title";
 import {
   deliveryDateLabel,
   discountPercent,
   formatINR,
   FREE_DELIVERY_MIN_RUPEES,
 } from "@/lib/india";
-import { Check, Eye, Minus, Plus, Scale, ShoppingBag, X } from "lucide-react";
+import { Check, Eye, Minus, Plus, Scale, ShoppingBag, Star, X } from "lucide-react";
 
 export type ProductCardProps = {
   product: Product;
@@ -63,205 +58,188 @@ export function ProductCard({
     : deliveryDateLabel(product.delivery_days);
 
   return (
-      <Card
-        className={`w-[248px] shrink-0 overflow-hidden transition-all duration-200 ${
-          isChosen
-            ? "ring-2 ring-primary border-primary bg-primary/[0.03] shadow-md"
-            : "hover:border-primary/50"
-        }`}
-      >
-        <div className="relative">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={imageSrc}
-            alt={product.name}
-            referrerPolicy="no-referrer"
-            className="h-40 w-full bg-muted object-cover"
-            onError={() => {
-              if (imageSrc !== fallbackSrc) setImageSrc(fallbackSrc);
-            }}
-          />
+    <Card
+      className={`w-[256px] min-w-[256px] shrink-0 overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white shadow-none ${
+        isChosen
+          ? "ring-1 ring-black/20"
+          : isCompared
+            ? "border-black/20"
+            : "hover:border-[#d4d4d4]"
+      }`}
+    >
+      <div className="relative">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={imageSrc}
+          alt={product.name}
+          referrerPolicy="no-referrer"
+          className="h-44 w-full bg-muted object-cover"
+          onError={() => {
+            if (imageSrc !== fallbackSrc) setImageSrc(fallbackSrc);
+          }}
+        />
+        {suitsYou ? (
+          <div className="absolute left-2 top-2 rounded-full bg-black px-2 py-0.5 text-[10px] font-medium text-white">
+            Suits you
+          </div>
+        ) : null}
+        {off > 0 ? (
+          <div className="absolute bottom-2 left-2 rounded-full bg-foreground/90 px-2 py-0.5 text-[10px] font-semibold text-background">
+            {off}% off
+          </div>
+        ) : null}
+        {isChosen ? (
+          <div className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-black px-2 py-0.5 text-[10px] font-medium text-white">
+            <Check className="h-3 w-3" />
+            Selected
+          </div>
+        ) : isCompared ? (
+          <div className="absolute right-2 top-2 flex items-center gap-1 rounded-full border bg-card px-2 py-0.5 text-[10px] font-semibold shadow-sm">
+            <Scale className="h-3 w-3" />
+            Compared
+          </div>
+        ) : null}
+      </div>
 
-          {isChosen ? (
-            <div className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground shadow">
-              <Check className="h-3 w-3" />
-              Selected
-            </div>
-          ) : isCompared ? (
-            <div className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-secondary text-secondary-foreground border px-2 py-0.5 text-[10px] font-semibold shadow">
-              <Scale className="h-3 w-3" />
-              Compared
-            </div>
+      <CardContent className="space-y-2.5 p-3">
+        {product.merchant ? (
+          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            {product.merchant}
+          </p>
+        ) : null}
+        <h3 className="line-clamp-2 min-h-[40px] text-sm font-semibold leading-5">
+          {shortProductTitle(product.name, 52)}
+        </h3>
+        <div className="flex items-baseline gap-1.5">
+          <span className="ui-price text-lg">{formatINR(product.price)}</span>
+          {off > 0 ? (
+            <span className="text-xs text-muted-foreground line-through">{formatINR(product.mrp)}</span>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+          <span className="inline-flex items-center gap-0.5 font-medium text-amber-700">
+            <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
+            {product.rating.toFixed(1)}
+          </span>
+          <span className="font-medium text-foreground">
+            {product.eta ? `Get it in ${delivery}` : `Get it ${delivery}`}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {product.cod ? <Badge variant="outline" className="rounded-full text-[10px]">COD</Badge> : null}
+          {product.price >= FREE_DELIVERY_MIN_RUPEES ? (
+            <Badge variant="outline" className="rounded-full text-[10px]">
+              Free delivery
+            </Badge>
+          ) : null}
+          {product.stock <= 0 ? (
+            <Badge variant="outline" className="rounded-full text-[10px]">
+              Out of stock
+            </Badge>
           ) : null}
         </div>
 
-        <CardHeader className="space-y-1 p-3">
-          <CardTitle className="text-sm leading-snug line-clamp-1">
-            {product.name}
-          </CardTitle>
-          {suitsYou ? (
-            <p className="text-[11px] font-medium text-emerald-800 dark:text-emerald-400">Suits you</p>
-          ) : null}
-          {product.description ? (
-            <p className="line-clamp-2 text-[11px] leading-4 text-muted-foreground">{product.description}</p>
-          ) : null}
-          {product.merchant ? (
-            <p className="text-[11px] text-muted-foreground">{product.merchant}</p>
-          ) : null}
-          <CardDescription className="space-y-1 text-xs">
-            <span className="flex flex-wrap items-baseline gap-1.5">
-              <span className="text-base font-semibold text-foreground">
-                {formatINR(product.price)}
-              </span>
-              {off > 0 ? (
-                <>
-                  <span className="text-muted-foreground line-through">
-                    {formatINR(product.mrp)}
-                  </span>
-                  <span className="font-medium text-emerald-700">{off}% off</span>
-                </>
-              ) : null}
-            </span>
-            <span className="block text-[11px] text-muted-foreground">
-              Inclusive of GST
-            </span>
-          </CardDescription>
-        </CardHeader>
-
-        <CardContent className="space-y-2.5 p-3 pt-0">
-          <p className="text-[11px] text-foreground">
-            <span className="font-medium text-emerald-800 dark:text-emerald-400">
-              {product.eta ? `Get it in ${delivery}` : `Get it ${delivery}`}
-            </span>
-            <span className="text-muted-foreground">
-              {" "}
-              · Ships from {product.ships_from}
-            </span>
-          </p>
-          <p className="text-[11px] text-muted-foreground">
-            ★ {product.rating.toFixed(1)} ({product.review_count.toLocaleString("en-IN")})
-          </p>
-          <div className="flex flex-wrap gap-1">
-            <Badge variant="secondary">{product.category}</Badge>
-            {product.cod ? <Badge variant="outline">COD</Badge> : null}
-            {product.price >= FREE_DELIVERY_MIN_RUPEES ? (
-              <Badge variant="outline">Free delivery</Badge>
-            ) : null}
-            {product.stock <= 0 ? (
-              <Badge variant="outline">Out of stock</Badge>
-            ) : null}
-          </div>
-
-          {/* Action Controls Section */}
-          <div className="pt-2 border-t mt-2">
-            {isChosen ? (
-              /* Swapped Section when Card is Chosen: Variant & Quantity Selector + Checkout Action */
-              <div className="space-y-2.5 bg-background/80 rounded-md p-2 border border-primary/20">
-                {/* Variants Selector (Color / Size) */}
-                {product.variants && product.variants.length > 0 ? (
-                  <div className="space-y-2">
-                    {product.variants.map((v) => {
-                      const selectedVal =
-                        selectedVariants[v.type] || v.options[0] || "";
-                      return (
-                        <div key={v.type} className="space-y-1">
-                          <div className="flex justify-between items-center text-[11px]">
-                            <span className="font-semibold text-foreground capitalize">
-                              {v.type}:
-                            </span>
-                            <span className="font-semibold text-primary">
-                              {selectedVal}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap gap-1">
-                            {v.options.map((opt) => (
-                              <Button
-                                key={opt}
-                                type="button"
-                                variant={selectedVal === opt ? "default" : "outline"}
-                                size="sm"
-                                className="h-6 text-[10px] px-2 py-0 min-w-[28px]"
-                                onClick={() => onUpdateVariant?.(v.type, opt)}
-                              >
-                                {opt}
-                              </Button>
-                            ))}
-                          </div>
+        <div className="border-t pt-2.5">
+          {isChosen ? (
+            <div className="space-y-2.5 rounded-xl bg-[#f4f4f4] p-2">
+              {product.variants && product.variants.length > 0 ? (
+                <div className="space-y-2">
+                  {product.variants.map((v) => {
+                    const selectedVal = selectedVariants[v.type] || v.options[0] || "";
+                    return (
+                      <div key={v.type} className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-semibold capitalize text-foreground">{v.type}</span>
+                          <span className="font-semibold text-foreground">{selectedVal}</span>
                         </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
-
-                {/* Quantity Stepper Selector */}
-                <div className="flex items-center justify-between pt-1">
-                  <span className="text-xs font-semibold text-foreground">
-                    Quantity:
-                  </span>
-                  <div className="flex items-center gap-1.5 border rounded-md px-1 py-0.5 bg-background">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-5 w-5 rounded p-0 text-muted-foreground hover:text-foreground"
-                      onClick={() =>
-                        onUpdateQuantity?.(Math.max(1, quantity - 1))
-                      }
-                      disabled={quantity <= 1}
-                    >
-                      <Minus className="h-3 w-3" />
-                    </Button>
-                    <span className="text-xs font-bold w-4 text-center">
-                      {quantity}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-5 w-5 rounded p-0 text-muted-foreground hover:text-foreground"
-                      onClick={() => onUpdateQuantity?.(quantity + 1)}
-                      disabled={product.stock > 0 && quantity >= product.stock}
-                    >
-                      <Plus className="h-3 w-3" />
-                    </Button>
-                  </div>
+                        <div className="flex flex-wrap gap-1">
+                          {v.options.map((opt) => (
+                            <Button
+                              key={opt}
+                              type="button"
+                              variant={selectedVal === opt ? "default" : "outline"}
+                              size="sm"
+                              className="h-6 min-w-[28px] px-2 py-0 text-[10px]"
+                              onClick={() => onUpdateVariant?.(v.type, opt)}
+                            >
+                              {opt}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
+              ) : null}
 
-                {/* Prominent Checkout Action Button */}
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  className="w-full h-8 text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white mt-1.5 shadow-sm"
-                  onClick={onStartCheckout}
-                >
-                  <ShoppingBag className="h-3.5 w-3.5" />
-                  Checkout
-                </Button>
-
-                {/* Button to Unselect / Change */}
-                {onDeselect ? (
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold">Quantity</span>
+                <div className="flex items-center gap-1.5 rounded-full border bg-background px-1 py-0.5">
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
-                    className="w-full h-6 text-[11px] text-muted-foreground hover:text-destructive gap-1 mt-0.5"
-                    onClick={onDeselect}
+                    size="icon"
+                    className="h-5 w-5 rounded-full p-0 text-muted-foreground hover:text-foreground"
+                    onClick={() => onUpdateQuantity?.(Math.max(1, quantity - 1))}
+                    disabled={quantity <= 1}
                   >
-                    <X className="h-3 w-3" />
-                    Clear Selection
+                    <Minus className="h-3 w-3" />
                   </Button>
-                ) : null}
+                  <span className="w-4 text-center text-xs font-bold">{quantity}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-5 w-5 rounded-full p-0 text-muted-foreground hover:text-foreground"
+                    onClick={() => onUpdateQuantity?.(quantity + 1)}
+                    disabled={product.stock > 0 && quantity >= product.stock}
+                  >
+                    <Plus className="h-3 w-3" />
+                  </Button>
+                </div>
               </div>
-            ) : (
-              /* Default 3 Action Buttons: Compare, See detail, Choose */
-              <div className="grid grid-cols-3 gap-1">
+
+              <Button
+                type="button"
+                size="sm"
+                className="mt-0.5 h-8 w-full gap-1.5 text-xs font-medium"
+                onClick={onStartCheckout}
+              >
+                <ShoppingBag className="h-3.5 w-3.5" />
+                Checkout
+              </Button>
+              {onDeselect ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 w-full gap-1 text-[11px] text-muted-foreground hover:text-destructive"
+                  onClick={onDeselect}
+                >
+                  <X className="h-3 w-3" />
+                  Clear selection
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 w-full gap-1.5 text-xs font-medium"
+                onClick={onChoose}
+                title="Choose product"
+              >
+                <Check className="h-3.5 w-3.5" />
+                Choose
+              </Button>
+              <div className="grid grid-cols-2 gap-1.5">
                 <Button
                   type="button"
                   variant={isCompared ? "secondary" : "outline"}
                   size="sm"
-                  className={`h-7 px-1 text-[11px] gap-1 truncate ${
-                    isCompared ? "border-primary/50 text-primary font-semibold" : ""
+                  className={`h-7 gap-1 rounded-full px-2 text-[11px] ${
+                    isCompared ? "font-medium" : ""
                   }`}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -270,36 +248,24 @@ export function ProductCard({
                   title={isCompared ? "Remove from compare" : "Add to compare"}
                 >
                   <Scale className="h-3 w-3 shrink-0" />
-                  <span>{isCompared ? "Compared" : "Compare"}</span>
+                  {isCompared ? "Compared" : "Compare"}
                 </Button>
-
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-7 px-1 text-[11px] gap-1 truncate"
+                  className="h-7 gap-1 rounded-full px-2 text-[11px]"
                   onClick={onSeeDetail}
                   title="See product details"
                 >
                   <Eye className="h-3 w-3 shrink-0" />
-                  <span>Detail</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="default"
-                  size="sm"
-                  className="h-7 px-1 text-[11px] gap-1 truncate font-semibold"
-                  onClick={onChoose}
-                  title="Choose product"
-                >
-                  <Check className="h-3 w-3 shrink-0" />
-                  <span>Choose</span>
+                  Detail
                 </Button>
               </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }

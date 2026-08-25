@@ -14,6 +14,8 @@ import {
 } from "@/lib/agent/delivery";
 import { completeChat, stripJsonFences } from "@/lib/chat/llm-client";
 
+export type PriceIntent = "cap" | "around";
+
 export interface ConstraintSet {
   searchQuery: string;
   productNoun?: string;
@@ -21,6 +23,8 @@ export interface ConstraintSet {
   category?: string;
   brand?: string;
   maxPrice?: number;
+  /** cap = under/max; around = "for 5000" / around — spend near that amount, not cheapest. */
+  priceIntent?: PriceIntent;
   occasion?: string;
   useCase?: string;
   maxDeliveryDays?: number;
@@ -30,8 +34,95 @@ export interface ConstraintSet {
   rawUtterance: string;
 }
 
+export function budgetCeiling(constraints: ConstraintSet): number | undefined {
+  if (!constraints.maxPrice) return undefined;
+  return constraints.priceIntent === "around"
+    ? Math.round(constraints.maxPrice * 1.15)
+    : constraints.maxPrice;
+}
+
+export function budgetFloor(constraints: ConstraintSet): number | undefined {
+  if (!constraints.maxPrice || constraints.priceIntent !== "around") return undefined;
+  return Math.max(1, Math.round(constraints.maxPrice * 0.45));
+}
+
+export function priceFitScore(price: number, constraints: ConstraintSet): number {
+  const target = constraints.maxPrice;
+  if (!target || target <= 0) return 0;
+  if (constraints.priceIntent === "around") {
+    const ratio = price / target;
+    if (ratio < 0.35) return -40 + Math.round(ratio * 80);
+    if (ratio > 1.25) return -18;
+    const dist = Math.abs(price - target) / target;
+    return Math.round(32 - dist * 50);
+  }
+  if (price <= target) return 14;
+  return -Math.min(40, Math.floor((price - target) / 80));
+}
+
+function parseSpokenNumber(raw: string): number | undefined {
+  const val = parseFloat(raw.replace(/,/g, ""));
+  if (!Number.isFinite(val) || val <= 0) return undefined;
+  return val;
+}
+
+function parseBudget(utterance: string): { maxPrice: number; priceIntent: PriceIntent } | undefined {
+  const text = utterance
+    .toLowerCase()
+    .replace(/rup+e*s+/g, "rupees")
+    .replace(/₹/g, " rs ");
+
+  const asRupees = (n: number, isK: boolean) => {
+    const rupees = Math.round(isK ? n * 1000 : n);
+    if (rupees < 50 || rupees > 10_000_000) return undefined;
+    return rupees;
+  };
+
+  const kCap = text.match(
+    /(?:under|below|less than|max|budget of|within)\s*(?:rs\.?|inr)?\s*(\d+(?:\.\d+)?)\s*k\b/i
+  );
+  if (kCap) {
+    const rupees = asRupees(parseSpokenNumber(kCap[1]) ?? 0, true);
+    if (rupees) return { maxPrice: rupees, priceIntent: "cap" };
+  }
+
+  const kAround = text.match(
+    /(?:around|about|near|approx(?:imately)?|for|at)\s*(?:rs\.?|inr)?\s*(\d+(?:\.\d+)?)\s*k\b/i
+  );
+  if (kAround) {
+    const rupees = asRupees(parseSpokenNumber(kAround[1]) ?? 0, true);
+    if (rupees) return { maxPrice: rupees, priceIntent: "around" };
+  }
+
+  const cap = text.match(
+    /(?:under|below|less than|max|budget of|within)\s*(?:rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\b/i
+  );
+  if (cap) {
+    const rupees = asRupees(parseSpokenNumber(cap[1]) ?? 0, false);
+    if (rupees) return { maxPrice: rupees, priceIntent: "cap" };
+  }
+
+  const around = text.match(
+    /(?:around|about|near|approx(?:imately)?|for|at)\s*(?:rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:rs|inr|rupees)?\b/i
+  );
+  if (around) {
+    const rupees = asRupees(parseSpokenNumber(around[1]) ?? 0, false);
+    if (rupees) return { maxPrice: rupees, priceIntent: "around" };
+  }
+
+  const labeled =
+    text.match(/(?:rs\.?|inr)\s*(\d[\d,]*(?:\.\d+)?)\b/i) ||
+    text.match(/\b(\d[\d,]*(?:\.\d+)?)\s*(?:rs|inr|rupees)\b/i);
+  if (labeled) {
+    const rupees = asRupees(parseSpokenNumber(labeled[1]) ?? 0, false);
+    if (rupees) return { maxPrice: rupees, priceIntent: "around" };
+  }
+
+  return undefined;
+}
+
 const GROCERY =
-  /(milk|atta|dal|rice|grocery|groceries|bread|egg|curd|dahi|paneer|oil|ghee|sugar|salt|tea|coffee|biscuit|snack|vegetable|fruit|onion|tomato|potato)/i;
+  /(milk|atta|dal|rice|grocery|groceries|bread|egg|curd|dahi|paneer|oil|ghee|sugar|salt|tea|coffee|biscuit|snack|vegetable|fruit|onion|tomato|potato|pepper|spice|spices|masala|paste|ginger|garlic|chilli|chili|turmeric)/i;
 const BEAUTY = /(lipstick|serum|makeup|perfume|sunscreen|skincare|moisturizer|shampoo|beauty|nykaa)/i;
 const ETHNIC = /(kurta|kurti|kurtis|saree|sari|lehenga|sherwani|ethnic|dupatta|salwar)/i;
 const JEWELLERY = /(jhumka|earring|jewellery|jewelry|necklace)/i;
@@ -70,10 +161,10 @@ function normalizeCategory(raw?: string | null): string | undefined {
 
 function extractPreferredMerchant(text: string): string | undefined {
   const match =
-    text.match(/\bfrom\s+(amazon|flipkart|myntra|nykaa|zepto|blinkit|swiggy|bigbasket|jiomart)\b/i) ||
-    (/\bfaster\b/.test(text)
-      ? text.match(/\b(amazon|flipkart|myntra|nykaa|zepto|blinkit)\b/i)
-      : null);
+    text.match(
+      /\b(?:from|on|in|at)\s+(amazon|flipkart|myntra|nykaa|zepto|blinkit|instamart|swiggy|bigbasket|jiomart|dmart|minutes)\b/i
+    ) ||
+    text.match(/\b(amazon|flipkart|myntra|nykaa|zepto|blinkit|instamart|swiggy|bigbasket|jiomart|dmart|minutes)\b/i);
   if (!match) return undefined;
   const names: Record<string, string> = {
     amazon: "Amazon",
@@ -82,9 +173,12 @@ function extractPreferredMerchant(text: string): string | undefined {
     nykaa: "Nykaa",
     zepto: "Zepto",
     blinkit: "BlinkIt",
+    instamart: "Swiggy",
     swiggy: "Swiggy",
     bigbasket: "BigBasket",
     jiomart: "JioMart",
+    dmart: "DMart",
+    minutes: "Minutes",
   };
   return names[match[1].toLowerCase()];
 }
@@ -98,7 +192,13 @@ export async function parseIntent(
   previous?: ConstraintSet
 ): Promise<ConstraintSet> {
   const next = parseIntentHeuristic(utterance);
-  if (!previous) return next;
+  if (!previous) {
+    if (next.preferredMerchant && !next.searchQuery.trim()) {
+      next.searchQuery = "groceries";
+      next.category = next.category || "grocery";
+    }
+    return next;
+  }
   return mergeFollowUp(previous, next, utterance);
 }
 
@@ -141,9 +241,11 @@ export function mergeFollowUp(
 
   const text = utterance.toLowerCase();
   let maxPrice = next.maxPrice ?? previous.maxPrice;
+  let priceIntent = next.maxPrice ? next.priceIntent : previous.priceIntent;
   if (/\b(cheaper|sasta|lower)\b/.test(text)) {
     const base = previous.maxPrice ?? next.maxPrice ?? 800;
     maxPrice = Math.max(99, Math.round(base * 0.7));
+    priceIntent = "cap";
   }
 
   const productNoun = next.productNoun ?? previous.productNoun;
@@ -193,6 +295,7 @@ export function mergeFollowUp(
     category: next.category ?? previous.category,
     occasion: next.occasion ?? previous.occasion,
     maxPrice,
+    priceIntent,
     maxDeliveryDays: next.maxDeliveryDays ?? previous.maxDeliveryDays,
     deliverBy: next.deliverBy ?? previous.deliverBy,
     preferredMerchant: next.preferredMerchant ?? previous.preferredMerchant,
@@ -209,21 +312,10 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
     searchQuery: extractSearchQuery(utterance),
   };
 
-  const kBudgetMatch = text.match(
-    /(?:under|below|less than|max|budget of|within)\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)\s*k\b/i
-  );
-  if (kBudgetMatch) {
-    constraints.maxPrice = parseFloat(kBudgetMatch[1]) * 1000;
-  } else {
-    const budgetMatch =
-      text.match(/(?:under|below|less than|max|budget of|within|around)\s*(?:rs\.?|₹)?\s*(\d+[\d,]*)\b/i) ||
-      text.match(/(?:rs\.?|₹)\s*(\d+[\d,]*)\s*(?:max|budget|under|or less)?\b/i);
-    if (budgetMatch) {
-      const val = parseInt(budgetMatch[1].replace(/,/g, ""), 10);
-      if (!isNaN(val) && val > 0) {
-        constraints.maxPrice = val;
-      }
-    }
+  const budget = parseBudget(utterance);
+  if (budget) {
+    constraints.maxPrice = budget.maxPrice;
+    constraints.priceIntent = budget.priceIntent;
   }
 
   constraints.category = inferCategory(text);
@@ -231,6 +323,9 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
   constraints.audience = extractAudience(text);
   constraints.productNoun = extractProductNoun(constraints.searchQuery);
   constraints.preferredMerchant = extractPreferredMerchant(text);
+  if (constraints.productNoun === "saree" && !constraints.audience) {
+    constraints.audience = "women";
+  }
   if (looksLikeFootwear(utterance)) {
     constraints.category = "footwear";
     constraints.productNoun = "shoes";
@@ -344,6 +439,7 @@ export function mergeIntent(heuristic: ConstraintSet, llm: ConstraintSet): Const
     category: heuristic.category ?? llm.category,
     brand: heuristic.brand || llm.brand,
     maxPrice: heuristic.maxPrice ?? llm.maxPrice,
+    priceIntent: heuristic.priceIntent ?? llm.priceIntent,
     occasion: heuristic.occasion ?? llm.occasion,
     useCase: llm.useCase || heuristic.useCase,
     maxDeliveryDays: heuristic.maxDeliveryDays ?? llm.maxDeliveryDays,
@@ -364,7 +460,8 @@ Return ONLY JSON:
 - productNoun: the item type only, e.g. milk, kurta, shoes
 - category: grocery | beauty | clothing | ethnic | footwear | jewellery | accessories | outerwear | shopping | null
 - brand: string or null. Use it when the shopper named a brand.
-- maxPrice: number in rupees or null
+- maxPrice: number in rupees or null. "for 5000 rupees", "around 5000", "₹5000" count as a spend target.
+- priceIntent: "cap" if they said under/below/max/within; "around" if they said for/around/about/at a price; else null
 - occasion: string or null
 - useCase: string or null
 - maxDeliveryDays: number or null
@@ -392,6 +489,8 @@ Return ONLY JSON:
       category: normalizeCategory(typeof parsed.category === "string" ? parsed.category : null),
       brand: typeof parsed.brand === "string" && parsed.brand.trim() ? parsed.brand.trim() : undefined,
       maxPrice: typeof parsed.maxPrice === "number" && parsed.maxPrice > 0 ? parsed.maxPrice : undefined,
+      priceIntent:
+        parsed.priceIntent === "cap" || parsed.priceIntent === "around" ? parsed.priceIntent : undefined,
       occasion: typeof parsed.occasion === "string" ? parsed.occasion : undefined,
       useCase: typeof parsed.useCase === "string" ? parsed.useCase : undefined,
       maxDeliveryDays:

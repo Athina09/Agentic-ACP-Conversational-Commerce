@@ -1,9 +1,9 @@
-import { Product } from "@/lib/catalog";
-import { ConstraintSet } from "@/lib/agent/intent-parser";
+import type { Product } from "@/lib/catalog";
 import { keepRelevantProducts, intentFitScore } from "@/lib/agent/bind-intent";
 import { catalogSearchQuery } from "@/lib/agent/search-query";
 import { arrivesBy } from "@/lib/agent/delivery";
 import { formatINR } from "@/lib/india";
+import { budgetCeiling, priceFitScore, type ConstraintSet } from "@/lib/agent/intent-parser";
 
 export interface Candidate {
   product: Product;
@@ -43,12 +43,23 @@ export function selectCandidates(
     if (constraints.productNoun) reasoningParts.push(constraints.productNoun);
 
     if (constraints.maxPrice !== undefined && constraints.maxPrice > 0) {
-      if (product.price <= constraints.maxPrice) {
-        score += 18;
+      const fit = priceFitScore(product.price, constraints);
+      score += fit;
+      const ceiling = budgetCeiling(constraints) ?? constraints.maxPrice;
+      if (constraints.priceIntent === "around") {
+        const dist = Math.abs(product.price - constraints.maxPrice) / constraints.maxPrice;
+        if (dist <= 0.25) reasoningParts.push(`Near your ${formatINR(constraints.maxPrice)} brief`);
+        else if (product.price < constraints.maxPrice * 0.4) {
+          tradeoffParts.push(`Much cheaper than the ${formatINR(constraints.maxPrice)} you asked`);
+        } else if (product.price > ceiling) {
+          tradeoffParts.push(
+            `Exceeds budget of ${formatINR(constraints.maxPrice)} by ${formatINR(product.price - constraints.maxPrice)}`
+          );
+        }
+      } else if (product.price <= constraints.maxPrice) {
         reasoningParts.push(`Within ${formatINR(constraints.maxPrice)}`);
       } else {
         const delta = product.price - constraints.maxPrice;
-        score -= Math.min(40, Math.floor(delta / 80));
         tradeoffParts.push(
           `Exceeds budget of ${formatINR(constraints.maxPrice)} by ${formatINR(delta)}`
         );

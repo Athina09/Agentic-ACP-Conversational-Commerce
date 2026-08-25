@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { Candidate } from "@/lib/agent/candidates";
 import type { Product } from "@/lib/catalog";
 import { formatINR } from "@/lib/india";
+import { shortProductTitle } from "@/lib/product-title";
 
 type ProductCompareProps = {
   candidates: Candidate[];
@@ -87,7 +88,9 @@ export function ProductCompare({ candidates, onChoose }: ProductCompareProps) {
             ) : (
               <p className="mt-2 text-[11px] text-muted-foreground">Option {index + 1}</p>
             )}
-            <p className="mt-1 line-clamp-2 min-h-[2.5rem] text-sm font-medium leading-snug">{row.product.name}</p>
+            <p className="mt-1 line-clamp-2 min-h-[2.5rem] text-sm font-medium leading-snug">
+              {shortProductTitle(row.product.name, 40)}
+            </p>
             <p className="mt-1 text-sm font-semibold">{formatINR(row.product.price)}</p>
             {row.product.eta ? (
               <p className="text-xs text-muted-foreground">{row.product.eta}</p>

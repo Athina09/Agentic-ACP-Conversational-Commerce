@@ -43,7 +43,7 @@ export function ProductDetailModal({
 
   return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-6 sm:rounded-xl">
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto p-6 sm:rounded-2xl">
           <DialogHeader className="space-y-1 text-left">
             <div className="flex items-center gap-2">
               {product.merchant ? (

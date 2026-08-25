@@ -74,8 +74,7 @@ export default function CheckoutPreviewPage() {
         product={mockProduct}
         pricing={mockPricing}
         merchantName="ACP Demo Merchant Co."
-        deliveryEstimate="3–4 business days"
-        returnPolicyNote="Full refund available within 14 days of delivery. Merchant standard terms apply."
+        deliveryEstimate="3–4 days"
         onConfirm={handleConfirm}
         onCancel={handleCancel}
       />

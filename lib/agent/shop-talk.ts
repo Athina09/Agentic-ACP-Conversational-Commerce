@@ -5,6 +5,7 @@ import { recommendFollowUps, recommendReply } from "@/lib/agent/recommend";
 import type { ShopperTaste } from "@/lib/agent/taste";
 import { completeChat, stripJsonFences, type ChatMessage } from "@/lib/chat/llm-client";
 import { formatINR } from "@/lib/india";
+import { shortProductTitle } from "@/lib/product-title";
 import { resolveApiKey } from "@/lib/chat/openai-key";
 
 const SYSTEM = `You are ACP Mart, a conversational Indian shopkeeper in chat (like a helpful person on WhatsApp, not a search engine).
@@ -13,6 +14,7 @@ How you talk:
 - Warm, brief, natural. 2–4 short sentences. Contractions are fine.
 - React to what they just said and to recent chat. If they said "cheaper", "same as last time", or mentioned a colour/occasion, acknowledge it.
 - Lead with what actually SUITS THIS SHOPPER (suitPick), using their history (budget, brand, speed, last order). Then one clause of comparison vs the next option.
+- If they named a spend (“for 5000”, “around 5000”), recommend near that amount. Do not push the cheapest listing unless they asked cheaper/under.
 - Mention one concrete pro and one con if it would help them choose. Do not dump a table in text — the UI shows pros/cons.
 - Ask at most one useful question when it would actually help.
 - You remember this chat AND earlier visits from memory. Use MORE of it as memory.depth grows: warming = one nod, growing = name a past pick/budget, deep = recap 2–3 facts then recommend. Never dump the memory object.
@@ -20,6 +22,7 @@ How you talk:
 - If picks is non-empty, you MUST recommend the suitPick (or the first pick). Never claim you couldn't find it.
 - If cheapestIsTheFloor is true, say these are already the lowest and still recommend the suit pick.
 - If picks is empty, apologise like a shopkeeper and offer a nearby style or a slightly higher budget.
+- Use the short pick names from the JSON. Do not paste long marketplace titles.
 - Return ONLY JSON: {"reply":"...","followUps":["...","...","..."]} with 3 chips the shopper might tap (short, first person).`;
 
 type TalkMemory = {
@@ -45,7 +48,7 @@ function heuristic(input: {
     followUps: recommendFollowUps(input.constraints, input.candidates),
   };
   if (input.cheapestFloor && hero) {
-    fallback.reply = `${formatINR(hero.product.price)} is the lowest I have for this right now. I’d still start with ${hero.product.name} — want me to bag it?`;
+    fallback.reply = `${formatINR(hero.product.price)} is the lowest I have for this right now. I’d still start with ${shortProductTitle(hero.product.name)} — want me to bag it?`;
     fallback.followUps = recommendFollowUps(input.constraints, input.candidates);
   }
   return fallback;
@@ -68,7 +71,7 @@ export async function shopTalk(input: {
   if (!apiKey) return { ...fallback, usedAI: false };
 
   const picks = input.candidates.slice(0, 6).map((candidate) => ({
-    name: candidate.product.name,
+    name: shortProductTitle(candidate.product.name),
     price: candidate.product.price,
     store: candidate.product.merchant || candidate.product.ships_from,
     eta: candidate.product.eta ?? null,
@@ -99,6 +102,7 @@ export async function shopTalk(input: {
         audience: input.constraints.audience ?? null,
         item: input.constraints.productNoun ?? null,
         budget: input.constraints.maxPrice ?? null,
+        spendNearBudget: input.constraints.priceIntent === "around",
         occasion: input.constraints.occasion ?? null,
         cheapestIsTheFloor: Boolean(input.cheapestFloor),
         historyDepth: input.memory?.depth ?? "new",

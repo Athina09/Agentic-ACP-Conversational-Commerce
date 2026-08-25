@@ -37,6 +37,11 @@ const config: Config = {
   				foreground: 'hsl(var(--accent-foreground))'
   			},
   			destructive: 'hsl(var(--destructive))',
+  			commerce: {
+  				DEFAULT: 'hsl(var(--commerce))',
+  				foreground: 'hsl(var(--commerce-foreground))'
+  			},
+  			success: 'hsl(var(--success))',
   			border: 'hsl(var(--border))',
   			input: 'hsl(var(--input))',
   			ring: 'hsl(var(--ring))',

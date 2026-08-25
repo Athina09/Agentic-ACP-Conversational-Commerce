@@ -74,16 +74,51 @@ export function isShopFollowUp(utterance: string) {
     looksLikeDeliveryFollowUp(utterance) ||
     /\bneed it faster\b/.test(text) ||
     /\bfaster from\b/.test(text) ||
-    /\bfrom (amazon|flipkart|myntra|nykaa|zepto|blinkit|swiggy|bigbasket)\b/.test(text) ||
+    /\bfrom (amazon|flipkart|myntra|nykaa|zepto|blinkit|swiggy|bigbasket|jiomart|dmart|minutes)\b/.test(
+      text
+    ) ||
     /^(something cheaper|cheaper|sasta|something better|black pair|compare these|same as last time)\b/.test(
       text
     ) ||
-    /\bneed it in\s*\d+/.test(text)
+    /\bneed it in\s*\d+/.test(text) ||
+    /\bkeep it under\b/.test(text) ||
+    /\bcloser to\b/.test(text) ||
+    /\bunder\s+\d+/.test(text) ||
+    /\brecommend again\b/.test(text) ||
+    /\bnearby style\b/.test(text) ||
+    /\bsomething cheaper\b/.test(text) ||
+    /\bshow the .+\s+one\b/.test(text)
+  );
+}
+
+export function looksLikeStore(utterance: string) {
+  return /\b(amazon|flipkart|myntra|nykaa|zepto|blinkit|blink\s*it|instamart|swiggy|bigbasket|jiomart|dmart|minutes)\b/i.test(
+    normalizeChat(utterance)
+  );
+}
+
+export function looksLikeProductAsk(utterance: string) {
+  const text = normalizeChat(utterance).toLowerCase();
+  if (!text) return false;
+  if (looksLikeAffection(utterance)) return false;
+  if (/^(just chat|keep talking|just hang|that'?s all|how was (your|ur) day)\b/.test(text)) return false;
+  if (wantsRecommend(utterance) || isShopFollowUp(utterance)) return true;
+  if (looksLikeStore(utterance)) return true;
+  if (
+    /\b(look(?:ing)? for|find|search|get me|order|buy|shop|show me|available|in stock|add to (cart|bag)|quick commerce)\b/.test(
+      text
+    )
+  ) {
+    return true;
+  }
+  if (looksLikeShoes(text) || looksLikeMilk(text)) return true;
+  return /\b(pepper|spice|spices|masala|paste|ginger|garlic|chilli|chili|turmeric|salt|sugar|tea|coffee|biscuit|atta|dal|rice|oil|ghee|bread|egg|curd|dahi|paneer|kurti|kurta|saree|jhumka|umbrella|lipstick|serum|jeans|shirt|dress|bodycon|shoes?|oxford|milk|grocery|groceries)\b/.test(
+    text
   );
 }
 
 export function wantsLiveCatalog(utterance: string) {
-  return wantsRecommend(utterance) || isShopFollowUp(utterance);
+  return looksLikeProductAsk(utterance);
 }
 
 export function lastProductAsk(history: { role: string; text: string }[]) {
@@ -185,8 +220,8 @@ export function looksLikeAffection(utterance: string) {
 export function looksLikeShopping(utterance: string) {
   const text = normalizeChat(utterance).toLowerCase();
   if (looksLikeAffection(utterance)) return false;
-  if (wantsLiveCatalog(utterance)) return true;
-  if (looksLikeShoes(text) || looksLikeMilk(text) || looksLikeParty(text)) return true;
+  if (looksLikeProductAsk(utterance) || wantsLiveCatalog(utterance)) return true;
+  if (looksLikeShoes(text) || looksLikeMilk(text)) return true;
   if (looksLikeHistoryAsk(utterance)) return true;
   return /\b(kurti|kurta|saree|jhumka|gift|umbrella|interview|oxford|atta|buy|shop|order|budget|under\s+\d+)\b/.test(
     text

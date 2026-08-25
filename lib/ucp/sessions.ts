@@ -253,6 +253,7 @@ export async function createCheckout(
           ucp_session_id: id,
           merchant,
           product: title.slice(0, 120),
+          shipping_address: "44 A, Original Well Street, Sattur",
         },
       });
       razorpayOrderId = order.id;
@@ -272,6 +273,7 @@ export async function createCheckout(
             product: title.slice(0, 120),
             source: listedProduct?.source || "acp",
             store: STORE_NAME,
+            shipping_address: "44 A, Original Well Street, Sattur",
           },
           prefill: {
             name:

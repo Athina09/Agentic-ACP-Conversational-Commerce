@@ -1,18 +1,25 @@
 "use client";
 
 import * as React from "react";
-import { ShieldCheck, Truck, RotateCcw, Building2, Lock, CreditCard, ArrowLeft } from "lucide-react";
+import { Truck, ArrowLeft, MapPin, Lock } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Card,
   CardHeader,
   CardTitle,
-  CardDescription,
   CardContent,
   CardFooter,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/ucp/types";
+import { shortProductTitle } from "@/lib/product-title";
 
 type RazorpayCheckout = {
   open: () => void;
@@ -64,13 +71,15 @@ export interface CheckoutPricingProps {
   currencySymbol?: string;
 }
 
+export const DEFAULT_DELIVERY_ADDRESS = "44 A, Original Well Street, Sattur";
+
+
 export interface CheckoutConfirmProps {
   session?: UcpCheckoutSession | null;
   product?: CheckoutProductProps;
   pricing?: CheckoutPricingProps;
   merchantName?: string;
   deliveryEstimate?: string;
-  returnPolicyNote?: string;
   selectedVariant?: string;
   onConfirm?: (payment?: RazorpayPaymentProof) => void | Promise<void>;
   onCancel?: () => void;
@@ -82,8 +91,7 @@ export function CheckoutConfirm({
   product,
   pricing,
   merchantName = "ACP Partner Merchant",
-  deliveryEstimate = "3–5 business days",
-  returnPolicyNote = "Returns accepted within 14 days of delivery. Items must be in original condition.",
+  deliveryEstimate = "3–5 days",
   selectedVariant,
   onConfirm,
   onCancel,
@@ -91,6 +99,8 @@ export function CheckoutConfirm({
 }: CheckoutConfirmProps) {
   const [payError, setPayError] = React.useState<string | null>(null);
   const [openingPay, setOpeningPay] = React.useState(false);
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const addressOk = React.useRef(false);
   // Extract values directly from session if provided (strictly zero client calculation/recalculation)
   const lineItem = session?.line_items?.[0];
   const subtotalObj = session?.totals?.find((t) => t.type === "subtotal");
@@ -105,26 +115,37 @@ export function CheckoutConfirm({
   const shipping = shippingObj !== undefined ? shippingObj.amount / 100 : (pricing?.shipping ?? 0);
   const grandTotal = totalObj !== undefined ? totalObj.amount / 100 : (pricing?.total ?? (subtotal + tax + shipping));
 
-  const name = lineItem?.item?.title || product?.name || "Product";
+  const name = shortProductTitle(lineItem?.item?.title || product?.name || "Product");
   const imageUrl = lineItem?.item?.image_url || product?.imageUrl;
   const unitPrice = lineItem?.item?.price !== undefined ? lineItem.item.price / 100 : (product?.price ?? 0);
   const quantity = lineItem?.quantity ?? 1;
   const variantText = selectedVariant || product?.selectedVariant;
-
-  // Extract payment handler instruments from session object
-  const rawHandlers = session?.ucp?.payment_handlers;
-  const firstHandler = rawHandlers ? Object.values(rawHandlers)[0]?.[0] as { available_instruments?: { type: string }[] } | undefined : undefined;
-  const instruments = firstHandler?.available_instruments;
-  const paymentMethodLabel = session?.razorpay
-    ? "UPI / Card / Netbanking"
-    : instruments && Array.isArray(instruments) && instruments.length > 0
-      ? instruments.map((inst) => inst.type.toUpperCase()).join(" / ")
-      : "UPI / Card / COD";
+  const eta = (deliveryEstimate || "").replace(/^get it in\s+/i, "").trim() || "3–5 days";
 
   const busy = isSubmitting || openingPay;
   const openedOrder = React.useRef<string | null>(null);
 
+  function askSameAddress() {
+    setConfirmOpen(true);
+  }
+
+  function confirmSameAddress() {
+    addressOk.current = true;
+    setConfirmOpen(false);
+    void handlePay();
+  }
+
+  function rejectAddress() {
+    addressOk.current = false;
+    setConfirmOpen(false);
+    onCancel?.();
+  }
+
   async function handlePay() {
+    if (!addressOk.current) {
+      askSameAddress();
+      return;
+    }
     setPayError(null);
     const razorpay = session?.razorpay;
     if (!razorpay) {
@@ -170,136 +191,75 @@ export function CheckoutConfirm({
   }
 
   React.useEffect(() => {
-    const orderId = session?.razorpay?.orderId;
+    const orderId = session?.razorpay?.orderId || session?.id;
     if (!orderId || openedOrder.current === orderId) return;
     openedOrder.current = orderId;
-    void handlePay();
-    // Open Razorpay as soon as a test order exists (Choose / buy).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.razorpay?.orderId]);
-
-  // Merchant terms from session links
-  const termsLink = session?.links?.find((l) => l.type === "terms_of_service")?.url;
-  const termsText = termsLink
-    ? `${returnPolicyNote} (Terms: ${termsLink})`
-    : returnPolicyNote;
+    addressOk.current = false;
+    askSameAddress();
+  }, [session?.id, session?.razorpay?.orderId]);
 
   return (
-    <Card className="w-full shadow-lg border-2 border-primary/20 bg-card/95 backdrop-blur">
-      <CardHeader className="space-y-2 pb-3 border-b">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2 text-muted-foreground text-xs font-medium">
-            <Building2 className="h-4 w-4 text-primary" />
-            <span>{merchantName}</span>
-          </div>
-          <Badge variant="secondary" className="gap-1 font-normal text-[11px] bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-            {session ? `Session ${session.id.slice(0, 12)}` : "Verified Merchant"}
-          </Badge>
-        </div>
-
-        <div>
-          <CardTitle className="text-lg font-bold tracking-tight text-foreground flex items-center justify-between">
-            <span>Checkout Confirmation</span>
-            <span className="text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded">
-              Inline Order Panel
-            </span>
-          </CardTitle>
-          <CardDescription className="text-xs text-muted-foreground">
-            Paying {merchantName} with UPI or card. Prices include GST.
-          </CardDescription>
-        </div>
+    <Card className="w-full rounded-2xl border border-[#e5e5e5] bg-white shadow-none">
+      <CardHeader className="space-y-0 pb-3">
+        <p className="text-xs text-muted-foreground">{merchantName}</p>
+        <CardTitle className="text-base font-semibold tracking-tight">Checkout</CardTitle>
       </CardHeader>
 
-      <CardContent className="space-y-4 pt-3 text-xs">
-        {/* Item Summary */}
-        <div className="flex items-start gap-3 p-3 rounded-lg border bg-muted/40">
+      <CardContent className="space-y-3 pt-0 text-sm">
+        <div className="flex items-start gap-3">
           {imageUrl ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img
               src={imageUrl}
               alt={name}
-              className="h-16 w-16 rounded-md object-cover border shrink-0 bg-background"
+              className="h-14 w-14 rounded-lg object-cover border border-[#e5e5e5] shrink-0 bg-[#f9f9f9]"
             />
           ) : (
-            <div className="h-16 w-16 rounded-md bg-muted flex items-center justify-center text-[10px] font-semibold text-muted-foreground shrink-0 border">
-              No Image
-            </div>
+            <div className="h-14 w-14 rounded-lg bg-[#f4f4f4] shrink-0" />
           )}
-
-          <div className="flex-1 min-w-0 space-y-1">
-            <h4 className="font-bold text-sm text-foreground truncate">{name}</h4>
-            {variantText && (
-              <p className="text-xs text-muted-foreground">
-                Variant: <span className="font-semibold text-foreground">{variantText}</span>
-              </p>
-            )}
-            <div className="flex items-center justify-between text-xs pt-0.5">
-              <span className="text-muted-foreground">
-                Qty: <strong className="text-foreground">{quantity}</strong> × {currency}{unitPrice.toLocaleString("en-IN")}
-              </span>
-              <span className="font-bold text-foreground">
-                {currency}{(unitPrice * quantity).toLocaleString("en-IN")}
-              </span>
-            </div>
+          <div className="min-w-0 flex-1">
+            <h4 className="truncate text-sm font-medium text-foreground">{name}</h4>
+            {variantText ? (
+              <p className="truncate text-xs text-muted-foreground">{variantText}</p>
+            ) : null}
+            <p className="mt-1 text-xs text-muted-foreground">
+              Qty {quantity} · {currency}{unitPrice.toLocaleString("en-IN")}
+            </p>
           </div>
         </div>
 
-        {/* Cost Breakdown — pulled directly from session.totals */}
-        <div className="space-y-1.5 border-t pt-3">
-          <div className="flex justify-between text-muted-foreground">
-            <span>Subtotal</span>
-            <span className="font-medium text-foreground">{currency}{subtotal.toLocaleString("en-IN")}</span>
-          </div>
-
-          <div className="flex justify-between text-muted-foreground">
-            <span>GST / Tax</span>
-            <span className="font-medium text-foreground">{currency}{tax.toLocaleString("en-IN")}</span>
-          </div>
-
-          <div className="flex justify-between text-muted-foreground">
-            <span>Shipping</span>
-            <span className="font-medium text-foreground">
-              {shipping === 0 ? (
-                <span className="text-emerald-600 dark:text-emerald-400 font-bold">FREE</span>
-              ) : (
-                `${currency}${shipping.toLocaleString("en-IN")}`
-              )}
-            </span>
-          </div>
-
-          <div className="flex justify-between text-sm font-extrabold text-foreground border-t pt-2 mt-1">
-            <span>Total Payable</span>
-            <span className="text-primary text-base">{currency}{grandTotal.toLocaleString("en-IN")}</span>
+        <div className="space-y-1 border-t border-[#ececec] pt-3 text-xs text-muted-foreground">
+          {tax > 0 ? (
+            <div className="flex justify-between">
+              <span>Tax</span>
+              <span className="text-foreground">{currency}{tax.toLocaleString("en-IN")}</span>
+            </div>
+          ) : null}
+          {shipping > 0 ? (
+            <div className="flex justify-between">
+              <span>Shipping</span>
+              <span className="text-foreground">{currency}{shipping.toLocaleString("en-IN")}</span>
+            </div>
+          ) : null}
+          <div className="flex justify-between pt-1 text-sm font-semibold text-foreground">
+            <span>Total</span>
+            <span>{currency}{grandTotal.toLocaleString("en-IN")}</span>
           </div>
         </div>
 
-        {/* Delivery, Payment & Terms */}
-        <div className="space-y-2 text-xs text-muted-foreground bg-muted/30 p-3 rounded-lg border">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <Truck className="h-3.5 w-3.5 text-primary shrink-0" />
-              <span>Delivery:</span>
-            </div>
-            <strong className="text-foreground">{deliveryEstimate}</strong>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <CreditCard className="h-3.5 w-3.5 text-primary shrink-0" />
-              <span>Payment Method:</span>
-            </div>
-            <strong className="text-foreground font-semibold">{paymentMethodLabel}</strong>
-          </div>
-
-          <div className="flex items-start gap-1.5 border-t pt-2 mt-1">
-            <RotateCcw className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
-            <span className="text-[11px] leading-tight">{termsText}</span>
-          </div>
+        <div className="space-y-1.5 text-xs text-muted-foreground">
+          <p className="flex items-start gap-1.5">
+            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span className="text-foreground">{DEFAULT_DELIVERY_ADDRESS}</span>
+          </p>
+          <p className="flex items-center gap-1.5">
+            <Truck className="h-3.5 w-3.5 shrink-0" />
+            <span className="text-foreground">{eta}</span>
+          </p>
         </div>
 
         {session && !session.razorpay ? (
-          <p className="text-[11px] leading-snug text-amber-800 dark:text-amber-300">
+          <p className="text-[11px] leading-snug text-amber-800">
             Payment is not configured. Add Razorpay keys in <code>.env.local</code>, then restart the server.
           </p>
         ) : null}
@@ -308,36 +268,67 @@ export function CheckoutConfirm({
         ) : null}
       </CardContent>
 
-      <CardFooter className="flex flex-col sm:flex-row gap-2 pt-3 border-t bg-muted/20 rounded-b-xl">
+      <CardFooter className="flex gap-2 pt-3">
         <Button
           type="button"
           variant="outline"
           size="sm"
-          className="w-full sm:w-1/3 gap-1 h-10 text-xs"
+          className="h-10 flex-1 text-xs"
           onClick={onCancel}
           disabled={busy}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back
         </Button>
-
         <Button
           type="button"
           size="lg"
-          className="w-full sm:w-2/3 gap-2 h-11 text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 active:scale-[0.99] transition-transform"
+          className="h-10 flex-[2] bg-black text-sm font-medium text-white hover:bg-black/85"
           onClick={() => void handlePay()}
           disabled={busy}
         >
-          <Lock className="h-4 w-4" />
+          <Lock className="h-3.5 w-3.5" />
           {isSubmitting
-            ? "Processing Payment..."
+            ? "Paying…"
             : openingPay
-              ? "Opening Razorpay..."
+              ? "Opening…"
               : session?.razorpay
-                ? "Pay with Razorpay"
-                : "Confirm and pay"}
+                ? `Pay ${currency}${grandTotal.toLocaleString("en-IN")}`
+                : "Pay"}
         </Button>
       </CardFooter>
+
+      <Dialog
+        open={confirmOpen}
+        onOpenChange={(open) => {
+          if (!open && !addressOk.current) setConfirmOpen(false);
+          else setConfirmOpen(open);
+        }}
+      >
+        <DialogContent className="max-w-sm rounded-2xl border-[#e5e5e5] p-6 shadow-lg sm:rounded-2xl">
+          <DialogHeader className="space-y-3 text-left">
+            <DialogTitle className="text-lg">Same address?</DialogTitle>
+            <DialogDescription className="text-sm leading-6 text-foreground">
+              Deliver this order to
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-xl bg-[#f4f4f4] px-4 py-3 text-sm leading-6 text-foreground">
+            {DEFAULT_DELIVERY_ADDRESS}
+          </div>
+          <DialogFooter className="mt-2 flex-row gap-2 sm:justify-end">
+            <Button type="button" variant="outline" className="flex-1 sm:flex-none" onClick={rejectAddress}>
+              No
+            </Button>
+            <Button
+              type="button"
+              className="flex-1 bg-black text-white hover:bg-black/85 sm:flex-none"
+              onClick={confirmSameAddress}
+            >
+              Yes, same address
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

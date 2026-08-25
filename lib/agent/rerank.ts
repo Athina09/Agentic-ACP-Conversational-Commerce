@@ -30,7 +30,7 @@ export async function rerankToIntent(
         {
           role: "system",
           content:
-            "You are a careful Indian shopkeeper ranking catalog rows. Order best first for the shopper's request. Keep every product that is the same item type. Drop only clearly wrong types (sports shoes for a formal interview, a saree when they asked milk). Do not drop a cheaper valid option.",
+            "You are a careful Indian shopkeeper ranking catalog rows. Order best first for the shopper's request. If they named a spend (for/around ₹X), put items nearest that amount first — not the cheapest. Keep every product that is the same item type. Drop only clearly wrong types (sports shoes for a formal interview, a saree when they asked milk).",
         },
         {
           role: "user",

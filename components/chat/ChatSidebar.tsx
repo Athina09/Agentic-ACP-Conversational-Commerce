@@ -1,6 +1,6 @@
 "use client";
 
-import { PanelLeft, Plus, Settings, Trash2 } from "lucide-react";
+import { PanelLeft, Settings, SquarePen, Trash2 } from "lucide-react";
 import { PERSONALITIES, personalityById } from "@/lib/chat/personalities";
 import { isSeedId } from "@/lib/chat/seed-chats";
 import { isEmptyThread, type ShopStore, type ShopThread } from "@/lib/chat/shop-memory";
@@ -36,23 +36,21 @@ function ChatRow({
   return (
     <div
       className={`group flex items-center rounded-lg ${
-        active ? "bg-muted" : "hover:bg-muted/70"
+        active ? "bg-[#ececec]" : "hover:bg-[#f0f0f0]"
       }`}
     >
       <button
         type="button"
-        className="min-w-0 flex-1 truncate px-3 py-2 text-left text-sm text-foreground"
+        className="min-w-0 flex-1 truncate px-2.5 py-2 text-left text-sm text-foreground"
         onClick={onSelect}
       >
         <span className="block truncate">{thread.title}</span>
-        <span className="block truncate text-[11px] text-muted-foreground">
-          {isSeedId(thread.id) ? `${persona.short} · history` : persona.short}
-        </span>
       </button>
       <button
         type="button"
-        className="mr-1 hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground group-hover:flex"
+        className="mr-1 hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 hover:text-foreground group-hover:flex"
         aria-label={`Delete ${thread.title}`}
+        title={isSeedId(thread.id) ? persona.short : "Delete chat"}
         onClick={(event) => {
           event.stopPropagation();
           onDelete();
@@ -79,10 +77,8 @@ function Section({
 }) {
   if (threads.length === 0) return null;
   return (
-    <div className="mb-3">
-      <p className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </p>
+    <div className="mb-1">
+      <p className="px-2.5 pb-1 pt-3 text-[11px] text-muted-foreground">{label}</p>
       {threads.map((thread) => (
         <ChatRow
           key={thread.id}
@@ -118,20 +114,20 @@ export function ChatSidebar({
       {open ? (
         <button
           type="button"
-          className="fixed inset-0 z-30 bg-black/30 md:hidden"
+          className="fixed inset-0 z-30 bg-black/20 md:hidden"
           aria-label="Close sidebar"
           onClick={onClose}
         />
       ) : null}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex h-full w-[260px] flex-col border-r border-border bg-[hsl(var(--sidebar))] transition-transform md:static md:z-0 md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex h-full w-[260px] flex-col bg-[#f9f9f9] transition-transform md:static md:z-0 md:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex items-center gap-2 p-3">
+        <div className="flex items-center gap-1 p-2">
           <button
             type="button"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted md:hidden"
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-foreground/70 hover:bg-[#ececec] md:hidden"
             aria-label="Close sidebar"
             onClick={onClose}
           >
@@ -139,10 +135,10 @@ export function ChatSidebar({
           </button>
           <button
             type="button"
-            className="flex h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-border bg-card text-sm font-medium hover:bg-muted"
+            className="flex h-10 flex-1 items-center gap-2 rounded-lg px-2.5 text-sm text-foreground hover:bg-[#ececec]"
             onClick={onNewChat}
           >
-            <Plus className="h-4 w-4" />
+            <SquarePen className="h-4 w-4" />
             New chat
           </button>
         </div>
@@ -165,10 +161,10 @@ export function ChatSidebar({
             onDelete={onDelete}
           />
         </nav>
-        <div className="border-t border-border p-2">
+        <div className="p-2">
           <button
             type="button"
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-sm text-foreground hover:bg-[#ececec]"
             onClick={onSettings}
           >
             <Settings className="h-4 w-4" />

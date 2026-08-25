@@ -13,7 +13,9 @@ import type { SelectedProduct } from "@/components/product/types";
 import type { Candidate } from "@/lib/agent/candidates";
 import type { ConstraintSet } from "@/lib/agent/intent-parser";
 import { rememberProducts, type Product } from "@/lib/catalog";
-import { loadClientApiKey, openaiHeaders } from "@/lib/chat/openai-key";
+import { formatINR } from "@/lib/india";
+import { friendlyError, shortProductTitle } from "@/lib/product-title";
+import { openaiHeaders } from "@/lib/chat/openai-key";
 import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/ucp/types";
 import { greetingFor, personalityById } from "@/lib/chat/personalities";
 import {
@@ -34,7 +36,6 @@ import {
   startNewThread,
   type ShopStore,
 } from "@/lib/chat/shop-memory";
-import { formatINR } from "@/lib/india";
 
 function greetingFromStore(store: ShopStore): ChatMessage {
   const persona = personalityById(activeThread(store)?.personalityId || store.lastPersonalityId);
@@ -115,13 +116,12 @@ function wantsCompare(utterance: string) {
 
 function wantsPayNow(utterance: string) {
   const text = utterance.trim().toLowerCase();
-  if (wantsFirstItem(utterance) || wantsSuitPick(utterance)) return true;
   if (/^(buy|purchase|pay|checkout|order)\b/.test(text)) return true;
-  if (/\b(buy it|buy this|buy that|get this|get it|pay now|place order|add to (cart|bag))\b/.test(text)) {
+  if (/\b(buy it|buy this|buy that|pay now|place order|add to (cart|bag)|checkout)\b/.test(text)) {
     return true;
   }
-  if (/\b(gonna|going to|wanna|want to)\s+(buy|get|take|purchase|order)\b/.test(text)) return true;
-  return /^i want (it|this|that)\b/.test(text);
+  if (/\b(gonna|going to|wanna|want to)\s+(buy|purchase|order|checkout|pay)\b/.test(text)) return true;
+  return false;
 }
 
 function getDefaultVariants(product: Product): Record<string, string> {
@@ -143,7 +143,6 @@ export function ChatShell() {
   const [speakReplies, setSpeakReplies] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [hasServerKey, setHasServerKey] = useState(false);
-  const [hasClientKey, setHasClientKey] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<SelectedProduct | null>(null);
   const [comparedProducts, setComparedProducts] = useState<Product[]>([]);
   const [activeCheckoutSession, setActiveCheckoutSession] = useState<UcpCheckoutSession | null>(
@@ -161,10 +160,6 @@ export function ChatShell() {
       .then((data: { hasServerKey?: boolean }) => setHasServerKey(Boolean(data.hasServerKey)))
       .catch(() => setHasServerKey(false));
   }, []);
-
-  useEffect(() => {
-    setHasClientKey(Boolean(loadClientApiKey()));
-  }, [settingsOpen]);
 
   useEffect(() => {
     const loaded = loadShopStore();
@@ -194,20 +189,14 @@ export function ChatShell() {
   const active = store ? activeThread(store) : null;
   const messages = active?.messages ?? [EMPTY_GREETING];
   const persona = personalityById(active?.personalityId || store?.lastPersonalityId);
-  const grokLive = hasServerKey || hasClientKey;
 
   async function checkoutProduct(product: Product) {
     handleChooseProduct(product);
-    if (!storeRef.current) return;
-    commit(
-      patchActiveThread(storeRef.current, {
-        messages: [
-          ...withoutPlaceholders(activeThread(storeRef.current).messages),
-          { id: `msg-${Date.now()}-user`, role: "user", text: `I want this: ${product.name}` },
-        ],
-      })
-    );
     await startCheckoutFor(product, 1);
+  }
+
+  function handlePickProduct(product: Product) {
+    handleChooseProduct(product);
   }
 
   function handleNewChat() {
@@ -249,19 +238,27 @@ export function ChatShell() {
       }
     }
 
+    if (wantsSuitPick(text) || wantsFirstItem(text)) {
+      const shop = lastShopCandidates(thread.messages);
+      const product = wantsFirstItem(text)
+        ? shop[0]?.product
+        : (shop.find((candidate) => candidate.suitsYou) ?? shop[0])?.product;
+      if (product) handlePickProduct(product);
+    }
+
     if (wantsPayNow(text)) {
       const shop = lastShopCandidates(thread.messages);
       const product =
-        wantsFirstItem(text) && shop[0]
-          ? shop[0].product
-          : wantsSuitPick(text)
-            ? (shop.find((candidate) => candidate.suitsYou) ?? shop[0])?.product
-            : selectedProduct?.product ||
-              (shop.find((candidate) => candidate.suitsYou) ?? shop[0])?.product;
+        selectedProduct?.product ||
+        (shop.find((candidate) => candidate.suitsYou) ?? shop[0])?.product;
       if (product) {
         await checkoutProduct(product);
         return;
       }
+    }
+
+    if (activeCheckoutSession && !wantsPayNow(text)) {
+      setActiveCheckoutSession(null);
     }
 
     if (wantsCompare(text)) {
@@ -396,10 +393,11 @@ export function ChatShell() {
               ? {
                   id: loadingId,
                   role: "assistant",
-                  error:
+                  error: friendlyError(
                     error instanceof Error
                       ? error.message
-                      : "I lost the shop for a second. Send that again?",
+                      : "I lost the shop for a second. Send that again?"
+                  ),
                 }
               : message
           ),
@@ -515,7 +513,7 @@ export function ChatShell() {
       }
       const totalObj = completedSession.totals?.find((t) => t.type === "total");
       const totalAmount = totalObj ? totalObj.amount / 100 : selectedProduct?.product.price || 0;
-      const productName = selectedProduct?.product.name || "Item";
+      const productName = selectedProduct ? shortProductTitle(selectedProduct.product.name) : "Item";
       const orderId = completedSession.id;
       const paymentId =
         payment?.razorpay_payment_id ||
@@ -611,44 +609,33 @@ export function ChatShell() {
         onDelete={(id) => commit(deleteThread(storeRef.current ?? store, id))}
         onSettings={() => setSettingsOpen(true)}
       />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between px-3 py-3 md:px-4">
-          <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
+        <header className="flex h-12 shrink-0 items-center justify-between px-2 md:px-3">
+          <div className="flex min-w-0 items-center gap-1">
             <button
               type="button"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted md:hidden"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-foreground/70 hover:bg-muted md:hidden"
               aria-label="Open chats"
               onClick={() => setSidebarOpen(true)}
             >
-              <PanelLeft className="h-4 w-4" />
+              <PanelLeft className="h-5 w-5" />
             </button>
-            <p className="truncate text-sm font-medium tracking-tight">
+            <p className="truncate rounded-lg px-2 py-1 text-sm font-medium text-foreground">
               {persona.name}
-              {active.title !== "New chat" ? ` · ${active.title}` : ""}
-              {persona.id === "chatgpt" && !grokLive ? " · not live" : ""}
             </p>
           </div>
-          <button
-            type="button"
-            className="hidden rounded-full px-3 py-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground md:inline"
-            onClick={handleNewChat}
-          >
-            New chat
-          </button>
         </header>
         <ChatMessageList
           messages={messages}
           onSuggest={handleSend}
-          onChoose={checkoutProduct}
+          onChoose={handlePickProduct}
           personality={persona}
           onPersonality={handlePersonality}
-          facts={rememberedFacts(store)}
-          depth={historyDepth(store)}
           selectedProduct={selectedProduct}
           comparedProductIds={comparedProducts.map((product) => product.id)}
           checkoutSession={activeCheckoutSession}
           isCheckoutLoading={isCheckoutLoading}
-          onChooseProduct={checkoutProduct}
+          onChooseProduct={handlePickProduct}
           onDeselectProduct={handleDeselectProduct}
           onUpdateVariant={handleUpdateVariant}
           onUpdateQuantity={handleUpdateQuantity}
@@ -663,11 +650,7 @@ export function ChatShell() {
         <ChatInput
           onSend={handleSend}
           disabled={pending}
-          placeholder={
-            persona.id === "chatgpt" && !grokLive
-              ? "Message Grok — add Gemini key for live chat"
-              : persona.placeholder
-          }
+          placeholder="Ask anything"
           speakReplies={speakReplies}
           onToggleSpeak={() => {
             const next = !speakReplies;
@@ -684,7 +667,7 @@ export function ChatShell() {
           if (!open) setDetailProduct(null);
         }}
         isChosen={selectedProduct?.productId === detailProduct?.id}
-        onChoose={checkoutProduct}
+        onChoose={handlePickProduct}
       />
       {isCompareOpen ? (
         <ProductCompareModal
@@ -692,7 +675,7 @@ export function ChatShell() {
           open
           onOpenChange={setIsCompareOpen}
           selectedProductId={selectedProduct?.productId}
-          onChoose={checkoutProduct}
+          onChoose={handlePickProduct}
           onRemoveCompare={handleRemoveCompareItem}
           onClearAll={handleClearCompare}
         />

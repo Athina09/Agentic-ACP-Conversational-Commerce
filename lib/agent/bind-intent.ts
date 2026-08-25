@@ -1,4 +1,4 @@
-import type { ConstraintSet } from "@/lib/agent/intent-parser";
+import { budgetCeiling, budgetFloor, priceFitScore, type ConstraintSet } from "@/lib/agent/intent-parser";
 import type { Product } from "@/lib/catalog";
 import {
   catalogSearchQuery,
@@ -26,6 +26,12 @@ const NOUN_ALIASES: Record<string, string[]> = {
   sunscreen: ["sunscreen", "sunblock", "spf"],
   lipstick: ["lipstick"],
   serum: ["serum"],
+  spice: ["spice", "spices", "pepper", "masala", "chilli", "chili"],
+  pepper: ["pepper", "spice", "spices"],
+  paste: ["paste", "ginger", "garlic"],
+  ginger: ["ginger"],
+  garlic: ["garlic"],
+  masala: ["masala", "spice", "spices"],
 };
 
 const FORMAL_ALIASES = [
@@ -226,9 +232,20 @@ export function bindProductsToIntent(products: Product[], constraints: Constrain
   }
 
   if (constraints.maxPrice && constraints.maxPrice > 0) {
-    const inBudget = pool.filter((product) => product.price <= constraints.maxPrice!);
-    if (inBudget.length > 0) {
-      pool = inBudget;
+    const floor = budgetFloor(constraints) ?? 0;
+    const ceiling = budgetCeiling(constraints) ?? constraints.maxPrice;
+    const inBand = pool.filter(
+      (product) => product.price >= floor && product.price <= ceiling
+    );
+    if (inBand.length > 0) {
+      pool = inBand;
+    } else if (constraints.priceIntent === "around") {
+      pool = [...pool]
+        .sort(
+          (a, b) =>
+            Math.abs(a.price - constraints.maxPrice!) - Math.abs(b.price - constraints.maxPrice!)
+        )
+        .slice(0, 6);
     } else {
       pool = [...pool].sort((a, b) => a.price - b.price).slice(0, 3);
     }
@@ -290,13 +307,13 @@ export function intentFitScore(product: Product, constraints: ConstraintSet): nu
     if (/\b(faux|synthetic)\b/.test(hay)) score -= 16;
     if (containsTerm(hay, "leather") && !/\b(faux|synthetic)\b/.test(hay)) score += 8;
   }
-  if (constraints.maxPrice && product.price <= constraints.maxPrice) score += 14;
+  if (constraints.maxPrice) score += priceFitScore(product.price, constraints);
   if (hasForbidden(product, constraints)) score -= 50;
 
   score += Math.round(product.rating * 5);
   if (product.review_count >= 1000) score += 6;
   else if (product.review_count >= 400) score += 3;
-  if (product.mrp > product.price) {
+  if (product.mrp > product.price && constraints.priceIntent !== "around") {
     score += Math.min(8, Math.round(((product.mrp - product.price) / product.mrp) * 10));
   }
   return score;

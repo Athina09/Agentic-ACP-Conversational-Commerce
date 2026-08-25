@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { discoverProducts, type DiscoverMemory } from "@/lib/agent/discover";
 import type { ConstraintSet } from "@/lib/agent/intent-parser";
-import { fallbackChatReply, isShopFollowUp, lastProductAsk, looksLikeHistoryAsk, looksLikeShoes, resolveShopQuery, stripRecommend, wantsLiveCatalog } from "@/lib/chat/history-talk";
+import { fallbackChatReply, isShopFollowUp, lastProductAsk, looksLikeHistoryAsk, looksLikeShoes, looksLikeStore, resolveShopQuery, stripRecommend, wantsLiveCatalog } from "@/lib/chat/history-talk";
 import { converseWithLlm } from "@/lib/chat/llm-talk";
 import { apiKeyFromRequest, hasServerLlmKey } from "@/lib/chat/openai-key";
 import { personalityById } from "@/lib/chat/personalities";
@@ -35,6 +35,10 @@ function catalogAsk(
   previous?: ConstraintSet
 ) {
   const cleaned = stripRecommend(utterance);
+  if (looksLikeStore(utterance)) {
+    const last = previous?.searchQuery?.trim() || memory?.lookingFor?.trim() || lastProductAsk(history);
+    if (last) return shopUtterance(stripRecommend(last) || last, memory, shopQuery);
+  }
   const followOn = isShopFollowUp(utterance) || /^(this|that|it|something|please)$/i.test(cleaned) || cleaned.length < 3;
   if (followOn) {
     if (previous?.searchQuery?.trim()) return previous.searchQuery.trim();
@@ -75,7 +79,11 @@ export async function POST(req: Request) {
     const memory =
       body.memory && typeof body.memory === "object" ? (body.memory as DiscoverMemory) : undefined;
     const apiKey = apiKeyFromRequest(req.headers);
-    const shouldShop = persona.canShop && (wantsLiveCatalog(utterance) || persona.alwaysShop);
+    const shouldShop =
+      persona.canShop &&
+      (wantsLiveCatalog(utterance) ||
+        persona.alwaysShop ||
+        Boolean(previous?.searchQuery && isShopFollowUp(utterance)));
     const catalogQuery = catalogAsk(utterance, memory, history, undefined, previous);
 
     const llm =

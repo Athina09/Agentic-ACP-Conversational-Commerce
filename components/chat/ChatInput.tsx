@@ -116,13 +116,14 @@ export function ChatInput({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto w-full max-w-3xl px-4 pb-4 pt-2">
-      <div className="flex items-end gap-2 rounded-[28px] border border-border bg-card px-3 py-2 shadow-sm">
+    <form onSubmit={handleSubmit} className="relative mx-auto w-full max-w-3xl px-4 pb-3 pt-1">
+      <div className="pointer-events-none absolute inset-x-4 -top-8 h-8 bg-gradient-to-t from-white to-transparent" />
+      <div className="flex items-end gap-1 rounded-[28px] bg-[#f4f4f4] px-2 py-2">
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="mb-0.5 h-9 w-9 shrink-0 rounded-full"
+          className="mb-0.5 h-9 w-9 shrink-0 rounded-full text-foreground/70 hover:bg-black/5"
           disabled={disabled}
           aria-label={listening ? "Stop listening" : "Voice"}
           onClick={toggleMic}
@@ -136,7 +137,7 @@ export function ChatInput({
           disabled={disabled}
           placeholder={listening ? "Listening…" : placeholder}
           aria-label="Message"
-          className="max-h-36 min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 outline-none placeholder:text-muted-foreground"
+          className="max-h-36 min-h-[40px] flex-1 resize-none bg-transparent py-2 text-base leading-6 outline-none placeholder:text-[#8e8ea0]"
           onChange={(event) => {
             setValue(event.target.value);
             event.target.style.height = "auto";
@@ -154,7 +155,7 @@ export function ChatInput({
             type="button"
             variant="ghost"
             size="icon"
-            className="mb-0.5 h-9 w-9 shrink-0 rounded-full"
+            className="mb-0.5 h-9 w-9 shrink-0 rounded-full text-foreground/70 hover:bg-black/5"
             aria-label={speakReplies ? "Mute" : "Speak replies"}
             onClick={onToggleSpeak}
           >
@@ -163,7 +164,7 @@ export function ChatInput({
         ) : null}
         {disabled ? (
           <div
-            className="mb-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted"
+            className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/10"
             aria-label="Thinking"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-foreground/50 animate-pulse" />
@@ -172,7 +173,7 @@ export function ChatInput({
           <Button
             type="submit"
             size="icon"
-            className="mb-0.5 h-9 w-9 shrink-0 rounded-full"
+            className="mb-0.5 h-8 w-8 shrink-0 rounded-full bg-black text-white hover:bg-black/85 disabled:bg-[#d9d9e3] disabled:text-white"
             disabled={value.trim() === ""}
             aria-label="Send"
           >

@@ -2,6 +2,7 @@ import type { Candidate } from "@/lib/agent/candidates";
 import type { ConstraintSet } from "@/lib/agent/intent-parser";
 import { daysUntil } from "@/lib/agent/delivery";
 import { formatINR } from "@/lib/india";
+import { shortProductTitle } from "@/lib/product-title";
 
 function itemLabel(constraints: ConstraintSet): string {
   const bits = [constraints.audience, constraints.brand, constraints.productNoun || constraints.searchQuery]
@@ -17,23 +18,6 @@ function liveOnly(candidates: Candidate[]) {
   return candidates.filter((row) => row.product.source === "quickcommerce");
 }
 
-function productBlurb(candidate: Candidate) {
-  const pick = candidate.product;
-  const bits = [
-    pick.brand,
-    pick.description
-      ?.split(" · ")
-      .map((part) => part.trim())
-      .filter((part) => part && part.toLowerCase() !== pick.name.toLowerCase())
-      .slice(0, 2)
-      .join(" · "),
-    pick.merchant,
-    pick.eta ? `Get it ${pick.eta}` : null,
-    pick.rating ? `${pick.rating.toFixed(1)}★` : null,
-  ].filter(Boolean);
-  return Array.from(new Set(bits)).join(" · ");
-}
-
 function styleChip(candidates: Candidate[]) {
   for (const row of candidates) {
     const hit = row.product.name.match(
@@ -45,7 +29,7 @@ function styleChip(candidates: Candidate[]) {
 }
 
 export function recommendFollowUps(
-  _constraints: ConstraintSet,
+  constraints: ConstraintSet,
   candidates: Candidate[]
 ): string[] {
   const live = liveOnly(candidates);
@@ -60,7 +44,7 @@ export function recommendFollowUps(
   const fastest = [...live].sort(
     (a, b) => (a.product.delivery_days ?? 9) - (b.product.delivery_days ?? 9)
   )[0];
-  const chips: string[] = ["I'll take the one that suits me"];
+  const chips: string[] = [];
 
   if (fastest?.product.merchant) {
     chips.push(`Need it faster from ${fastest.product.merchant}`);
@@ -68,10 +52,14 @@ export function recommendFollowUps(
     chips.push(`Need it faster from ${stores[0]}`);
   }
 
-  if (cheapest && live.some((row) => row.product.price > cheapest.product.price)) {
+  if (constraints.priceIntent === "around" && constraints.maxPrice) {
+    chips.push(`Closer to ${Math.round(constraints.maxPrice)}`);
+  } else if (constraints.maxPrice && constraints.maxPrice >= 200) {
+    chips.push(`Keep it under ${Math.round(constraints.maxPrice)}`);
+  } else if (cheapest && live.some((row) => row.product.price > cheapest.product.price) && cheapest.product.price >= 200) {
     chips.push(`Keep it under ${Math.round(cheapest.product.price)}`);
-  } else if (fastest?.product.eta) {
-    chips.push(`Delivery by ${fastest.product.eta}`);
+  } else {
+    chips.push("Recommend something cheaper");
   }
 
   const style = styleChip(live);
@@ -96,14 +84,13 @@ export function recommendReply(
   const live = liveOnly(candidates);
   const label = itemLabel(constraints);
   if (live.length === 0) {
-    return `I couldn’t find live ${label} just now. Say recommend with a nearby style or budget and I’ll shop Quick Commerce again.`;
+    return `No live listings for ${label} just now. Try a nearby style or budget.`;
   }
 
   const hero = live.find((candidate) => candidate.suitsYou) ?? live[0];
   const pick = hero.product;
   const price = formatINR(pick.price);
   const store = pick.merchant || pick.ships_from;
-  const blurb = productBlurb(hero);
   const next = live.find((row) => row.product.id !== pick.id);
   const why = hero.suitWhy ? ` ${hero.suitWhy}.` : "";
   let lead = "";
@@ -117,12 +104,12 @@ export function recommendReply(
   }
 
   const nextBit = next
-    ? ` Next: ${next.product.name} at ${formatINR(next.product.price)}${
+    ? ` Next: ${shortProductTitle(next.product.name)} at ${formatINR(next.product.price)}${
         next.product.merchant ? ` from ${next.product.merchant}` : ""
-      }${next.product.eta ? ` · ${next.product.eta}` : ""}.`
+      }.`
     : "";
 
-  return `${lead}What actually suits you is ${pick.name} at ${price}${
+  return `${lead}I'd go with ${shortProductTitle(pick.name)} at ${price}${
     store ? ` from ${store}` : ""
-  }.${blurb ? ` ${blurb}.` : ""}${why}${nextBit}`;
+  }.${why}${nextBit}`;
 }

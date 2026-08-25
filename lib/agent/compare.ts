@@ -3,6 +3,7 @@ import type { ConstraintSet } from "@/lib/agent/intent-parser";
 import type { ShopperTaste } from "@/lib/agent/taste";
 import type { Product } from "@/lib/catalog";
 import { discountPercent, formatINR } from "@/lib/india";
+import { shortProductTitle } from "@/lib/product-title";
 
 export type SuitPick = {
   productId: string;
@@ -46,7 +47,23 @@ function verdictFor(
   const cons: string[] = [];
   let suit = 40;
 
-  if (constraints.maxPrice && product.price <= constraints.maxPrice) {
+  const askedCheap = /\b(cheaper|sasta|under|below|lowest|cheap|budget)\b/.test(asked);
+  const around = constraints.priceIntent === "around";
+
+  if (constraints.maxPrice && around) {
+    const target = constraints.maxPrice;
+    const dist = Math.abs(product.price - target) / target;
+    if (dist <= 0.2) {
+      pros.push(`Near your ${formatINR(target)} brief`);
+      suit += 24;
+    } else if (product.price < target * 0.4) {
+      cons.push("Much cheaper than you asked");
+      suit -= 22;
+    } else if (product.price > target * 1.15) {
+      cons.push(`${formatINR(product.price - target)} over your ${formatINR(target)} brief`);
+      suit -= 16;
+    }
+  } else if (constraints.maxPrice && product.price <= constraints.maxPrice) {
     pros.push(`Fits ${formatINR(constraints.maxPrice)}`);
     suit += 18;
   } else if (constraints.maxPrice && product.price > constraints.maxPrice) {
@@ -54,15 +71,19 @@ function verdictFor(
     suit -= 22;
   }
 
-  if (product.price === cheapest) {
+  if (product.price === cheapest && (askedCheap || (!around && taste.likesValue))) {
     pros.push("Lowest price here");
     suit += taste.likesValue ? 16 : 8;
-  } else if (product.price > cheapest * 1.35) {
+  } else if (!around && product.price > cheapest * 1.35) {
     cons.push(`Costlier than ${formatINR(cheapest)}`);
     suit -= taste.likesValue ? 12 : 4;
   }
 
-  if (taste.typicalBudget) {
+  const currentSpend = constraints.maxPrice;
+  if (
+    taste.typicalBudget &&
+    !(currentSpend && currentSpend > taste.typicalBudget * 1.6)
+  ) {
     if (product.price <= taste.typicalBudget * 1.15) {
       suit += 10;
       if (product.price <= taste.typicalBudget) pros.push("In the range you usually pay");
@@ -187,7 +208,11 @@ export function compareCandidates(
     const verdict = verdictFor(candidate.product, constraints, taste, pack);
     const suitWhy =
       verdict.pros[0] ||
-      (constraints.maxPrice ? `Stays nearest your ${formatINR(constraints.maxPrice)} brief` : "Best overall fit for this chat");
+      (constraints.priceIntent === "around" && constraints.maxPrice
+        ? `Nearest your ${formatINR(constraints.maxPrice)} brief`
+        : constraints.maxPrice
+          ? `Stays nearest your ${formatINR(constraints.maxPrice)} brief`
+          : "Best overall fit for this chat");
     return {
       ...candidate,
       pros: verdict.pros,
@@ -210,7 +235,7 @@ export function compareCandidates(
     candidates: scored,
     suitPick: {
       productId: hero.product.id,
-      name: hero.product.name,
+      name: shortProductTitle(hero.product.name),
       price: hero.product.price,
       why: hero.suitWhy ?? "Best match for this chat",
     },
@@ -240,6 +265,11 @@ export function suitReply(hero: Candidate, constraints: ConstraintSet, taste: Sh
         : chats[0]
           ? ` That lines up with ${chats[0].toLowerCase()}.`
           : "";
-  const other = constraints.maxPrice ? ` Your cap is ${formatINR(constraints.maxPrice)}.` : "";
-  return `What actually suits you is ${hero.product.name} at ${price} — ${why.toLowerCase()}.${other}${historyBit} Pros and cons are under the cards if you want to compare.`;
+  const other =
+    constraints.priceIntent === "around" && constraints.maxPrice
+      ? ` You asked around ${formatINR(constraints.maxPrice)}.`
+      : constraints.maxPrice
+        ? ` Your cap is ${formatINR(constraints.maxPrice)}.`
+        : "";
+  return `What actually suits you is ${shortProductTitle(hero.product.name)} at ${price} — ${why.toLowerCase()}.${other}${historyBit}`;
 }
