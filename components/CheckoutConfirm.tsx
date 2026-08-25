@@ -12,7 +12,40 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import type { UcpCheckoutSession } from "@/lib/ucp/types";
+import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/ucp/types";
+
+type RazorpayCheckout = {
+  open: () => void;
+  on: (event: string, handler: (response: { error?: { description?: string } }) => void) => void;
+};
+
+type RazorpayCtor = new (options: Record<string, unknown>) => RazorpayCheckout;
+
+function loadRazorpayCheckout(): Promise<RazorpayCtor> {
+  const existing = (window as Window & { Razorpay?: RazorpayCtor }).Razorpay;
+  if (existing) return Promise.resolve(existing);
+
+  return new Promise((resolve, reject) => {
+    const src = "https://checkout.razorpay.com/v1/checkout.js";
+    const ready = document.querySelector(`script[src="${src}"]`);
+    const finish = () => {
+      const ctor = (window as Window & { Razorpay?: RazorpayCtor }).Razorpay;
+      if (ctor) resolve(ctor);
+      else reject(new Error("Razorpay Checkout failed to load."));
+    };
+    if (ready) {
+      ready.addEventListener("load", finish);
+      ready.addEventListener("error", () => reject(new Error("Razorpay Checkout failed to load.")));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = src;
+    script.async = true;
+    script.onload = finish;
+    script.onerror = () => reject(new Error("Razorpay Checkout failed to load."));
+    document.body.appendChild(script);
+  });
+}
 
 export interface CheckoutProductProps {
   id: string;
@@ -39,7 +72,7 @@ export interface CheckoutConfirmProps {
   deliveryEstimate?: string;
   returnPolicyNote?: string;
   selectedVariant?: string;
-  onConfirm?: () => void;
+  onConfirm?: (payment?: RazorpayPaymentProof) => void | Promise<void>;
   onCancel?: () => void;
   isSubmitting?: boolean;
 }
@@ -56,6 +89,8 @@ export function CheckoutConfirm({
   onCancel,
   isSubmitting = false,
 }: CheckoutConfirmProps) {
+  const [payError, setPayError] = React.useState<string | null>(null);
+  const [openingPay, setOpeningPay] = React.useState(false);
   // Extract values directly from session if provided (strictly zero client calculation/recalculation)
   const lineItem = session?.line_items?.[0];
   const subtotalObj = session?.totals?.find((t) => t.type === "subtotal");
@@ -80,9 +115,68 @@ export function CheckoutConfirm({
   const rawHandlers = session?.ucp?.payment_handlers;
   const firstHandler = rawHandlers ? Object.values(rawHandlers)[0]?.[0] as { available_instruments?: { type: string }[] } | undefined : undefined;
   const instruments = firstHandler?.available_instruments;
-  const paymentMethodLabel = instruments && Array.isArray(instruments) && instruments.length > 0
-    ? instruments.map((inst) => inst.type.toUpperCase()).join(" / ")
-    : "UPI / Card / COD";
+  const paymentMethodLabel = session?.razorpay
+    ? "UPI / Card / Netbanking"
+    : instruments && Array.isArray(instruments) && instruments.length > 0
+      ? instruments.map((inst) => inst.type.toUpperCase()).join(" / ")
+      : "UPI / Card / COD";
+
+  const busy = isSubmitting || openingPay;
+  const openedOrder = React.useRef<string | null>(null);
+
+  async function handlePay() {
+    setPayError(null);
+    const razorpay = session?.razorpay;
+    if (!razorpay) {
+      await onConfirm?.();
+      return;
+    }
+
+    setOpeningPay(true);
+    try {
+      const RazorpayCtor = await loadRazorpayCheckout();
+      const checkout = new RazorpayCtor({
+        key: razorpay.keyId,
+        amount: razorpay.amount,
+        currency: razorpay.currency,
+        name: razorpay.name,
+        description: razorpay.description,
+        image: razorpay.image,
+        order_id: razorpay.orderId,
+        notes: razorpay.notes,
+        prefill: razorpay.prefill,
+        theme: { color: "#059669" },
+        remember_customer: false,
+        modal: {
+          ondismiss: () => setOpeningPay(false),
+        },
+        handler: async (response: RazorpayPaymentProof) => {
+          try {
+            await onConfirm?.(response);
+          } finally {
+            setOpeningPay(false);
+          }
+        },
+      });
+      checkout.on("payment.failed", (response: { error?: { description?: string } }) => {
+        setPayError(response.error?.description || "Payment failed. Try again.");
+        setOpeningPay(false);
+      });
+      checkout.open();
+    } catch (error) {
+      setPayError(error instanceof Error ? error.message : "Could not open Razorpay Checkout.");
+      setOpeningPay(false);
+    }
+  }
+
+  React.useEffect(() => {
+    const orderId = session?.razorpay?.orderId;
+    if (!orderId || openedOrder.current === orderId) return;
+    openedOrder.current = orderId;
+    void handlePay();
+    // Open Razorpay as soon as a test order exists (Choose / buy).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.razorpay?.orderId]);
 
   // Merchant terms from session links
   const termsLink = session?.links?.find((l) => l.type === "terms_of_service")?.url;
@@ -112,7 +206,7 @@ export function CheckoutConfirm({
             </span>
           </CardTitle>
           <CardDescription className="text-xs text-muted-foreground">
-            Review your order details directly from the checkout session before confirming payment.
+            Paying {merchantName} with UPI or card. Prices include GST.
           </CardDescription>
         </div>
       </CardHeader>
@@ -203,6 +297,15 @@ export function CheckoutConfirm({
             <span className="text-[11px] leading-tight">{termsText}</span>
           </div>
         </div>
+
+        {session && !session.razorpay ? (
+          <p className="text-[11px] leading-snug text-amber-800 dark:text-amber-300">
+            Payment is not configured. Add Razorpay keys in <code>.env.local</code>, then restart the server.
+          </p>
+        ) : null}
+        {payError ? (
+          <p className="text-[11px] leading-snug text-destructive">{payError}</p>
+        ) : null}
       </CardContent>
 
       <CardFooter className="flex flex-col sm:flex-row gap-2 pt-3 border-t bg-muted/20 rounded-b-xl">
@@ -212,22 +315,27 @@ export function CheckoutConfirm({
           size="sm"
           className="w-full sm:w-1/3 gap-1 h-10 text-xs"
           onClick={onCancel}
-          disabled={isSubmitting}
+          disabled={busy}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           Back
         </Button>
 
-        {/* Visually distinct "Confirm and pay" button */}
         <Button
           type="button"
           size="lg"
           className="w-full sm:w-2/3 gap-2 h-11 text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 active:scale-[0.99] transition-transform"
-          onClick={onConfirm}
-          disabled={isSubmitting}
+          onClick={() => void handlePay()}
+          disabled={busy}
         >
           <Lock className="h-4 w-4" />
-          {isSubmitting ? "Processing Payment..." : "Confirm and pay"}
+          {isSubmitting
+            ? "Processing Payment..."
+            : openingPay
+              ? "Opening Razorpay..."
+              : session?.razorpay
+                ? "Pay with Razorpay"
+                : "Confirm and pay"}
         </Button>
       </CardFooter>
     </Card>

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,8 +17,7 @@ import {
   formatINR,
   FREE_DELIVERY_MIN_RUPEES,
 } from "@/lib/india";
-import { Check, Star, Truck, MapPin, Sparkles } from "lucide-react";
-import { TryOnModal } from "@/components/product/TryOnModal";
+import { Check, Star, Truck, MapPin } from "lucide-react";
 
 type ProductDetailModalProps = {
   product: Product | null;
@@ -36,8 +34,6 @@ export function ProductDetailModal({
   isChosen = false,
   onChoose,
 }: ProductDetailModalProps) {
-  const [tryOnOpen, setTryOnOpen] = useState(false);
-
   if (!product) return null;
 
   const off = discountPercent(product.price, product.mrp);
@@ -46,7 +42,6 @@ export function ProductDetailModal({
     : deliveryDateLabel(product.delivery_days);
 
   return (
-    <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-6 sm:rounded-xl">
           <DialogHeader className="space-y-1 text-left">
@@ -186,15 +181,6 @@ export function ProductDetailModal({
               Close
             </Button>
             <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                onClick={() => setTryOnOpen(true)}
-                className="gap-1.5 border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 font-semibold"
-              >
-                <Sparkles className="h-4 w-4 fill-amber-400 text-amber-500" />
-                Try On Me
-              </Button>
-
               {onChoose ? (
                 <Button
                   variant={isChosen ? "secondary" : "default"}
@@ -218,12 +204,5 @@ export function ProductDetailModal({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      <TryOnModal
-        product={product}
-        open={tryOnOpen}
-        onOpenChange={setTryOnOpen}
-      />
-    </>
   );
 }

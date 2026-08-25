@@ -56,8 +56,26 @@ export type UcpCheckoutSession = {
   links: { type: string; url: string }[];
   payment: { instruments: unknown[] };
   continue_url?: string;
+  razorpay?: {
+    keyId: string;
+    orderId: string;
+    amount: number;
+    currency: string;
+    name: string;
+    description: string;
+    image?: string;
+    notes?: Record<string, string>;
+    prefill: { name?: string; email?: string; contact?: string };
+  };
+};
+
+export type RazorpayPaymentProof = {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
 };
 
 export type StoredCheckout = {
   session: UcpCheckoutSession;
+  razorpayOrderId?: string;
 };

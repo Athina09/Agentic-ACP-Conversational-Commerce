@@ -17,8 +17,7 @@ import {
   formatINR,
   FREE_DELIVERY_MIN_RUPEES,
 } from "@/lib/india";
-import { Check, Eye, Minus, Plus, Scale, ShoppingBag, Sparkles, X } from "lucide-react";
-import { TryOnModal } from "@/components/product/TryOnModal";
+import { Check, Eye, Minus, Plus, Scale, ShoppingBag, X } from "lucide-react";
 
 export type ProductCardProps = {
   product: Product;
@@ -53,7 +52,6 @@ export function ProductCard({
 }: ProductCardProps) {
   const fallbackSrc = "/product-fallback.svg";
   const [imageSrc, setImageSrc] = useState(product.image_url || fallbackSrc);
-  const [tryOnOpen, setTryOnOpen] = useState(false);
 
   useEffect(() => {
     setImageSrc(product.image_url || fallbackSrc);
@@ -65,7 +63,6 @@ export function ProductCard({
     : deliveryDateLabel(product.delivery_days);
 
   return (
-    <>
       <Card
         className={`w-[248px] shrink-0 overflow-hidden transition-all duration-200 ${
           isChosen
@@ -73,7 +70,6 @@ export function ProductCard({
             : "hover:border-primary/50"
         }`}
       >
-        {/* Product Image Header with Selected / Compared Banner & Try On Badge */}
         <div className="relative">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -85,16 +81,6 @@ export function ProductCard({
               if (imageSrc !== fallbackSrc) setImageSrc(fallbackSrc);
             }}
           />
-
-          <button
-            type="button"
-            onClick={() => setTryOnOpen(true)}
-            className="absolute top-2 left-2 flex items-center gap-1 rounded-full bg-indigo-600/90 hover:bg-indigo-600 text-white px-2 py-0.5 text-[10px] font-bold shadow backdrop-blur-sm transition-transform active:scale-95"
-            title="Try On Me with AI"
-          >
-            <Sparkles className="h-3 w-3 fill-amber-300 text-amber-300" />
-            Try On
-          </button>
 
           {isChosen ? (
             <div className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground shadow">
@@ -277,7 +263,10 @@ export function ProductCard({
                   className={`h-7 px-1 text-[11px] gap-1 truncate ${
                     isCompared ? "border-primary/50 text-primary font-semibold" : ""
                   }`}
-                  onClick={onToggleCompare}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onToggleCompare?.();
+                  }}
                   title={isCompared ? "Remove from compare" : "Add to compare"}
                 >
                   <Scale className="h-3 w-3 shrink-0" />
@@ -312,12 +301,5 @@ export function ProductCard({
           </div>
         </CardContent>
       </Card>
-
-      <TryOnModal
-        product={product}
-        open={tryOnOpen}
-        onOpenChange={setTryOnOpen}
-      />
-    </>
   );
 }

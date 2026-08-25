@@ -42,6 +42,15 @@ export function buildBusinessProfile(origin: string) {
         ],
       },
       payment_handlers: {
+        "com.razorpay.standard_checkout": [
+          {
+            id: "razorpay_test",
+            version: UCP_VERSION,
+            spec: "https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/",
+            available_instruments: [{ type: "upi" }, { type: "card" }, { type: "netbanking" }],
+            config: { mode: "test", currency: "INR", country: "IN" },
+          },
+        ],
         "dev.ucp.mock_payment": [
           {
             id: "mock_payment",

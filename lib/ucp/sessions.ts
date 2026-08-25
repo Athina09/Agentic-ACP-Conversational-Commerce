@@ -1,6 +1,13 @@
 import { getProductById } from "@/lib/catalog";
-import { FREE_DELIVERY_MIN_RUPEES, STANDARD_SHIPPING_RUPEES } from "@/lib/india";
+import { FREE_DELIVERY_MIN_RUPEES, STANDARD_SHIPPING_RUPEES, STORE_NAME } from "@/lib/india";
 import {
+  createRazorpayOrder,
+  razorpayConfigured,
+  razorpayPublicKeyId,
+  verifyRazorpaySignature,
+} from "@/lib/payments/razorpay";
+import {
+  type RazorpayPaymentProof,
   type StoredCheckout,
   type UcpBuyer,
   type UcpCheckoutSession,
@@ -31,24 +38,40 @@ function newId(prefix: string) {
   return `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
 }
 
-function ucpMeta() {
+function ucpMeta(): UcpCheckoutSession["ucp"] {
+  const razorpayOn = razorpayConfigured();
+  const keyId = razorpayPublicKeyId();
+  const payment_handlers: Record<string, unknown[]> =
+    razorpayOn && keyId
+      ? {
+          "com.razorpay.standard_checkout": [
+            {
+              id: "razorpay_test",
+              version: UCP_VERSION,
+              spec: "https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/",
+              available_instruments: [{ type: "upi" }, { type: "card" }, { type: "netbanking" }],
+              config: { mode: "test", currency: "INR", country: "IN", key_id: keyId },
+            },
+          ],
+        }
+      : {
+          "dev.ucp.mock_payment": [
+            {
+              id: "mock_payment",
+              version: UCP_VERSION,
+              spec: "https://ucp.dev/specs/mock",
+              available_instruments: [{ type: "upi" }, { type: "card" }, { type: "cod" }],
+              config: { supported_tokens: ["success_token"], currency: "INR", country: "IN" },
+            },
+          ],
+        };
   return {
     version: UCP_VERSION,
     capabilities: {
       "dev.ucp.shopping.checkout": [{ version: UCP_VERSION }],
     },
-    payment_handlers: {
-      "dev.ucp.mock_payment": [
-        {
-          id: "mock_payment",
-          version: UCP_VERSION,
-          spec: "https://ucp.dev/specs/mock",
-            available_instruments: [{ type: "upi" }, { type: "card" }, { type: "cod" }],
-            config: { supported_tokens: ["success_token"], currency: "INR", country: "IN" },
-        },
-      ],
-    },
-  };
+    payment_handlers,
+  } satisfies UcpCheckoutSession["ucp"];
 }
 
 function buildLineItems(inputs: UcpLineItemInput[]): {
@@ -181,11 +204,11 @@ function decorateSession(
   };
 }
 
-export function createCheckout(
+export async function createCheckout(
   inputs: UcpLineItemInput[],
   buyer: UcpBuyer | undefined,
   origin: string
-): { status: number; body: UcpCheckoutSession | Record<string, unknown> } {
+): Promise<{ status: number; body: UcpCheckoutSession | Record<string, unknown> }> {
   const { lineItems, messages } = buildLineItems(inputs);
 
   if (lineItems.length === 0) {
@@ -214,7 +237,67 @@ export function createCheckout(
 
   const id = newId("chk");
   const session = decorateSession(id, lineItems, messages, buyer, origin);
-  store().set(id, { session });
+  const totalPaise = session.totals.find((entry) => entry.type === "total")?.amount ?? 0;
+  let razorpayOrderId: string | undefined;
+
+  if (razorpayConfigured() && session.status === "ready_for_complete") {
+    try {
+      const listed = session.line_items[0]?.item;
+      const listedProduct = listed?.id ? getProductById(listed.id) : undefined;
+      const merchant = listedProduct?.merchant || STORE_NAME;
+      const title = listed?.title || "ACP order";
+      const order = await createRazorpayOrder({
+        amountPaise: totalPaise,
+        receipt: id,
+        notes: {
+          ucp_session_id: id,
+          merchant,
+          product: title.slice(0, 120),
+        },
+      });
+      razorpayOrderId = order.id;
+      const keyId = razorpayPublicKeyId();
+      if (keyId) {
+        session.razorpay = {
+          keyId,
+          orderId: order.id,
+          amount: order.amount,
+          currency: order.currency || "INR",
+          name: merchant,
+          description: `${title} · Sold by ${merchant} · ${STORE_NAME}`,
+          image: listedProduct?.image_url || listed?.image_url,
+          notes: {
+            ucp_session_id: id,
+            merchant,
+            product: title.slice(0, 120),
+            source: listedProduct?.source || "acp",
+            store: STORE_NAME,
+          },
+          prefill: {
+            name:
+              [buyer?.first_name, buyer?.last_name].filter(Boolean).join(" ") ||
+              buyer?.full_name ||
+              "Chat Shopper",
+            email: buyer?.email || "shopper@acpmart.in",
+            contact: "9999999999",
+          },
+        };
+      }
+    } catch (error) {
+      session.status = "incomplete";
+      session.messages.push({
+        type: "error",
+        code: "payment_unavailable",
+        content:
+          error instanceof Error
+            ? error.message
+            : "Payment could not start. Check Razorpay keys and try again.",
+        severity: "recoverable",
+      });
+    }
+  }
+
+  store().set(id, { session, razorpayOrderId });
   return { status: 201, body: session };
 }
 
@@ -240,7 +323,7 @@ export function updateCheckout(
   return session;
 }
 
-export function completeCheckout(id: string) {
+export function completeCheckout(id: string, payment?: RazorpayPaymentProof) {
   const existing = store().get(id);
   if (!existing) return null;
 
@@ -258,13 +341,57 @@ export function completeCheckout(id: string) {
     return existing.session;
   }
 
+  if (existing.razorpayOrderId) {
+    if (
+      !payment?.razorpay_order_id ||
+      !payment.razorpay_payment_id ||
+      !payment.razorpay_signature
+    ) {
+      existing.session.messages.push({
+        type: "error",
+        code: "payment_required",
+        content: "Complete payment before placing this order.",
+        severity: "recoverable",
+      });
+      return existing.session;
+    }
+    if (payment.razorpay_order_id !== existing.razorpayOrderId) {
+      existing.session.messages.push({
+        type: "error",
+        code: "payment_mismatch",
+        content: "Razorpay order does not match this checkout session.",
+        severity: "recoverable",
+      });
+      return existing.session;
+    }
+    if (!verifyRazorpaySignature(payment)) {
+      existing.session.messages.push({
+        type: "error",
+        code: "payment_invalid",
+        content: "Razorpay signature could not be verified.",
+        severity: "recoverable",
+      });
+      return existing.session;
+    }
+    existing.session.payment = {
+      instruments: [
+        {
+          type: "razorpay_test",
+          payment_id: payment.razorpay_payment_id,
+          order_id: payment.razorpay_order_id,
+        },
+      ],
+    };
+  }
+
   existing.session.status = "completed";
   existing.session.messages = [
     {
       type: "info",
       code: "order_placed",
-      content:
-        "Order placed (demo). Pay with UPI, card, or COD. Prices include GST. No charge was made.",
+      content: existing.razorpayOrderId
+        ? `Order placed. Payment ${payment?.razorpay_payment_id} received.`
+        : "Order placed (demo). Pay with UPI, card, or COD. Prices include GST. No charge was made.",
       severity: "recoverable",
     },
   ];

@@ -12,9 +12,9 @@ import { ProductDetailModal } from "@/components/product/ProductDetailModal";
 import type { SelectedProduct } from "@/components/product/types";
 import type { Candidate } from "@/lib/agent/candidates";
 import type { ConstraintSet } from "@/lib/agent/intent-parser";
-import { getProductById, rememberProducts, type Product } from "@/lib/catalog";
+import { rememberProducts, type Product } from "@/lib/catalog";
 import { loadClientApiKey, openaiHeaders } from "@/lib/chat/openai-key";
-import type { UcpCheckoutSession } from "@/lib/ucp/types";
+import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/ucp/types";
 import { greetingFor, personalityById } from "@/lib/chat/personalities";
 import {
   EMPTY_GREETING,
@@ -80,6 +80,18 @@ function lastShopCandidates(messages: ChatMessage[]) {
   return lastShop && lastShop.role === "assistant" ? lastShop.candidates ?? [] : [];
 }
 
+function uniqueProducts(products: Product[], limit = 3) {
+  const unique: Product[] = [];
+  const seen = new Set<string>();
+  for (const product of products) {
+    if (seen.has(product.id)) continue;
+    seen.add(product.id);
+    unique.push(product);
+    if (unique.length >= limit) break;
+  }
+  return unique;
+}
+
 function withoutPlaceholders(messages: ChatMessage[]) {
   return messages.filter(
     (message) => message.id !== "greet" && message.id !== "welcome" && message.role !== "loading"
@@ -87,13 +99,29 @@ function withoutPlaceholders(messages: ChatMessage[]) {
 }
 
 function wantsFirstItem(utterance: string) {
-  return /^(i('?ll)? take the first|the first one|add (the )?first|checkout the first)\b/i.test(
+  return /^(i('?ll)? take the first|the first one|add (the )?first|checkout the first|buy the first)\b/i.test(
     utterance.trim()
   );
 }
 
 function wantsSuitPick(utterance: string) {
   return /\b(suits me|the one that suits|your pick|what suits me)\b/i.test(utterance.trim());
+}
+
+function wantsCompare(utterance: string) {
+  const text = utterance.trim();
+  return /^(compare( these)?|pros and cons|show (the )?pros)\b/i.test(text) || /\bcompare (these|them|picks|it)\b/i.test(text);
+}
+
+function wantsPayNow(utterance: string) {
+  const text = utterance.trim().toLowerCase();
+  if (wantsFirstItem(utterance) || wantsSuitPick(utterance)) return true;
+  if (/^(buy|purchase|pay|checkout|order)\b/.test(text)) return true;
+  if (/\b(buy it|buy this|buy that|get this|get it|pay now|place order|add to (cart|bag))\b/.test(text)) {
+    return true;
+  }
+  if (/\b(gonna|going to|wanna|want to)\s+(buy|get|take|purchase|order)\b/.test(text)) return true;
+  return /^i want (it|this|that)\b/.test(text);
 }
 
 function getDefaultVariants(product: Product): Record<string, string> {
@@ -117,7 +145,7 @@ export function ChatShell() {
   const [hasServerKey, setHasServerKey] = useState(false);
   const [hasClientKey, setHasClientKey] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<SelectedProduct | null>(null);
-  const [comparedProductIds, setComparedProductIds] = useState<string[]>([]);
+  const [comparedProducts, setComparedProducts] = useState<Product[]>([]);
   const [activeCheckoutSession, setActiveCheckoutSession] = useState<UcpCheckoutSession | null>(
     null
   );
@@ -169,90 +197,24 @@ export function ChatShell() {
   const grokLive = hasServerKey || hasClientKey;
 
   async function checkoutProduct(product: Product) {
+    handleChooseProduct(product);
     if (!storeRef.current) return;
-    const loadingId = `msg-${Date.now()}-load`;
-    const userId = `msg-${Date.now()}-user`;
-    speakNext.current = speakReplies;
-    setPending(true);
     commit(
       patchActiveThread(storeRef.current, {
         messages: [
           ...withoutPlaceholders(activeThread(storeRef.current).messages),
-          { id: userId, role: "user", text: `I want this: ${product.name}` },
-          { id: loadingId, role: "loading" },
+          { id: `msg-${Date.now()}-user`, role: "user", text: `I want this: ${product.name}` },
         ],
       })
     );
-
-    try {
-      const created = await fetch("/api/ucp/checkout-sessions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          line_items: [{ item: { id: product.id }, quantity: 1 }],
-          buyer: { email: "shopper@acpmart.in", first_name: "Chat", last_name: "Shopper" },
-        }),
-      });
-      const session = (await created.json()) as {
-        id?: string;
-        status?: string;
-        totals?: { type: string; amount: number }[];
-      };
-      if (session.status === "ready_for_complete" && session.id) {
-        await fetch(`/api/ucp/checkout-sessions/${session.id}/complete`, { method: "POST" });
-      }
-      const totalPaise = session.totals?.find((entry) => entry.type === "total")?.amount;
-      const total = typeof totalPaise === "number" ? Math.round(totalPaise / 100) : product.price;
-      const orderId = session.id ?? "placed";
-      const lastOrder = `${product.name} (${formatINR(total)}, ${orderId})`;
-      const reply = `Done — ${product.name} is in your bag for ${formatINR(total)}. Pay with UPI or COD on delivery. Order ${orderId}. Want anything else?`;
-      const current = storeRef.current;
-      if (!current) return;
-      commit(
-        patchActiveThread(current, {
-          lastOrder,
-          messages: activeThread(current).messages.map((message) =>
-            message.id === loadingId
-              ? {
-                  id: loadingId,
-                  role: "assistant",
-                  reply,
-                  followUps: ["Amul milk", "Women’s kurti under 500", "That’s all"],
-                }
-              : message
-          ),
-        })
-      );
-      if (speakReplies && speakNext.current) {
-        speakText(reply);
-        speakNext.current = false;
-      }
-    } catch {
-      const current = storeRef.current;
-      if (!current) return;
-      commit(
-        patchActiveThread(current, {
-          messages: activeThread(current).messages.map((message) =>
-            message.id === loadingId
-              ? {
-                  id: loadingId,
-                  role: "assistant",
-                  error: "Checkout didn’t go through. Try again in a moment.",
-                }
-              : message
-          ),
-        })
-      );
-    } finally {
-      setPending(false);
-    }
+    await startCheckoutFor(product, 1);
   }
 
   function handleNewChat() {
     if (!storeRef.current) return;
     window.speechSynthesis?.cancel();
     setSelectedProduct(null);
-    setComparedProductIds([]);
+    setComparedProducts([]);
     setActiveCheckoutSession(null);
     setDetailProduct(null);
     setIsCompareOpen(false);
@@ -262,6 +224,8 @@ export function ChatShell() {
 
   function handlePersonality(id: string) {
     if (!storeRef.current) return;
+    setComparedProducts([]);
+    setIsCompareOpen(false);
     commit(startNewThread(storeRef.current, id));
   }
 
@@ -285,23 +249,27 @@ export function ChatShell() {
       }
     }
 
-    if (wantsFirstItem(text) && lastShopCandidates(thread.messages)[0]) {
-      await checkoutProduct(lastShopCandidates(thread.messages)[0].product);
-      return;
-    }
-
-    if (wantsSuitPick(text)) {
+    if (wantsPayNow(text)) {
       const shop = lastShopCandidates(thread.messages);
-      const hero = shop.find((candidate) => candidate.suitsYou) ?? shop[0];
-      if (hero) {
-        await checkoutProduct(hero.product);
+      const product =
+        wantsFirstItem(text) && shop[0]
+          ? shop[0].product
+          : wantsSuitPick(text)
+            ? (shop.find((candidate) => candidate.suitsYou) ?? shop[0])?.product
+            : selectedProduct?.product ||
+              (shop.find((candidate) => candidate.suitsYou) ?? shop[0])?.product;
+      if (product) {
+        await checkoutProduct(product);
         return;
       }
     }
 
-    if (/^(compare( these)?|pros and cons|show (the )?pros)\b/i.test(text)) {
+    if (wantsCompare(text)) {
       const shop = lastShopCandidates(thread.messages);
-      if (shop.length > 1) {
+      const unique = uniqueProducts(shop.map((candidate) => candidate.product));
+      if (unique.length > 0) {
+        setComparedProducts(unique);
+        setIsCompareOpen(true);
         commit(
           patchActiveThread(snapshot, {
             messages: [
@@ -310,10 +278,11 @@ export function ChatShell() {
               {
                 id: `msg-${Date.now()}-bot`,
                 role: "assistant",
-                candidates: shop,
-                reply: `Here’s how they stack up. The left one is what actually suits you.`,
+                reply:
+                  unique.length === 1
+                    ? `I’ve added ${unique[0].name} to compare. Tap Compare on another card to put them side by side.`
+                    : `Here’s a side-by-side of these ${unique.length} picks. Tap Compare on a card to add or remove one.`,
                 followUps: ["I'll take the one that suits me", "Something better", "That’s all"],
-                compareView: true,
               },
             ],
           })
@@ -407,7 +376,6 @@ export function ChatShell() {
                   candidates,
                   reply: data.reply,
                   followUps: data.followUps,
-                  compareView: /\b(compare|better|pros|cons)\b/i.test(text),
                 }
               : message
           ),
@@ -495,8 +463,7 @@ export function ChatShell() {
     );
   }
 
-  async function handleStartCheckout() {
-    if (!selectedProduct) return;
+  async function startCheckoutFor(product: Product, quantity = 1) {
     setIsCheckoutLoading(true);
     try {
       const res = await fetch("/api/ucp/checkout-sessions", {
@@ -505,11 +472,12 @@ export function ChatShell() {
         body: JSON.stringify({
           line_items: [
             {
-              item: { id: selectedProduct.productId },
-              quantity: selectedProduct.quantity,
+              item: { id: product.id },
+              quantity,
             },
           ],
           buyer: { email: "shopper@acpmart.in", first_name: "Chat", last_name: "Shopper" },
+          products: [product],
         }),
       });
       if (!res.ok) {
@@ -526,18 +494,32 @@ export function ChatShell() {
     }
   }
 
-  async function handleConfirmCheckout() {
+  async function handleStartCheckout() {
+    if (!selectedProduct) return;
+    await startCheckoutFor(selectedProduct.product, selectedProduct.quantity);
+  }
+
+  async function handleConfirmCheckout(payment?: RazorpayPaymentProof) {
     if (!activeCheckoutSession) return;
     setIsCheckoutLoading(true);
     try {
       const res = await fetch(`/api/ucp/checkout-sessions/${activeCheckoutSession.id}/complete`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payment ?? {}),
       });
       const completedSession = (await res.json()) as UcpCheckoutSession;
+      if (!res.ok) {
+        const fail = completedSession.messages?.find((message) => message.type === "error");
+        throw new Error(fail?.content || "Failed to complete checkout.");
+      }
       const totalObj = completedSession.totals?.find((t) => t.type === "total");
       const totalAmount = totalObj ? totalObj.amount / 100 : selectedProduct?.product.price || 0;
       const productName = selectedProduct?.product.name || "Item";
       const orderId = completedSession.id;
+      const paymentId =
+        payment?.razorpay_payment_id ||
+        (completedSession.payment?.instruments?.[0] as { payment_id?: string } | undefined)?.payment_id;
       const lastOrder = `${productName} (${formatINR(totalAmount)}, ${orderId})`;
       if (storeRef.current) {
         commit(
@@ -548,9 +530,13 @@ export function ChatShell() {
               {
                 id: `msg-${Date.now()}-bot`,
                 role: "assistant",
-                reply: `Order confirmed — ${productName} (Order #${orderId}) for ${formatINR(
-                  totalAmount
-                )}. Pay with UPI or COD on delivery.`,
+                reply: paymentId
+                  ? `Paid — ${productName} (Order #${orderId}, payment ${paymentId}) for ${formatINR(
+                      totalAmount
+                    )}.`
+                  : `Order confirmed — ${productName} (Order #${orderId}) for ${formatINR(
+                      totalAmount
+                    )}. Pay with UPI or COD on delivery.`,
                 followUps: ["Track delivery", "Shop another item", "That's all"],
               },
             ],
@@ -581,38 +567,29 @@ export function ChatShell() {
     }
   }
 
-  function handleToggleCompare(productId: string) {
-    setComparedProductIds((prev) => {
-      if (prev.includes(productId)) {
-        return prev.filter((id) => id !== productId);
-      }
-      if (prev.length >= 3) return prev;
-      return [...prev, productId];
-    });
+  function handleToggleCompare(product: Product) {
+    const exists = comparedProducts.some((item) => item.id === product.id);
+    if (exists) {
+      setComparedProducts((prev) => prev.filter((item) => item.id !== product.id));
+      return;
+    }
+    if (comparedProducts.length >= 3) {
+      setIsCompareOpen(true);
+      return;
+    }
+    const next = [...comparedProducts, product];
+    setComparedProducts(next);
+    if (next.length >= 2) setIsCompareOpen(true);
   }
 
   function handleClearCompare() {
-    setComparedProductIds([]);
+    setComparedProducts([]);
+    setIsCompareOpen(false);
   }
 
   function handleRemoveCompareItem(productId: string) {
-    setComparedProductIds((prev) => prev.filter((id) => id !== productId));
+    setComparedProducts((prev) => prev.filter((item) => item.id !== productId));
   }
-
-  const allProductsMap = new Map<string, Product>();
-  for (const msg of messages) {
-    if (msg.role === "assistant" && msg.candidates) {
-      for (const candidate of msg.candidates) {
-        allProductsMap.set(candidate.product.id, candidate.product);
-      }
-    }
-  }
-  if (selectedProduct) {
-    allProductsMap.set(selectedProduct.product.id, selectedProduct.product);
-  }
-  const comparedProducts = comparedProductIds
-    .map((id) => allProductsMap.get(id) ?? getProductById(id))
-    .filter(Boolean) as Product[];
 
   if (!store || !active) {
     return <div className="flex h-full flex-1 bg-background" />;
@@ -627,6 +604,8 @@ export function ChatShell() {
         onNewChat={handleNewChat}
         onSelect={(id) => {
           commit(selectThread(storeRef.current ?? store, id));
+          setComparedProducts([]);
+          setIsCompareOpen(false);
           setSidebarOpen(false);
         }}
         onDelete={(id) => commit(deleteThread(storeRef.current ?? store, id))}
@@ -660,16 +639,16 @@ export function ChatShell() {
         <ChatMessageList
           messages={messages}
           onSuggest={handleSend}
-          onChoose={handleChooseProduct}
+          onChoose={checkoutProduct}
           personality={persona}
           onPersonality={handlePersonality}
           facts={rememberedFacts(store)}
           depth={historyDepth(store)}
           selectedProduct={selectedProduct}
-          comparedProductIds={comparedProductIds}
+          comparedProductIds={comparedProducts.map((product) => product.id)}
           checkoutSession={activeCheckoutSession}
           isCheckoutLoading={isCheckoutLoading}
-          onChooseProduct={handleChooseProduct}
+          onChooseProduct={checkoutProduct}
           onDeselectProduct={handleDeselectProduct}
           onUpdateVariant={handleUpdateVariant}
           onUpdateQuantity={handleUpdateQuantity}
@@ -705,17 +684,19 @@ export function ChatShell() {
           if (!open) setDetailProduct(null);
         }}
         isChosen={selectedProduct?.productId === detailProduct?.id}
-        onChoose={handleChooseProduct}
+        onChoose={checkoutProduct}
       />
-      <ProductCompareModal
-        products={comparedProducts}
-        open={isCompareOpen}
-        onOpenChange={setIsCompareOpen}
-        selectedProductId={selectedProduct?.productId}
-        onChoose={handleChooseProduct}
-        onRemoveCompare={handleRemoveCompareItem}
-        onClearAll={handleClearCompare}
-      />
+      {isCompareOpen ? (
+        <ProductCompareModal
+          products={comparedProducts}
+          open
+          onOpenChange={setIsCompareOpen}
+          selectedProductId={selectedProduct?.productId}
+          onChoose={checkoutProduct}
+          onRemoveCompare={handleRemoveCompareItem}
+          onClearAll={handleClearCompare}
+        />
+      ) : null}
     </div>
   );
 }

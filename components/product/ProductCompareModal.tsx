@@ -38,12 +38,13 @@ export function ProductCompareModal({
   onRemoveCompare,
   onClearAll,
 }: ProductCompareModalProps) {
-  if (products.length === 0) return null;
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-6 sm:rounded-xl">
-        <DialogHeader className="space-y-1 text-left border-b pb-4">
+      <DialogContent
+        className="flex max-h-[90vh] max-w-4xl flex-col gap-3 overflow-hidden p-5 sm:rounded-xl"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        <DialogHeader className="shrink-0 space-y-1 text-left border-b pb-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Scale className="h-5 w-5 text-primary" />
@@ -56,19 +57,30 @@ export function ProductCompareModal({
                 variant="ghost"
                 size="sm"
                 className="text-xs text-muted-foreground hover:text-destructive"
-                onClick={onClearAll}
+                onClick={() => {
+                  onClearAll();
+                  onOpenChange(false);
+                }}
               >
                 Clear all comparison
               </Button>
             ) : null}
           </div>
           <DialogDescription className="text-xs text-muted-foreground">
-            Side-by-side comparison of pricing, specs, delivery estimates, and merchant terms.
+            {products.length === 0
+              ? "Tap Compare on a product card to add it here."
+              : products.length === 1
+                ? "Add one more product to compare them side by side."
+                : "Side-by-side comparison of pricing, specs, delivery estimates, and merchant terms."}
           </DialogDescription>
         </DialogHeader>
 
-        {/* Comparison Matrix Table */}
-        <div className="mt-4 overflow-x-auto">
+        {products.length === 0 ? (
+          <p className="mt-6 text-sm text-muted-foreground">
+            Nothing to compare yet. Keep the listings visible and tap Compare on up to 3 items.
+          </p>
+        ) : (
+        <div className="min-h-0 flex-1 overflow-auto">
           <table className="w-full min-w-[500px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b">
@@ -86,8 +98,8 @@ export function ProductCompareModal({
                           : ""
                       }`}
                     >
-                      <div className="space-y-2">
-                        <div className="flex justify-between items-start">
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between items-start gap-1">
                           <Badge variant="outline" className="text-[10px] capitalize">
                             {prod.category}
                           </Badge>
@@ -103,21 +115,25 @@ export function ProductCompareModal({
                             </Button>
                           ) : null}
                         </div>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={prod.image_url}
-                          alt={prod.name}
-                          referrerPolicy="no-referrer"
-                          className="h-28 w-full rounded border bg-muted object-cover"
-                        />
-                        <h4 className="font-semibold text-sm text-foreground line-clamp-2">
-                          {prod.name}
-                        </h4>
-                        {prod.merchant ? (
-                          <p className="text-[11px] text-muted-foreground">
-                            {prod.merchant}
-                          </p>
-                        ) : null}
+                        <div className="flex gap-2">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={prod.image_url}
+                            alt={prod.name}
+                            referrerPolicy="no-referrer"
+                            className="h-14 w-14 shrink-0 rounded border bg-muted object-cover"
+                          />
+                          <div className="min-w-0">
+                            <h4 className="font-semibold text-sm text-foreground line-clamp-2">
+                              {prod.name}
+                            </h4>
+                            {prod.merchant ? (
+                              <p className="text-[11px] text-muted-foreground">
+                                {prod.merchant}
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
                       </div>
                     </th>
                   );
@@ -331,8 +347,9 @@ export function ProductCompareModal({
             </tbody>
           </table>
         </div>
+        )}
 
-        <DialogFooter className="mt-4 border-t pt-4">
+        <DialogFooter className="mt-1 shrink-0 border-t pt-3">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Close Comparison
           </Button>

@@ -7,7 +7,6 @@ import type { ChatMessage } from "@/components/chat/types";
 import { MemoryStrip } from "@/components/chat/MemoryStrip";
 import { ProductCard } from "@/components/product/ProductCard";
 import { ProductCarousel } from "@/components/product/ProductCarousel";
-import { ProductCompare } from "@/components/product/ProductCompare";
 import type { SelectedProduct } from "@/components/product/types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,7 +14,7 @@ import type { Product } from "@/lib/catalog";
 import type { Candidate } from "@/lib/agent/candidates";
 import type { HistoryDepth } from "@/lib/chat/history-talk";
 import { PERSONALITIES, type Personality } from "@/lib/chat/personalities";
-import type { UcpCheckoutSession } from "@/lib/ucp/types";
+import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/ucp/types";
 
 function liveCandidates(candidates?: Candidate[]) {
   return (candidates ?? []).filter((row) => row.product.source === "quickcommerce");
@@ -38,9 +37,9 @@ type ChatMessageListProps = {
   onUpdateVariant?: (type: string, value: string) => void;
   onUpdateQuantity?: (qty: number) => void;
   onStartCheckout?: () => void;
-  onConfirmCheckout?: () => void;
+  onConfirmCheckout?: (payment?: RazorpayPaymentProof) => void;
   onCancelCheckout?: () => void;
-  onToggleCompare?: (productId: string) => void;
+  onToggleCompare?: (product: Product) => void;
   onClearCompare?: () => void;
   onSeeDetail?: (product: Product) => void;
   onOpenCompare?: () => void;
@@ -143,6 +142,7 @@ export function ChatMessageList({
   }
 
   return (
+    <div className="flex min-h-0 flex-1 flex-col">
     <div ref={listRef} className="relative min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 py-6">
         {facts.length > 0 ? (
@@ -195,9 +195,7 @@ export function ChatMessageList({
                 <p className="whitespace-pre-wrap text-[15px] leading-7 text-foreground">
                   {message.reply}
                 </p>
-                {message.compareView && shop.length > 1 ? (
-                  <ProductCompare candidates={shop} onChoose={pickProduct} />
-                ) : shop.length > 0 ? (
+                {shop.length > 0 ? (
                   <>
                     <ProductCarousel>
                       {shop.map((candidate) => {
@@ -266,7 +264,7 @@ export function ChatMessageList({
                                   onChoose={() => pickProduct?.(candidate.product)}
                                   onDeselect={onDeselectProduct}
                                   onSeeDetail={() => onSeeDetail?.(candidate.product)}
-                                  onToggleCompare={() => onToggleCompare?.(candidate.product.id)}
+                                  onToggleCompare={() => onToggleCompare?.(candidate.product)}
                                   onUpdateVariant={onUpdateVariant}
                                   onUpdateQuantity={onUpdateQuantity}
                                   onStartCheckout={onStartCheckout}
@@ -314,13 +312,15 @@ export function ChatMessageList({
         })}
         <div ref={endRef} />
       </div>
+      </div>
 
       {comparedProductIds.length > 0 ? (
-        <div className="sticky bottom-2 z-10 mx-auto mt-auto flex w-full max-w-3xl items-center justify-between gap-2 rounded-lg border border-primary/20 bg-background/95 p-2.5 shadow-lg backdrop-blur">
+        <div className="z-10 mx-auto flex w-full max-w-3xl shrink-0 items-center justify-between gap-2 border-t border-primary/20 bg-background px-3 py-2.5">
           <div className="flex items-center gap-2 text-xs font-medium">
             <Scale className="h-4 w-4 text-primary" />
             <span>
               Comparing <strong className="text-foreground">{comparedProductIds.length}</strong> / 3 items
+              {comparedProductIds.length >= 3 ? " · max reached" : ""}
             </span>
           </div>
           <div className="flex items-center gap-1.5">

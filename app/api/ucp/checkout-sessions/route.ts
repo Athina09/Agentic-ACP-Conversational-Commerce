@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rememberProducts, type Product } from "@/lib/catalog";
 import { createCheckout } from "@/lib/ucp/sessions";
 import type { UcpBuyer, UcpLineItemInput } from "@/lib/ucp/types";
 
@@ -21,7 +22,12 @@ export async function POST(req: Request) {
     const body = (await req.json()) as {
       line_items?: UcpLineItemInput[];
       buyer?: UcpBuyer;
+      products?: Product[];
     };
+
+    if (Array.isArray(body.products) && body.products.length > 0) {
+      rememberProducts(body.products.filter((product) => product && product.id && product.name));
+    }
 
     if (!Array.isArray(body.line_items)) {
       return NextResponse.json(
@@ -41,7 +47,7 @@ export async function POST(req: Request) {
     }
 
     const origin = new URL(req.url).origin;
-    const result = createCheckout(body.line_items, body.buyer, origin);
+    const result = await createCheckout(body.line_items, body.buyer, origin);
     return NextResponse.json(result.body, { status: result.status });
   } catch {
     return NextResponse.json(
