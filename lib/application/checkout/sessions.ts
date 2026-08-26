@@ -47,21 +47,21 @@ export async function createCheckout(
   const id = newCheckoutId("chk");
   const session = decorateSession(id, lineItems, messages, buyer, origin);
   const razorpayOrderId = await attachRazorpayOrder(session, buyer);
-  store().set(id, { session, razorpayOrderId });
+  await store().set(id, { session, razorpayOrderId });
   return { status: 201, body: session };
 }
 
-export function getCheckout(id: string) {
-  return store().get(id)?.session;
+export async function getCheckout(id: string) {
+  return (await store().get(id))?.session;
 }
 
-export function updateCheckout(
+export async function updateCheckout(
   id: string,
   inputs: UcpLineItemInput[],
   buyer: UcpBuyer | undefined,
   origin: string
 ) {
-  const existing = store().get(id);
+  const existing = await store().get(id);
   if (!existing) return null;
   if (existing.session.status === "completed" || existing.session.status === "canceled") {
     return existing.session;
@@ -69,12 +69,12 @@ export function updateCheckout(
 
   const { lineItems, messages } = buildLineItems(inputs);
   const session = decorateSession(id, lineItems, messages, buyer, origin);
-  store().set(id, { session });
+  await store().set(id, { session });
   return session;
 }
 
-export function completeCheckout(id: string, payment?: RazorpayPaymentProof) {
-  const existing = store().get(id);
+export async function completeCheckout(id: string, payment?: RazorpayPaymentProof) {
+  const existing = await store().get(id);
   if (!existing) return null;
 
   if (existing.session.status === "completed") {
@@ -88,6 +88,7 @@ export function completeCheckout(id: string, payment?: RazorpayPaymentProof) {
       content: "Checkout is not ready to complete. Add a buyer email and valid items.",
       severity: "recoverable",
     });
+    await store().set(id, existing);
     return existing.session;
   }
 
@@ -103,6 +104,7 @@ export function completeCheckout(id: string, payment?: RazorpayPaymentProof) {
         content: "Complete payment before placing this order.",
         severity: "recoverable",
       });
+      await store().set(id, existing);
       return existing.session;
     }
     if (payment.razorpay_order_id !== existing.razorpayOrderId) {
@@ -112,6 +114,7 @@ export function completeCheckout(id: string, payment?: RazorpayPaymentProof) {
         content: "Razorpay order does not match this checkout session.",
         severity: "recoverable",
       });
+      await store().set(id, existing);
       return existing.session;
     }
     if (!verifyRazorpaySignature(payment)) {
@@ -121,6 +124,7 @@ export function completeCheckout(id: string, payment?: RazorpayPaymentProof) {
         content: "Razorpay signature could not be verified.",
         severity: "recoverable",
       });
+      await store().set(id, existing);
       return existing.session;
     }
     existing.session.payment = {
@@ -145,11 +149,12 @@ export function completeCheckout(id: string, payment?: RazorpayPaymentProof) {
       severity: "recoverable",
     },
   ];
+  await store().set(id, existing);
   return existing.session;
 }
 
-export function cancelCheckout(id: string) {
-  const existing = store().get(id);
+export async function cancelCheckout(id: string) {
+  const existing = await store().get(id);
   if (!existing) return null;
   if (existing.session.status === "completed") {
     return existing.session;
@@ -163,5 +168,6 @@ export function cancelCheckout(id: string) {
       severity: "recoverable",
     },
   ];
+  await store().set(id, existing);
   return existing.session;
 }

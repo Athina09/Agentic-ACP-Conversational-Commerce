@@ -7,6 +7,8 @@ import {
   looksLikeFootwear,
   queryTokens,
 } from "@/lib/domain/shopping/search-query";
+import { FORMAL_ALIASES, MENS_ONLY, WOMENS_ITEMS } from "@/lib/domain/taxonomy";
+import { getScoringConfig } from "@/lib/domain/shopping/scoring-config";
 
 const NOUN_ALIASES: Record<string, string[]> = {
   milk: ["milk"],
@@ -33,22 +35,6 @@ const NOUN_ALIASES: Record<string, string[]> = {
   garlic: ["garlic"],
   masala: ["masala", "spice", "spices"],
 };
-
-const FORMAL_ALIASES = [
-  "formal",
-  "office",
-  "oxford",
-  "derby",
-  "brogue",
-  "loafer",
-  "dress shoe",
-  "lace-up",
-  "lace up",
-];
-
-const WOMENS_ITEMS =
-  /\b(saree|sari|kurti|jhumka|lehenga|blouse|bellies|heels|gown|dress)\b/;
-const MENS_ONLY = /\b(sherwani)\b/;
 
 function aliasesFor(noun?: string): string[] {
   if (!noun) return [];
@@ -276,45 +262,48 @@ export function keepRelevantProducts(products: Product[], constraints: Constrain
 }
 
 export function intentFitScore(product: Product, constraints: ConstraintSet): number {
+  const cfg = getScoringConfig().intentFit;
   const noun = constraints.productNoun || extractProductNoun(catalogSearchQuery(constraints));
   const name = product.name.toLowerCase();
   const hay = haystack(product);
   let score = 0;
 
-  if (matchesNoun(product, noun)) score += 40;
-  if (!matchesSpokenEthnic(product, constraints)) score -= 24;
-  if (saidKurti(constraints) && containsTerm(name, "kurti")) score += 18;
-  if (saidKurta(constraints) && !saidKurti(constraints) && containsTerm(name, "kurta")) score += 18;
+  if (matchesNoun(product, noun)) score += cfg.nounMatch;
+  if (!matchesSpokenEthnic(product, constraints)) score += cfg.ethnicMismatch;
+  if (saidKurti(constraints) && containsTerm(name, "kurti")) score += cfg.spokenEthnicBonus;
+  if (saidKurta(constraints) && !saidKurti(constraints) && containsTerm(name, "kurta")) {
+    score += cfg.spokenEthnicBonus;
+  }
 
   const skip = new Set(["women", "woman", "womens", "men", "mens", "ladies"]);
   for (const token of queryTokens(catalogSearchQuery(constraints))) {
     if (skip.has(token)) continue;
-    if (containsTerm(name, token)) score += 10;
-    else if (aliasesFor(noun).includes(token) || token === noun) score += 8;
-    else if (containsTerm(hay, token)) score += 3;
+    if (containsTerm(name, token)) score += cfg.nameTokenHit;
+    else if (aliasesFor(noun).includes(token) || token === noun) score += cfg.aliasTokenHit;
+    else if (containsTerm(hay, token)) score += cfg.descriptionTokenHit;
   }
 
-  if (constraints.brand && matchesBrand(product, constraints.brand)) score += 28;
-  if (matchesGender(product, constraints)) score += 10;
-  if (constraints.category && product.category === constraints.category) score += 8;
-  if (matchesOccasion(product, constraints.occasion)) score += 22;
-  if (isFormalIntent(constraints) && matchesFormal(product)) score += 16;
+  if (constraints.brand && matchesBrand(product, constraints.brand)) score += cfg.brandMatch;
+  if (matchesGender(product, constraints)) score += cfg.genderMatch;
+  if (constraints.category && product.category === constraints.category) score += cfg.categoryMatch;
+  if (matchesOccasion(product, constraints.occasion)) score += cfg.occasionMatch;
+  if (isFormalIntent(constraints) && matchesFormal(product)) score += cfg.formalMatch;
   if (constraints.occasion === "interview") {
-    if (containsTerm(name, "oxford")) score += 18;
-    else if (containsTerm(name, "derby")) score += 8;
-    else if (containsTerm(name, "loafer")) score += 2;
-    if (/\bpatent\b/.test(hay)) score -= 4;
-    if (/\b(faux|synthetic)\b/.test(hay)) score -= 16;
-    if (containsTerm(hay, "leather") && !/\b(faux|synthetic)\b/.test(hay)) score += 8;
+    if (containsTerm(name, "oxford")) score += cfg.interviewOxford;
+    else if (containsTerm(name, "derby")) score += cfg.interviewDerby;
+    else if (containsTerm(name, "loafer")) score += cfg.interviewLoafer;
+    if (/\bpatent\b/.test(hay)) score += cfg.interviewPatent;
+    if (/\b(faux|synthetic)\b/.test(hay)) score += cfg.interviewFaux;
+    if (containsTerm(hay, "leather") && !/\b(faux|synthetic)\b/.test(hay)) score += cfg.interviewLeather;
   }
   if (constraints.maxPrice) score += priceFitScore(product.price, constraints);
-  if (hasForbidden(product, constraints)) score -= 50;
+  if (hasForbidden(product, constraints)) score += cfg.forbiddenPenalty;
 
   score += Math.round(product.rating * 5);
-  if (product.review_count >= 1000) score += 6;
-  else if (product.review_count >= 400) score += 3;
+  if (product.review_count >= 1000) score += cfg.highReviews;
+  else if (product.review_count >= 400) score += cfg.mediumReviews;
   if (product.mrp > product.price && constraints.priceIntent !== "around") {
-    score += Math.min(8, Math.round(((product.mrp - product.price) / product.mrp) * 10));
+    score += Math.min(cfg.maxDiscountBonus, Math.round(((product.mrp - product.price) / product.mrp) * 10));
   }
   return score;
 }

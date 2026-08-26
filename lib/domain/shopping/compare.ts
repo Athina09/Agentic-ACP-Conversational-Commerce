@@ -4,6 +4,7 @@ import type { ShopperTaste } from "@/lib/domain/shopping/taste";
 import type { Product } from "@/lib/domain/product";
 import { discountPercent, formatINR } from "@/lib/domain/market";
 import { shortProductTitle } from "@/lib/domain/product-title";
+import { getScoringConfig } from "@/lib/domain/shopping/scoring-config";
 
 export type SuitPick = {
   productId: string;
@@ -45,7 +46,8 @@ function verdictFor(
   const speed = etaMinutes(product);
   const pros: string[] = [];
   const cons: string[] = [];
-  let suit = 40;
+  const suitCfg = getScoringConfig().suitVerdict;
+  let suit = suitCfg.initialScore;
 
   const askedCheap = /\b(cheaper|sasta|under|below|lowest|cheap|budget)\b/.test(asked);
   const around = constraints.priceIntent === "around";
@@ -55,28 +57,28 @@ function verdictFor(
     const dist = Math.abs(product.price - target) / target;
     if (dist <= 0.2) {
       pros.push(`Near your ${formatINR(target)} brief`);
-      suit += 24;
+      suit += suitCfg.nearBudget;
     } else if (product.price < target * 0.4) {
       cons.push("Much cheaper than you asked");
-      suit -= 22;
+      suit += suitCfg.tooCheap;
     } else if (product.price > target * 1.15) {
       cons.push(`${formatINR(product.price - target)} over your ${formatINR(target)} brief`);
-      suit -= 16;
+      suit += suitCfg.overBudget;
     }
   } else if (constraints.maxPrice && product.price <= constraints.maxPrice) {
     pros.push(`Fits ${formatINR(constraints.maxPrice)}`);
-    suit += 18;
+    suit += suitCfg.fitsCap;
   } else if (constraints.maxPrice && product.price > constraints.maxPrice) {
     cons.push(`${formatINR(product.price - constraints.maxPrice)} over budget`);
-    suit -= 22;
+    suit += suitCfg.overCap;
   }
 
   if (product.price === cheapest && (askedCheap || (!around && taste.likesValue))) {
     pros.push("Lowest price here");
-    suit += taste.likesValue ? 16 : 8;
+    suit += taste.likesValue ? suitCfg.lowestPriceValue : suitCfg.lowestPriceNormal;
   } else if (!around && product.price > cheapest * 1.35) {
     cons.push(`Costlier than ${formatINR(cheapest)}`);
-    suit -= taste.likesValue ? 12 : 4;
+    suit += taste.likesValue ? suitCfg.costlierValue : suitCfg.costlierNormal;
   }
 
   const currentSpend = constraints.maxPrice;
@@ -85,47 +87,47 @@ function verdictFor(
     !(currentSpend && currentSpend > taste.typicalBudget * 1.6)
   ) {
     if (product.price <= taste.typicalBudget * 1.15) {
-      suit += 10;
+      suit += suitCfg.typicalBudgetFit;
       if (product.price <= taste.typicalBudget) pros.push("In the range you usually pay");
     } else {
       cons.push(`Above your usual ${formatINR(taste.typicalBudget)}`);
-      suit -= 10;
+      suit += suitCfg.typicalBudgetOver;
     }
   }
 
   if (speed === fastest && product.eta) {
     pros.push(`Fastest — ${product.eta}`);
-    suit += taste.likesSpeed ? 16 : 8;
+    suit += taste.likesSpeed ? suitCfg.fastestSpeed : suitCfg.fastestNormal;
   } else if (speed > fastest * 3) {
     cons.push("Slower than the others");
-    suit -= taste.likesSpeed ? 10 : 3;
+    suit += taste.likesSpeed ? suitCfg.slowerSpeed : suitCfg.slowerNormal;
   } else if (product.eta) {
     pros.push(`Get it in ${product.eta}`);
-    suit += 4;
+    suit += suitCfg.etaBonus;
   }
 
   if (product.rating === topRated && product.rating >= 4) {
     pros.push(`${product.rating.toFixed(1)}★ shoppers like it`);
-    suit += 8;
+    suit += suitCfg.topRated;
   } else if (product.rating < 3.8) {
     cons.push("Weaker reviews");
-    suit -= 6;
+    suit += suitCfg.weakReviews;
   }
 
   if (off >= 10) {
     pros.push(`${off}% off MRP`);
-    suit += 6;
+    suit += suitCfg.discountBonus;
   }
 
   const brand = constraints.brand || taste.brands[0];
   if (brand && text.includes(brand)) {
     pros.push(`${brand[0].toUpperCase()}${brand.slice(1)} — what you keep asking for`);
-    suit += 14;
+    suit += suitCfg.brandMatch;
   }
 
   if (constraints.occasion && product.occasion_tags.includes(constraints.occasion)) {
     pros.push(`Right for ${constraints.occasion}`);
-    suit += 12;
+    suit += suitCfg.occasionMatch;
   }
 
   if (constraints.productNoun === "milk" || /\bmilk\b/.test(asked)) {
@@ -187,10 +189,10 @@ function verdictFor(
     }
   }
 
-  if (product.cod) suit += 2;
+  if (product.cod) suit += suitCfg.codBonus;
   if (taste.lastOrder && text.includes(taste.lastOrder.split(" (")[0].slice(0, 12).toLowerCase())) {
     pros.push("Close to what you bought last");
-    suit += 8;
+    suit += suitCfg.lastOrderMatch;
   }
 
   return { pros: clip(pros), cons: clip(cons), suitScore: suit };

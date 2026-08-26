@@ -20,7 +20,7 @@ export async function POST(req: Request, { params }: RouteContext) {
     payment = undefined;
   }
 
-  const session = completeCheckout(params.id, payment);
+  const session = await completeCheckout(params.id, payment);
   if (!session) {
     return ucpErrorResponse(`Checkout session '${params.id}' was not found.`, 404, "not_found");
   }

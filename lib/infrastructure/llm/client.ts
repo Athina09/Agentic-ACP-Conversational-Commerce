@@ -1,3 +1,5 @@
+import { logger } from "@/lib/infrastructure/logger";
+
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 export type LlmProvider = "gemini" | "grok" | "openai";
 
@@ -137,22 +139,22 @@ async function postGemini(input: {
     );
     if (res.status === 401 || res.status === 403) {
       const err = await res.text().catch(() => "");
-      console.warn("llm gemini", input.model, res.status, err.slice(0, 180));
+      logger.warn({ provider: "gemini", model: input.model, status: res.status, error: err.slice(0, 180) }, "LLM request failed");
       return { content: null, stop: true };
     }
     if (res.status === 429) {
-      console.warn("llm gemini", input.model, 429);
+      logger.warn({ provider: "gemini", model: input.model, status: 429 }, "LLM rate limited");
       return { content: null, stop: false, retryLater: true };
     }
     if (!res.ok) {
       const err = await res.text().catch(() => "");
-      console.warn("llm gemini", input.model, res.status, err.slice(0, 180));
+      logger.warn({ provider: "gemini", model: input.model, status: res.status, error: err.slice(0, 180) }, "LLM request failed");
       const wantsJsonDrop = input.json && (res.status === 400 || /responseMimeType|json/i.test(err));
       return { content: null, stop: false, retryWithoutJson: wantsJsonDrop };
     }
     return { content: geminiText(await res.json()), stop: false };
   } catch (error) {
-    console.warn("llm failed gemini", input.model, error);
+    logger.warn({ provider: "gemini", model: input.model, error }, "LLM request failed");
     return { content: null, stop: false };
   } finally {
     clearTimeout(timer);
@@ -196,12 +198,22 @@ async function postCompletion(input: {
     });
     if (res.status === 401 || res.status === 403 || res.status === 429) {
       const err = await res.text().catch(() => "");
-      console.warn("llm", llmProvider(input.apiKey), input.model, res.status, err.slice(0, 180));
+      logger.warn({
+        provider: llmProvider(input.apiKey),
+        model: input.model,
+        status: res.status,
+        error: err.slice(0, 180),
+      }, "LLM request failed");
       return { content: null, stop: true };
     }
     if (!res.ok) {
       const err = await res.text().catch(() => "");
-      console.warn("llm", llmProvider(input.apiKey), input.model, res.status, err.slice(0, 180));
+      logger.warn({
+        provider: llmProvider(input.apiKey),
+        model: input.model,
+        status: res.status,
+        error: err.slice(0, 180),
+      }, "LLM request failed");
       const wantsJsonDrop =
         input.json && (res.status === 400 || /response_format|json_object/i.test(err));
       return { content: null, stop: false, retryWithoutJson: wantsJsonDrop };
@@ -211,7 +223,7 @@ async function postCompletion(input: {
       typeof data.choices?.[0]?.message?.content === "string" ? data.choices[0].message.content : null;
     return { content, stop: false };
   } catch (error) {
-    console.warn("llm failed", llmProvider(input.apiKey), input.model, error);
+    logger.warn({ provider: llmProvider(input.apiKey), model: input.model, error }, "LLM request failed");
     return { content: null, stop: false };
   } finally {
     clearTimeout(timer);

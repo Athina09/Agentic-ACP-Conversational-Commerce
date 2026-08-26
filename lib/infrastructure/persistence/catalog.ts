@@ -1,5 +1,6 @@
 import productsData from "@/data/products.json";
 import type { Product, ProductFilters } from "@/lib/domain/product";
+import { matchesCategory } from "@/lib/domain/taxonomy";
 
 const products = (productsData as Product[]).map((product) => ({
   ...product,
@@ -65,7 +66,11 @@ export function getProducts(filters: ProductFilters = {}): Product[] {
 
     if (
       filters.category &&
-      product.category.toLowerCase() !== filters.category.trim().toLowerCase()
+      !matchesCategory(
+        product.category,
+        `${product.name} ${product.description}`,
+        filters.category
+      )
     ) {
       return false;
     }

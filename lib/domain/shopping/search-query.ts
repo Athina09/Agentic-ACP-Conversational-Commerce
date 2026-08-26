@@ -1,5 +1,12 @@
 import type { Product } from "@/lib/domain/product";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
+import {
+  BRANDS,
+  FOOTWEAR_PATTERN,
+  NOUN_NORMALIZE,
+  PRODUCT_NOUNS,
+  extractAudience as audienceFromTaxonomy,
+} from "@/lib/domain/taxonomy";
 
 const STOPWORDS = new Set([
   "i",
@@ -94,75 +101,9 @@ const STOPWORDS = new Set([
 const PURPOSE =
   /\bfor\s+(?:an?\s+)?(?:job\s+)?(?:interview|panel|placement|diwali|deepavali|festive|navratri|eid|office|wedding|sangeet|college|work|puja|pooja|party)\b/gi;
 
-const BRANDS = [
-  "mother dairy",
-  "maybelline",
-  "nandini",
-  "britannia",
-  "nestle",
-  "nivea",
-  "lakme",
-  "amul",
-  "parle",
-  "nike",
-  "adidas",
-  "puma",
-  "bata",
-  "boat",
-  "samsung",
-  "oneplus",
-];
-
 const GENDER_TOKENS = new Set(["women", "woman", "womens", "men", "man", "mens", "ladies", "gents", "female", "male"]);
 
-const NOUN_KEYS = [
-  "milk",
-  "atta",
-  "paneer",
-  "curd",
-  "oil",
-  "kurti",
-  "kurtis",
-  "kurta",
-  "saree",
-  "jeans",
-  "shirt",
-  "shoes",
-  "shoe",
-  "oxford",
-  "oxfords",
-  "chappal",
-  "sandal",
-  "umbrella",
-  "sunscreen",
-  "lipstick",
-  "serum",
-  "bodycon",
-  "dress",
-  "pepper",
-  "spice",
-  "spices",
-  "masala",
-  "paste",
-  "ginger",
-  "garlic",
-];
-
-const NOUN_NORMALIZE: Record<string, string> = {
-  kurti: "kurta",
-  kurtis: "kurta",
-  kurtas: "kurta",
-  oxford: "shoes",
-  oxfords: "shoes",
-  shoe: "shoes",
-  sarees: "saree",
-  sari: "saree",
-  bodycon: "dress",
-  dresses: "dress",
-  spices: "spice",
-  chilli: "spice",
-  chili: "spice",
-};
+const NOUN_KEYS: string[] = [...PRODUCT_NOUNS];
 
 export function fixShopTypos(utterance: string) {
   let q = utterance
@@ -180,17 +121,11 @@ export function fixShopTypos(utterance: string) {
 }
 
 export function looksLikeFootwear(utterance: string) {
-  const text = fixShopTypos(utterance).toLowerCase();
-  return /\b(shoes?|oxfords?|footwear|sneakers?|loafers?|sandals?|chappals?|lace[- ]?ups?)\b/.test(
-    text
-  );
+  return FOOTWEAR_PATTERN.test(fixShopTypos(utterance).toLowerCase());
 }
 
 export function extractAudience(text: string): "women" | "men" | undefined {
-  const hay = text.toLowerCase();
-  if (/\b(women|woman|womens|ladies|lady|female)\b/.test(hay)) return "women";
-  if (/\b(men|mens|man|gents|male)\b/.test(hay)) return "men";
-  return undefined;
+  return audienceFromTaxonomy(text);
 }
 
 export function normalizeProductNoun(token?: string): string | undefined {

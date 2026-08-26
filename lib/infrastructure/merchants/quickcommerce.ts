@@ -3,6 +3,7 @@ import { keepRelevantProducts } from "@/lib/domain/shopping/bind-intent";
 import { catalogSearchQuery } from "@/lib/domain/shopping/search-query";
 import { ttlGet, ttlSet } from "@/lib/infrastructure/cache/ttl";
 import type { Product } from "@/lib/domain/product";
+import { PLATFORM_CATEGORY } from "@/lib/domain/taxonomy";
 
 const GROUP_SEARCH = "https://api.quickcommerceapi.com/v1/groupsearch";
 
@@ -21,20 +22,6 @@ export const QUICKCOMMERCE_PLATFORMS = [
 ] as const;
 
 const PINCODE_PLATFORMS = new Set(["DMart", "JioMart", "Minutes"]);
-
-const PLATFORM_CATEGORY: Record<string, string> = {
-  BlinkIt: "grocery",
-  Zepto: "grocery",
-  Swiggy: "grocery",
-  BigBasket: "grocery",
-  DMart: "grocery",
-  JioMart: "grocery",
-  Minutes: "grocery",
-  Amazon: "shopping",
-  Nykaa: "beauty",
-  Myntra: "clothing",
-  Flipkart: "shopping",
-};
 
 type QcProduct = {
   id?: string | number;

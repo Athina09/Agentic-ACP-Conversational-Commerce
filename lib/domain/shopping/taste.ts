@@ -1,3 +1,4 @@
+import { BRANDS } from "@/lib/domain/taxonomy";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
 
 export type ShopperTaste = {
@@ -12,18 +13,6 @@ export type ShopperTaste = {
   lookingFor?: string;
   pastChats: string[];
 };
-
-const BRANDS = [
-  "amul",
-  "mother dairy",
-  "nandini",
-  "myntra",
-  "nike",
-  "puma",
-  "adidas",
-  "bata",
-  "woodland",
-];
 
 function unique(values: string[]) {
   return Array.from(new Set(values.filter(Boolean)));

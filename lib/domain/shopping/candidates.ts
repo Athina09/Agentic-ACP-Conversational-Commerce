@@ -4,6 +4,7 @@ import { catalogSearchQuery } from "@/lib/domain/shopping/search-query";
 import { arrivesBy } from "@/lib/domain/shopping/delivery";
 import { formatINR } from "@/lib/domain/market";
 import { budgetCeiling, priceFitScore, type ConstraintSet } from "@/lib/domain/shopping/intent";
+import { getScoringConfig } from "@/lib/domain/shopping/scoring-config";
 
 export interface Candidate {
   product: Product;
@@ -34,8 +35,9 @@ export function selectCandidates(
   const bound = storeHits.length > 0 ? storeHits : relevant;
   if (bound.length === 0) return [];
 
+  const cfg = getScoringConfig().candidateScore;
   const candidates: Candidate[] = bound.map((product) => {
-    let score = 10 + intentFitScore(product, constraints);
+    let score = cfg.base + intentFitScore(product, constraints);
     const reasoningParts: string[] = [`Matches “${query}”`];
     const tradeoffParts: string[] = [];
 
@@ -73,41 +75,41 @@ export function selectCandidates(
     }
 
     if (product.source === "quickcommerce") {
-      score += 16;
+      score += cfg.quickCommerceBonus;
       reasoningParts.push(product.merchant ? `Live on ${product.merchant}` : "Live listing");
     }
 
     if (constraints.preferredMerchant) {
       const store = `${product.merchant ?? ""} ${product.ships_from ?? ""}`.toLowerCase();
       if (store.includes(constraints.preferredMerchant.toLowerCase())) {
-        score += 28;
+        score += cfg.preferredMerchantMatch;
         reasoningParts.push(constraints.preferredMerchant);
       } else {
-        score -= 18;
+        score += cfg.preferredMerchantMiss;
       }
     }
 
     if (constraints.deliverBy) {
       const by = new Date(`${constraints.deliverBy}T00:00:00`);
       if (arrivesBy(product, by)) {
-        score += 24;
+        score += cfg.deliveryOnTime;
         reasoningParts.push(`By ${product.eta || constraints.deliverBy}`);
       } else {
-        score -= 16;
+        score += cfg.deliveryLate;
         tradeoffParts.push("Arrives after you asked");
       }
     } else if (constraints.maxDeliveryDays) {
       if (product.delivery_days <= constraints.maxDeliveryDays) {
-        score += 22;
+        score += cfg.deliveryFast;
         reasoningParts.push("Faster delivery");
       } else {
-        score -= 12;
+        score += cfg.deliverySlow;
         tradeoffParts.push("Slower than you asked");
       }
     }
 
     if (product.eta) {
-      score += 6;
+      score += cfg.hasEta;
       reasoningParts.push(`Get it in ${product.eta}`);
     }
 

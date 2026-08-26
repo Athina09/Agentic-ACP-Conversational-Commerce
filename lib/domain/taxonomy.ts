@@ -1,0 +1,256 @@
+export const CATEGORY_PATTERNS: Record<string, RegExp> = {
+  grocery:
+    /\b(milk|atta|dal|rice|grocery|groceries|bread|egg|curd|dahi|paneer|oil|ghee|sugar|salt|tea|coffee|biscuit|snack|vegetable|fruit|onion|tomato|potato|pepper|spice|spices|masala|paste|ginger|garlic|chilli|chili|turmeric)\b/i,
+  beauty:
+    /\b(lipstick|serum|makeup|perfume|sunscreen|skincare|moisturizer|shampoo|beauty|nykaa)\b/i,
+  ethnic:
+    /\b(kurta|kurti|kurtis|saree|sari|lehenga|sherwani|ethnic|dupatta|salwar)\b/i,
+  jewellery: /\b(jhumka|earring|jewellery|jewelry|necklace)\b/i,
+  footwear:
+    /\b(shoe|footwear|boot|oxford|derby|sneaker|loafer|flip-flop|flipflop|hiker|slipper|chappal|kolhapuri|mojari|sandal|bellies|belly|lace[\s-]?up)\b/i,
+  outerwear: /\b(jacket|blazer|hoodie|outerwear|coat|poncho)\b/i,
+  accessories: /\b(watch|sock|daypack|backpack|tie|umbrella|accessory|accessories)\b/i,
+  clothing: /\b(tee|t-shirt|shirt|jeans|pant|chino|trouser|clothing|apparel|formals|dress)\b/i,
+};
+
+export const CATEGORY_ALIASES: Record<string, string> = {
+  grocery: "grocery",
+  groceries: "grocery",
+  food: "grocery",
+  beauty: "beauty",
+  skincare: "beauty",
+  makeup: "beauty",
+  ethnic: "ethnic",
+  "festive wear": "ethnic",
+  jewellery: "jewellery",
+  jewelry: "jewellery",
+  footwear: "footwear",
+  shoes: "footwear",
+  shoe: "footwear",
+  outerwear: "outerwear",
+  accessories: "accessories",
+  accessory: "accessories",
+  clothing: "clothing",
+  apparel: "clothing",
+  fashion: "clothing",
+  clothes: "clothing",
+  shopping: "shopping",
+  general: "shopping",
+};
+
+export const MERCHANT_NAMES: Record<string, string> = {
+  amazon: "Amazon",
+  flipkart: "Flipkart",
+  myntra: "Myntra",
+  nykaa: "Nykaa",
+  zepto: "Zepto",
+  blinkit: "BlinkIt",
+  instamart: "Swiggy",
+  swiggy: "Swiggy",
+  bigbasket: "BigBasket",
+  jiomart: "JioMart",
+  dmart: "DMart",
+  minutes: "Minutes",
+  meesho: "Meesho",
+};
+
+const MERCHANT_KEYS = Object.keys(MERCHANT_NAMES).join("|");
+
+export const MERCHANT_PATTERN = new RegExp(`\\b(${MERCHANT_KEYS})\\b`, "i");
+export const MERCHANT_CONTEXT_PATTERN = new RegExp(
+  `\\b(?:from|on|in|at)\\s+(${MERCHANT_KEYS})\\b`,
+  "i"
+);
+
+export const OCCASION_PATTERNS: [RegExp, string][] = [
+  [/(interview|job interview|panel|placement)/i, "interview"],
+  [/(diwali|deepavali|festive|navratri|eid|puja|pooja|durga|part+y|parties|club|night out)/i, "festive"],
+  [/(trek|trekking|hike|hiking|trail)/i, "trek"],
+  [/(rain|rainy|monsoon|shower|downpour)/i, "monsoon"],
+  [/(office|work|desk|corporate)/i, "office"],
+  [/(formal|formals|black-tie|black tie)/i, "formal"],
+  [/(college|campus|hostel)/i, "college"],
+  [/(beach|pool)/i, "beach"],
+  [/(wedding|sangeet|reception)/i, "wedding"],
+  [/(casual|weekend)/i, "casual"],
+  [/(outdoor)/i, "outdoor"],
+];
+
+export const FEATURE_KEYWORDS = [
+  "waterproof",
+  "water-resistant",
+  "water resistant",
+  "packable",
+  "lightweight",
+  "breathable",
+  "leather",
+  "cotton",
+  "quick-dry",
+  "quick dry",
+  "fleece",
+  "stretch",
+  "windproof",
+  "cap-toe",
+  "cap toe",
+  "merino",
+] as const;
+
+export const AUDIENCE_PATTERNS = {
+  women: /\b(women|woman|womens|ladies|lady|female)\b/i,
+  men: /\b(men|mens|man|gents|male)\b/i,
+} as const;
+
+export const BRANDS = [
+  "mother dairy",
+  "maybelline",
+  "nandini",
+  "britannia",
+  "nestle",
+  "nivea",
+  "lakme",
+  "amul",
+  "parle",
+  "nike",
+  "adidas",
+  "puma",
+  "bata",
+  "boat",
+  "samsung",
+  "oneplus",
+  "woodland",
+] as const;
+
+export const FOOTWEAR_PATTERN =
+  /\b(shoes?|oxfords?|footwear|sneakers?|loafers?|sandals?|chappals?|lace[\s-]?ups?|boot|derby|hiker|slipper|bellies|belly|mojari|kolhapuri)\b/i;
+
+export const PRODUCT_NOUNS = [
+  "milk",
+  "atta",
+  "paneer",
+  "curd",
+  "oil",
+  "kurti",
+  "kurtis",
+  "kurta",
+  "saree",
+  "jeans",
+  "shirt",
+  "shoes",
+  "shoe",
+  "oxford",
+  "oxfords",
+  "chappal",
+  "sandal",
+  "umbrella",
+  "sunscreen",
+  "lipstick",
+  "serum",
+  "bodycon",
+  "dress",
+  "pepper",
+  "spice",
+  "spices",
+  "masala",
+  "paste",
+  "ginger",
+  "garlic",
+] as const;
+
+export const NOUN_NORMALIZE: Record<string, string> = {
+  kurti: "kurta",
+  kurtis: "kurta",
+  kurtas: "kurta",
+  oxford: "shoes",
+  oxfords: "shoes",
+  shoe: "shoes",
+  sarees: "saree",
+  sari: "saree",
+  bodycon: "dress",
+  dresses: "dress",
+  spices: "spice",
+  chilli: "spice",
+  chili: "spice",
+};
+
+export const FORMAL_ALIASES = [
+  "formal",
+  "office",
+  "oxford",
+  "derby",
+  "brogue",
+  "loafer",
+  "dress shoe",
+  "lace-up",
+  "lace up",
+];
+
+export const WOMENS_ITEMS = /\b(saree|sari|kurti|jhumka|lehenga|blouse|bellies|heels|gown|dress)\b/;
+export const MENS_ONLY = /\b(sherwani)\b/;
+
+export const PLATFORM_CATEGORY: Record<string, string> = {
+  BlinkIt: "grocery",
+  Zepto: "grocery",
+  Swiggy: "grocery",
+  BigBasket: "grocery",
+  DMart: "grocery",
+  JioMart: "grocery",
+  Minutes: "grocery",
+  Amazon: "shopping",
+  Nykaa: "beauty",
+  Myntra: "clothing",
+  Flipkart: "shopping",
+};
+
+export function inferCategory(text: string): string | undefined {
+  if (CATEGORY_PATTERNS.grocery.test(text)) return "grocery";
+  if (CATEGORY_PATTERNS.beauty.test(text)) return "beauty";
+  if (looksLikeFootwear(text) || CATEGORY_PATTERNS.footwear.test(text)) return "footwear";
+  if (CATEGORY_PATTERNS.ethnic.test(text) && !/\b(bodycon|dress)\b/i.test(text)) return "ethnic";
+  if (CATEGORY_PATTERNS.jewellery.test(text)) return "jewellery";
+  if (CATEGORY_PATTERNS.outerwear.test(text)) return "outerwear";
+  if (CATEGORY_PATTERNS.accessories.test(text)) return "accessories";
+  if (CATEGORY_PATTERNS.clothing.test(text)) return "clothing";
+  return undefined;
+}
+
+export function normalizeCategory(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  const value = raw.toLowerCase().trim();
+  return CATEGORY_ALIASES[value] ?? value;
+}
+
+export function extractMerchant(text: string): string | undefined {
+  const contextMatch = text.match(MERCHANT_CONTEXT_PATTERN);
+  if (contextMatch) return MERCHANT_NAMES[contextMatch[1].toLowerCase()];
+  const directMatch = text.match(MERCHANT_PATTERN);
+  if (directMatch) return MERCHANT_NAMES[directMatch[1].toLowerCase()];
+  return undefined;
+}
+
+export function inferOccasion(text: string): string | undefined {
+  for (const [pattern, occasion] of OCCASION_PATTERNS) {
+    if (pattern.test(text)) return occasion;
+  }
+  return undefined;
+}
+
+export function looksLikeFootwear(text: string): boolean {
+  return FOOTWEAR_PATTERN.test(text);
+}
+
+export function extractAudience(text: string): "women" | "men" | undefined {
+  if (AUDIENCE_PATTERNS.women.test(text)) return "women";
+  if (AUDIENCE_PATTERNS.men.test(text)) return "men";
+  return undefined;
+}
+
+export function matchesCategory(productCategory: string, productText: string, targetCategory: string): boolean {
+  const cat = targetCategory.trim().toLowerCase();
+  if (!cat) return true;
+  const prodCat = productCategory.toLowerCase();
+  if (prodCat === cat || prodCat.includes(cat) || cat.includes(prodCat)) return true;
+  if (cat === "bag" || cat === "bags") return productText.toLowerCase().includes("bag");
+  if (cat === "shoe" || cat === "shoes") return prodCat === "footwear";
+  if (cat === "jacket" || cat === "jackets") return prodCat === "outerwear";
+  return false;
+}

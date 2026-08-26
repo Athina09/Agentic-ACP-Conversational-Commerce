@@ -1,0 +1,52 @@
+import { describe, it, expect } from "vitest";
+import {
+  looksLikeGreeting,
+  looksLikeAffection,
+  isShopFollowUp,
+  wantsRecommend,
+} from "@/lib/domain/chat/history";
+import { transition } from "@/lib/domain/chat/conversation-state";
+
+describe("looksLikeGreeting", () => {
+  it.each(["hi", "hello", "hey", "hi da thambi", "oii", "how are you"])(
+    "detects '%s' as greeting",
+    (utterance) => {
+      expect(looksLikeGreeting(utterance)).toBe(true);
+    }
+  );
+
+  it.each(["recommend shoes", "formal shoes for interview", "milk"])(
+    "does NOT detect '%s' as greeting",
+    (utterance) => {
+      expect(looksLikeGreeting(utterance)).toBe(false);
+    }
+  );
+});
+
+describe("looksLikeAffection", () => {
+  it.each(["I love you", "love u", "ily"])("detects '%s'", (u) => {
+    expect(looksLikeAffection(u)).toBe(true);
+  });
+});
+
+describe("isShopFollowUp", () => {
+  it.each(["something cheaper", "need it faster", "from Amazon", "under 3000"])(
+    "detects '%s' as follow-up",
+    (u) => {
+      expect(isShopFollowUp(u)).toBe(true);
+    }
+  );
+});
+
+describe("wantsRecommend", () => {
+  it("handles typos: reccomend, recomend", () => {
+    expect(wantsRecommend("reccomend shoes")).toBe(true);
+    expect(wantsRecommend("recomend kurta")).toBe(true);
+  });
+});
+
+describe("conversation transition", () => {
+  it("moves idle to shopping_intent on a user message", () => {
+    expect(transition("idle", { type: "USER_MESSAGE", text: "hi" })).toBe("shopping_intent");
+  });
+});

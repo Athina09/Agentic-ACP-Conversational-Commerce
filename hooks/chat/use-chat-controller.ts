@@ -1,17 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useReducer, useState } from "react";
 import type { Product } from "@/lib/domain/product";
 import { comparePicksReply } from "@/lib/domain/chat/copy";
 import { friendlyError } from "@/lib/domain/chat/errors";
-import {
-  wantsCompare,
-  wantsFirstItem,
-  wantsPayNow,
-  wantsSameAsLastTime,
-  wantsSuitPick,
-  wantsToStop,
-} from "@/lib/domain/chat/intents";
+import { classifyIntent } from "@/lib/domain/chat/intent-classify";
+import { transition, type ConversationState } from "@/lib/domain/chat/conversation-state";
 import { postChat } from "@/lib/infrastructure/http/chat";
 import { followUpConstraints, historyWindow, memoryNotes, picksFromCandidates } from "@/lib/application/chat/memory";
 import { activeThread, patchActiveThread } from "@/lib/infrastructure/persistence/shop-store";
@@ -38,15 +32,18 @@ type ChatControllerDeps = {
 
 export function useChatController({ shop, speech, selection, compare, checkout }: ChatControllerDeps) {
   const [pending, setPending] = useState(false);
+  const [conversation, dispatch] = useReducer(transition, "idle" as ConversationState);
 
   function pickProduct(product: Product) {
     checkout.clear();
     selection.choose(product);
+    dispatch({ type: "PRODUCT_SELECTED", productId: product.id });
   }
 
   async function checkoutProduct(product: Product) {
     pickProduct(product);
     await checkout.startFor(product, 1);
+    dispatch({ type: "CHECKOUT_STARTED", sessionId: product.id });
   }
 
   async function handleSend(utterance: string) {
@@ -56,8 +53,10 @@ export function useChatController({ shop, speech, selection, compare, checkout }
     const snapshot = shop.storeRef.current;
     const thread = activeThread(snapshot);
     const previous = followUpConstraints(snapshot, text);
+    const intent = classifyIntent(text);
+    dispatch({ type: "USER_MESSAGE", text });
 
-    if (wantsSameAsLastTime(text)) {
+    if (intent.type === "same_as_last_time") {
       const original =
         previous?.rawUtterance.split(";")[0]?.trim() ||
         snapshot.profile.lastConstraints?.rawUtterance.split(";")[0]?.trim() ||
@@ -69,15 +68,15 @@ export function useChatController({ shop, speech, selection, compare, checkout }
       }
     }
 
-    if (wantsSuitPick(text) || wantsFirstItem(text)) {
+    if (intent.type === "suit_pick" || intent.type === "first_item") {
       const lastShop = lastShopCandidates(thread.messages);
-      const product = wantsFirstItem(text)
+      const product = intent.type === "first_item"
         ? lastShop[0]?.product
         : (lastShop.find((candidate) => candidate.suitsYou) ?? lastShop[0])?.product;
       if (product) pickProduct(product);
     }
 
-    if (wantsPayNow(text)) {
+    if (intent.type === "pay_now") {
       const lastShop = lastShopCandidates(thread.messages);
       const product =
         selection.selectedProduct?.product ||
@@ -88,15 +87,16 @@ export function useChatController({ shop, speech, selection, compare, checkout }
       }
     }
 
-    if (checkout.session && !wantsPayNow(text)) {
+    if (checkout.session && intent.type !== "pay_now") {
       checkout.clear();
     }
 
-    if (wantsCompare(text)) {
+    if (intent.type === "compare") {
       const lastShop = lastShopCandidates(thread.messages);
       const unique = uniqueProducts(lastShop.map((candidate) => candidate.product));
       if (unique.length > 0) {
         compare.openWith(unique);
+        dispatch({ type: "COMPARE_OPENED" });
         shop.commit(
           patchActiveThread(snapshot, {
             messages: [
@@ -115,7 +115,7 @@ export function useChatController({ shop, speech, selection, compare, checkout }
       }
     }
 
-    if (wantsToStop(text)) {
+    if (intent.type === "stop") {
       shop.commit(
         patchActiveThread(snapshot, {
           messages: [
@@ -155,6 +155,11 @@ export function useChatController({ shop, speech, selection, compare, checkout }
       });
 
       const candidates = data.candidates ?? [];
+      dispatch(
+        candidates.length > 0
+          ? { type: "RESULTS_LOADED", count: candidates.length }
+          : { type: "NO_RESULTS" }
+      );
       const current = shop.storeRef.current;
       if (!current) return;
       shop.commit(
@@ -180,6 +185,7 @@ export function useChatController({ shop, speech, selection, compare, checkout }
       );
       speech.maybeSpeak(data.reply);
     } catch (error) {
+      dispatch({ type: "ERROR", message: error instanceof Error ? error.message : "chat failed" });
       const current = shop.storeRef.current;
       if (!current) return;
       shop.commit(
@@ -204,5 +210,5 @@ export function useChatController({ shop, speech, selection, compare, checkout }
     }
   }
 
-  return { pending, handleSend, pickProduct, checkoutProduct };
+  return { pending, handleSend, pickProduct, checkoutProduct, conversation };
 }

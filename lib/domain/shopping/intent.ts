@@ -1,5 +1,4 @@
 import {
-  extractAudience,
   extractBrand,
   extractProductNoun,
   extractSearchQuery,
@@ -12,6 +11,16 @@ import {
   parseDeliverByDate,
   toIsoDay,
 } from "@/lib/domain/shopping/delivery";
+import {
+  extractAudience,
+  extractMerchant,
+  FEATURE_KEYWORDS,
+  inferCategory,
+  inferOccasion,
+  normalizeCategory,
+} from "@/lib/domain/taxonomy";
+import { getLocale } from "@/lib/domain/locale";
+import { sanitizeUtterance } from "@/lib/domain/sanitize";
 
 export type PriceIntent = "cap" | "around";
 
@@ -65,7 +74,7 @@ function parseSpokenNumber(raw: string): number | undefined {
   return val;
 }
 
-function parseBudget(utterance: string): { maxPrice: number; priceIntent: PriceIntent } | undefined {
+export function parseBudget(utterance: string): { maxPrice: number; priceIntent: PriceIntent } | undefined {
   const text = utterance
     .toLowerCase()
     .replace(/rup+e*s+/g, "rupees")
@@ -120,67 +129,6 @@ function parseBudget(utterance: string): { maxPrice: number; priceIntent: PriceI
   return undefined;
 }
 
-const GROCERY =
-  /(milk|atta|dal|rice|grocery|groceries|bread|egg|curd|dahi|paneer|oil|ghee|sugar|salt|tea|coffee|biscuit|snack|vegetable|fruit|onion|tomato|potato|pepper|spice|spices|masala|paste|ginger|garlic|chilli|chili|turmeric)/i;
-const BEAUTY = /(lipstick|serum|makeup|perfume|sunscreen|skincare|moisturizer|shampoo|beauty|nykaa)/i;
-const ETHNIC = /(kurta|kurti|kurtis|saree|sari|lehenga|sherwani|ethnic|dupatta|salwar)/i;
-const JEWELLERY = /(jhumka|earring|jewellery|jewelry|necklace)/i;
-const FOOTWEAR =
-  /(shoe|footwear|boot|oxford|derby|sneaker|loafer|flip-flop|flipflop|hiker|slipper|chappal|kolhapuri|mojari|sandal|bellies|belly|lace[- ]?up)/i;
-const OUTERWEAR = /(jacket|blazer|hoodie|outerwear|coat|poncho)/i;
-const ACCESSORIES = /(watch|sock|daypack|backpack|tie|umbrella|accessory|accessories)/i;
-const CLOTHING = /(tee|t-shirt|shirt|jeans|pant|chino|trouser|clothing|apparel|formals|dress)/i;
-
-function inferCategory(text: string): string | undefined {
-  if (GROCERY.test(text)) return "grocery";
-  if (BEAUTY.test(text)) return "beauty";
-  if (looksLikeFootwear(text) || FOOTWEAR.test(text)) return "footwear";
-  if (ETHNIC.test(text) && !/\b(bodycon|dress)\b/i.test(text)) return "ethnic";
-  if (JEWELLERY.test(text)) return "jewellery";
-  if (OUTERWEAR.test(text)) return "outerwear";
-  if (ACCESSORIES.test(text)) return "accessories";
-  if (CLOTHING.test(text)) return "clothing";
-  return undefined;
-}
-
-function normalizeCategory(raw?: string | null): string | undefined {
-  if (!raw) return undefined;
-  const value = raw.toLowerCase().trim();
-  if (["grocery", "groceries", "food"].includes(value)) return "grocery";
-  if (["beauty", "skincare", "makeup"].includes(value)) return "beauty";
-  if (["ethnic", "festive wear"].includes(value)) return "ethnic";
-  if (["jewellery", "jewelry"].includes(value)) return "jewellery";
-  if (["footwear", "shoes", "shoe"].includes(value)) return "footwear";
-  if (["outerwear"].includes(value)) return "outerwear";
-  if (["accessories", "accessory"].includes(value)) return "accessories";
-  if (["clothing", "apparel", "fashion", "clothes"].includes(value)) return "clothing";
-  if (["shopping", "general"].includes(value)) return "shopping";
-  return value;
-}
-
-function extractPreferredMerchant(text: string): string | undefined {
-  const match =
-    text.match(
-      /\b(?:from|on|in|at)\s+(amazon|flipkart|myntra|nykaa|zepto|blinkit|instamart|swiggy|bigbasket|jiomart|dmart|minutes)\b/i
-    ) ||
-    text.match(/\b(amazon|flipkart|myntra|nykaa|zepto|blinkit|instamart|swiggy|bigbasket|jiomart|dmart|minutes)\b/i);
-  if (!match) return undefined;
-  const names: Record<string, string> = {
-    amazon: "Amazon",
-    flipkart: "Flipkart",
-    myntra: "Myntra",
-    nykaa: "Nykaa",
-    zepto: "Zepto",
-    blinkit: "BlinkIt",
-    instamart: "Swiggy",
-    swiggy: "Swiggy",
-    bigbasket: "BigBasket",
-    jiomart: "JioMart",
-    dmart: "DMart",
-    minutes: "Minutes",
-  };
-  return names[match[1].toLowerCase()];
-}
 
 /**
  * ACP discover step: turn a buyer sentence into catalog search constraints.
@@ -190,7 +138,7 @@ export async function parseIntent(
   utterance: string,
   previous?: ConstraintSet
 ): Promise<ConstraintSet> {
-  const next = parseIntentHeuristic(utterance);
+  const next = parseIntentHeuristic(sanitizeUtterance(utterance));
   if (!previous) {
     if (next.preferredMerchant && !next.searchQuery.trim()) {
       next.searchQuery = "groceries";
@@ -305,6 +253,7 @@ export function mergeFollowUp(
 }
 
 export function parseIntentHeuristic(utterance: string): ConstraintSet {
+  utterance = sanitizeUtterance(utterance);
   const text = utterance.toLowerCase();
   const constraints: ConstraintSet = {
     rawUtterance: utterance,
@@ -321,8 +270,8 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
   constraints.brand = extractBrand(text);
   constraints.audience = extractAudience(text);
   constraints.productNoun = extractProductNoun(constraints.searchQuery);
-  constraints.preferredMerchant = extractPreferredMerchant(text);
-  if (constraints.productNoun === "saree" && !constraints.audience) {
+  constraints.preferredMerchant = extractMerchant(text);
+  if (!constraints.audience && (constraints.productNoun === "saree" || constraints.productNoun === "kurta" || /\bkurtis?\b/.test(text))) {
     constraints.audience = "women";
   }
   if (looksLikeFootwear(utterance)) {
@@ -350,29 +299,7 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
     .join(" ");
   if (rebuilt && spokenNoun) constraints.searchQuery = rebuilt;
 
-  if (/(interview|job interview|panel|placement)/i.test(text)) {
-    constraints.occasion = "interview";
-  } else if (/(diwali|deepavali|festive|navratri|eid|puja|pooja|durga|part+y|parties|club|night out)/i.test(text)) {
-    constraints.occasion = "festive";
-  } else if (/(trek|trekking|hike|hiking|trail)/i.test(text)) {
-    constraints.occasion = "trek";
-  } else if (/(rain|rainy|monsoon|shower|downpour)/i.test(text)) {
-    constraints.occasion = "monsoon";
-  } else if (/(office|work|desk|corporate)/i.test(text)) {
-    constraints.occasion = "office";
-  } else if (/(formal|formals|black-tie|black tie)/i.test(text)) {
-    constraints.occasion = "formal";
-  } else if (/(college|campus|hostel)/i.test(text)) {
-    constraints.occasion = "college";
-  } else if (/(beach|pool)/i.test(text)) {
-    constraints.occasion = "beach";
-  } else if (/(wedding|sangeet|reception)/i.test(text)) {
-    constraints.occasion = "wedding";
-  } else if (/(casual|weekend)/i.test(text)) {
-    constraints.occasion = "casual";
-  } else if (/(outdoor)/i.test(text)) {
-    constraints.occasion = "outdoor";
-  }
+  constraints.occasion = inferOccasion(text);
 
   if (constraints.occasion && constraints.category) {
     constraints.useCase = `${constraints.occasion} ${constraints.category}`;
@@ -380,13 +307,12 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
     constraints.useCase = `${constraints.occasion} use`;
   }
 
-  if (/\b(aaj|same day)\b/i.test(text)) {
+  const delivery = getLocale().deliveryTerms;
+  if (delivery.today.test(text) || /\b(?:in|within)\s*(?:a|1|one)\s*days?\b/.test(text)) {
     constraints.maxDeliveryDays = 1;
-  } else if (/\b(?:in|within)\s*(?:a|1|one)\s*days?\b/.test(text)) {
+  } else if (delivery.tomorrow.test(text)) {
     constraints.maxDeliveryDays = 1;
-  } else if (/\b(kal tak|kal|tomorrow|next[- ]day)\b/i.test(text)) {
-    constraints.maxDeliveryDays = 1;
-  } else if (/(urgent|asap|fast|quick|express|immediately|soon)/i.test(text)) {
+  } else if (delivery.urgent.test(text) || /(immediately|soon)/i.test(text)) {
     const daysMatch = text.match(/(?:within|in|under)\s*(\d+)\s*day/i);
     constraints.maxDeliveryDays = daysMatch ? parseInt(daysMatch[1], 10) : 1;
   }
@@ -399,25 +325,7 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
   }
 
   const compatibilities: string[] = [];
-  const featureKeywords = [
-    "waterproof",
-    "water-resistant",
-    "water resistant",
-    "packable",
-    "lightweight",
-    "breathable",
-    "leather",
-    "cotton",
-    "quick-dry",
-    "quick dry",
-    "fleece",
-    "stretch",
-    "windproof",
-    "cap-toe",
-    "cap toe",
-    "merino",
-  ];
-  for (const kw of featureKeywords) {
+  for (const kw of FEATURE_KEYWORDS) {
     if (text.includes(kw)) {
       compatibilities.push(kw.replace(/\s+/g, "-"));
     }

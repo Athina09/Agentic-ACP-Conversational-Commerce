@@ -1,6 +1,7 @@
 import type { DiscoverMemory } from "@/lib/domain/shopping/memory";
 import { looksLikeFootwear } from "@/lib/domain/shopping/search-query";
 import { looksLikeDeliveryFollowUp } from "@/lib/domain/shopping/delivery";
+import { MERCHANT_PATTERN } from "@/lib/domain/taxonomy";
 
 export type HistoryDepth = "new" | "warming" | "growing" | "deep";
 
@@ -92,9 +93,7 @@ export function isShopFollowUp(utterance: string) {
 }
 
 export function looksLikeStore(utterance: string) {
-  return /\b(amazon|flipkart|myntra|nykaa|zepto|blinkit|blink\s*it|instamart|swiggy|bigbasket|jiomart|dmart|minutes)\b/i.test(
-    normalizeChat(utterance)
-  );
+  return MERCHANT_PATTERN.test(normalizeChat(utterance)) || /\bblink\s*it\b/i.test(utterance);
 }
 
 export function looksLikeProductAsk(utterance: string) {
