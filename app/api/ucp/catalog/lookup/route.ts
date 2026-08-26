@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { lookupCatalog } from "@/lib/ucp/catalog";
+import { lookupCatalog } from "@/lib/application/checkout/ucp-catalog";
 
 export async function POST(req: Request) {
   try {

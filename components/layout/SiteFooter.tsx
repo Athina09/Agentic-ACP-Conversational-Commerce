@@ -1,4 +1,4 @@
-import { FREE_DELIVERY_MIN_RUPEES, formatINR } from "@/lib/india";
+import { FREE_DELIVERY_MIN_RUPEES, formatINR } from "@/lib/domain/market";
 
 export function SiteFooter() {
   return (

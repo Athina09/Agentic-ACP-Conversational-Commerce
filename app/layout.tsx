@@ -15,7 +15,7 @@ const geistMono = localFont({
 
 export const metadata: Metadata = {
   title: "ACP",
-  description: "Shop in chat.",
+  description: "ChatGPT-style shopping chat. Ava remembers every conversation.",
 };
 
 export default function RootLayout({

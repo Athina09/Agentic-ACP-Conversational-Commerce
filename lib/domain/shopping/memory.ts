@@ -1,0 +1,24 @@
+export type DiscoverMemory = {
+  lookingFor?: string;
+  lastPicks?: string[];
+  lastOrder?: string;
+  pastChats?: string[];
+  typicalBudget?: number;
+  brands?: string[];
+  likesValue?: boolean;
+  likesSpeed?: boolean;
+  occasions?: string[];
+  nouns?: string[];
+  wantsEveryday?: boolean;
+  depth?: "new" | "warming" | "growing" | "deep";
+  historyTurns?: number;
+  facts?: string[];
+  snippets?: {
+    personality?: string;
+    title: string;
+    lookingFor?: string;
+    lastUser?: string;
+    lastAssistant?: string;
+  }[];
+  conversations?: { personality?: string; title: string; lookingFor?: string }[];
+};

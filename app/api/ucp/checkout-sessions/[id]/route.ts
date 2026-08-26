@@ -1,28 +1,15 @@
 import { NextResponse } from "next/server";
-import { getCheckout, updateCheckout } from "@/lib/ucp/sessions";
-import type { UcpBuyer, UcpLineItemInput } from "@/lib/ucp/types";
+import { requestOrigin, ucpErrorResponse } from "@/lib/infrastructure/http/ucp";
+import { getCheckout, updateCheckout } from "@/lib/application/checkout/sessions";
+import type { UcpBuyer, UcpLineItemInput } from "@/lib/domain/checkout/types";
 
 type RouteContext = { params: { id: string } };
 
 export async function GET(_req: Request, { params }: RouteContext) {
-  const session = getCheckout(params.id);
+  const session = await getCheckout(params.id);
   if (!session) {
-    return NextResponse.json(
-      {
-        ucp: { version: "2026-04-08", status: "error" },
-        messages: [
-          {
-            type: "error",
-            code: "not_found",
-            content: `Checkout session '${params.id}' was not found.`,
-            severity: "unrecoverable",
-          },
-        ],
-      },
-      { status: 404 }
-    );
+    return ucpErrorResponse(`Checkout session '${params.id}' was not found.`, 404, "not_found");
   }
-
   return NextResponse.json(session);
 }
 
@@ -34,56 +21,16 @@ export async function PUT(req: Request, { params }: RouteContext) {
     };
 
     if (!Array.isArray(body.line_items)) {
-      return NextResponse.json(
-        {
-          ucp: { version: "2026-04-08", status: "error" },
-          messages: [
-            {
-              type: "error",
-              code: "invalid",
-              content: "PUT must include a line_items array (full replacement).",
-              severity: "unrecoverable",
-            },
-          ],
-        },
-        { status: 400 }
-      );
+      return ucpErrorResponse("PUT must include a line_items array (full replacement).", 400);
     }
 
-    const origin = new URL(req.url).origin;
-    const session = updateCheckout(params.id, body.line_items, body.buyer, origin);
+    const session = await updateCheckout(params.id, body.line_items, body.buyer, requestOrigin(req));
     if (!session) {
-      return NextResponse.json(
-        {
-          ucp: { version: "2026-04-08", status: "error" },
-          messages: [
-            {
-              type: "error",
-              code: "not_found",
-              content: `Checkout session '${params.id}' was not found.`,
-              severity: "unrecoverable",
-            },
-          ],
-        },
-        { status: 404 }
-      );
+      return ucpErrorResponse(`Checkout session '${params.id}' was not found.`, 404, "not_found");
     }
 
     return NextResponse.json(session);
   } catch {
-    return NextResponse.json(
-      {
-        ucp: { version: "2026-04-08", status: "error" },
-        messages: [
-          {
-            type: "error",
-            code: "invalid",
-            content: "Invalid JSON body.",
-            severity: "unrecoverable",
-          },
-        ],
-      },
-      { status: 400 }
-    );
+    return ucpErrorResponse("Invalid JSON body.", 400);
   }
 }

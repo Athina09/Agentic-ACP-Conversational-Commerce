@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
-import { createCheckout } from "@/lib/ucp/sessions";
-import type { UcpBuyer, UcpLineItemInput } from "@/lib/ucp/types";
+import { ZodError } from "zod";
+import type { Product } from "@/lib/domain/product";
+import { rememberProducts } from "@/lib/infrastructure/persistence/catalog";
+import { requestOrigin, ucpErrorResponse } from "@/lib/infrastructure/http/ucp";
+import { createCheckout } from "@/lib/application/checkout/sessions";
+import { checkoutCreateSchema } from "@/lib/infrastructure/http/schemas";
 
 export async function GET() {
   return NextResponse.json({
@@ -18,45 +22,19 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as {
-      line_items?: UcpLineItemInput[];
-      buyer?: UcpBuyer;
-    };
-
-    if (!Array.isArray(body.line_items)) {
-      return NextResponse.json(
-        {
-          ucp: { version: "2026-04-08", status: "error" },
-          messages: [
-            {
-              type: "error",
-              code: "invalid",
-              content: "Request body must include a line_items array.",
-              severity: "unrecoverable",
-            },
-          ],
-        },
-        { status: 400 }
-      );
+    const raw = await req.json();
+    const body = checkoutCreateSchema.parse(raw);
+    const products = (body.products ?? []) as Product[];
+    if (products.length > 0) {
+      rememberProducts(products.filter((product) => product && product.id && product.name));
     }
 
-    const origin = new URL(req.url).origin;
-    const result = createCheckout(body.line_items, body.buyer, origin);
+    const result = await createCheckout(body.line_items, body.buyer, requestOrigin(req));
     return NextResponse.json(result.body, { status: result.status });
-  } catch {
-    return NextResponse.json(
-      {
-        ucp: { version: "2026-04-08", status: "error" },
-        messages: [
-          {
-            type: "error",
-            code: "invalid",
-            content: "Invalid JSON body.",
-            severity: "unrecoverable",
-          },
-        ],
-      },
-      { status: 400 }
-    );
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return ucpErrorResponse(error.issues[0]?.message ?? "Invalid JSON body.", 400);
+    }
+    return ucpErrorResponse("Invalid JSON body.", 400);
   }
 }

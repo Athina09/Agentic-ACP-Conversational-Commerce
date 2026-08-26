@@ -15,6 +15,19 @@ export class TryOnPipelineError extends Error {
   }
 }
 
+interface ImagePartData {
+  inlineData: {
+    mimeType: string;
+    data: string;
+  };
+}
+
+interface TextPartData {
+  text: string;
+}
+
+type GeminiContentPart = ImagePartData | TextPartData;
+
 /**
  * Normalizes input image string (Data URL or HTTP URL or raw base64) into raw base64 and mimeType.
  */
@@ -115,7 +128,7 @@ export async function runTryOn(input: TryOnInput): Promise<TryOnResult> {
   }
 
   // Construct contents array with user image & optional product image
-  const parts: Array<Record<string, unknown>> = [
+  const parts: GeminiContentPart[] = [
     {
       inlineData: {
         mimeType: userImg.mimeType,
@@ -148,7 +161,7 @@ export async function runTryOn(input: TryOnInput): Promise<TryOnResult> {
       contents: [
         {
           role: "user",
-          parts: parts as any,
+          parts: parts as unknown as Array<{ text?: string; inlineData?: { mimeType: string; data: string } }>,
         },
       ],
     });
@@ -176,11 +189,12 @@ export async function runTryOn(input: TryOnInput): Promise<TryOnResult> {
     let modelTextOutput = "";
 
     for (const part of responseParts) {
-      if ((part as any).inlineData?.data) {
-        const mime = (part as any).inlineData.mimeType || "image/png";
-        generatedImageBase64 = `data:${mime};base64,${(part as any).inlineData.data}`;
-      } else if (part.text) {
-        modelTextOutput += part.text + " ";
+      const partWithInlineData = part as { inlineData?: { mimeType?: string; data?: string }; text?: string };
+      if (partWithInlineData.inlineData?.data) {
+        const mime = partWithInlineData.inlineData.mimeType || "image/png";
+        generatedImageBase64 = `data:${mime};base64,${partWithInlineData.inlineData.data}`;
+      } else if (partWithInlineData.text) {
+        modelTextOutput += partWithInlineData.text + " ";
       }
     }
 

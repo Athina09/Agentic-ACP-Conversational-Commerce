@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { getProducts } from "@/lib/catalog";
-import { searchMerchantCatalog } from "@/lib/ucp/catalog";
+import { getProducts } from "@/lib/infrastructure/persistence/catalog";
+import { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog";
 
 export async function GET() {
   await searchMerchantCatalog({

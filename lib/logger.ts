@@ -3,8 +3,6 @@
  * Ensures base64 strings and large payload images are sanitized from logs for privacy & clean log outputs.
  */
 
-type LogLevel = "info" | "warn" | "error" | "debug";
-
 function sanitize(data: unknown): unknown {
   if (typeof data === "string") {
     if (data.startsWith("data:image/") || data.length > 500) {
