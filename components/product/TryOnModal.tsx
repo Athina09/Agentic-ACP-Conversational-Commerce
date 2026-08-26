@@ -20,7 +20,7 @@ import {
   ShieldCheck,
   RotateCcw,
 } from "lucide-react";
-import type { Product } from "@/lib/catalog";
+import type { Product } from "@/lib/domain/product";
 
 interface TryOnModalProps {
   product: Product | null;
