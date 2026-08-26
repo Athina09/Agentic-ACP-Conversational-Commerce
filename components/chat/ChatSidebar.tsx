@@ -1,9 +1,9 @@
 "use client";
 
 import { PanelLeft, Settings, SquarePen, Trash2 } from "lucide-react";
-import { PERSONALITIES, personalityById } from "@/lib/chat/personalities";
-import { isSeedId } from "@/lib/chat/seed-chats";
-import { isEmptyThread, type ShopStore, type ShopThread } from "@/lib/chat/shop-memory";
+import { PERSONALITIES, personalityById } from "@/lib/domain/chat/personalities";
+import { isSeedId } from "@/lib/infrastructure/persistence/seed-chats";
+import { isEmptyThread, type ShopStore, type ShopThread } from "@/lib/domain/chat/store";
 
 type ChatSidebarProps = {
   store: ShopStore;

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { loadClientApiKey, saveClientApiKey } from "@/lib/chat/openai-key";
+import { loadClientApiKey, saveClientApiKey } from "@/lib/infrastructure/llm/keys";
 
 type SettingsDialogProps = {
   open: boolean;

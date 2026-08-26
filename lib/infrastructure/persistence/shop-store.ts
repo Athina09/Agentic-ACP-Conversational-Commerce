@@ -1,0 +1,282 @@
+import type { ChatMessage } from "@/lib/domain/chat/message";
+import { greetingFor } from "@/lib/domain/chat/personalities";
+import {
+  activeThread,
+  emptyThread,
+  isEmptyThread,
+  newThreadId,
+  threadTitleFromMessages,
+  type ShopPick,
+  type ShopStore,
+  type ShopThread,
+} from "@/lib/domain/chat/store";
+import { SEED_VERSION, allSeedThreads, avaSeedProfile } from "@/lib/infrastructure/persistence/seed-chats";
+
+export type { ShopPick, ShopProfile, ShopStore, ShopThread } from "@/lib/domain/chat/store";
+export {
+  EMPTY_GREETING,
+  activeThread,
+  chatCount,
+  emptyThread,
+  hasProfileHistory,
+  isEmptyThread,
+  threadTitleFromMessages,
+  userTurnCount,
+} from "@/lib/domain/chat/store";
+
+const KEY = "acp-shop-memory-v3";
+const LEGACY_KEY = "acp-shop-memory-v2";
+const MAX_THREADS = 40;
+const MAX_MESSAGES = 80;
+const KEEP_DAYS = 90;
+
+export function emptyStore(): ShopStore {
+  const thread = emptyThread("ava");
+  return {
+    version: 3,
+    seedVersion: SEED_VERSION,
+    activeId: thread.id,
+    lastPersonalityId: "ava",
+    threads: [thread, ...allSeedThreads()],
+    profile: avaSeedProfile(),
+  };
+}
+
+export function ensureSeeded(store: ShopStore): ShopStore {
+  const incoming = allSeedThreads().filter(
+    (seed) => !store.threads.some((thread) => thread.id === seed.id)
+  );
+  if ((store.seedVersion ?? 0) >= SEED_VERSION && incoming.length === 0) return store;
+  const seeded = avaSeedProfile();
+  return pruneStore({
+    ...store,
+    seedVersion: SEED_VERSION,
+    lastPersonalityId: store.lastPersonalityId || "ava",
+    threads: incoming.length > 0 ? [...store.threads, ...incoming] : store.threads,
+    profile: {
+      lastOrder: store.profile.lastOrder || seeded.lastOrder,
+      lookingFor: store.profile.lookingFor || seeded.lookingFor,
+      lastPicks: store.profile.lastPicks.length > 0 ? store.profile.lastPicks : seeded.lastPicks,
+      lastConstraints: store.profile.lastConstraints || seeded.lastConstraints,
+    },
+  });
+}
+
+function compactMessages(messages: ChatMessage[], keepLoading = false) {
+  const kept = (keepLoading ? messages : messages.filter((message) => message.role !== "loading")).slice(
+    -MAX_MESSAGES
+  );
+  return kept.map((message) => {
+    if (message.role !== "assistant" || !message.candidates) return message;
+    return { ...message, candidates: message.candidates.slice(0, 6) };
+  });
+}
+
+function pruneStore(store: ShopStore): ShopStore {
+  const cutoff = Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000;
+  const threads = [...store.threads]
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .filter((thread, index) => index === 0 || thread.updatedAt >= cutoff || thread.id === store.activeId)
+    .slice(0, MAX_THREADS)
+    .map((thread) => ({
+      ...thread,
+      personalityId: thread.personalityId || "shop",
+      messages: compactMessages(thread.messages, true),
+      lastPicks: thread.lastPicks.slice(0, 4),
+    }));
+  const activeId = threads.some((thread) => thread.id === store.activeId)
+    ? store.activeId
+    : threads[0]?.id ?? emptyThread().id;
+  return {
+    ...store,
+    version: 3,
+    activeId,
+    threads: threads.length > 0 ? threads : [emptyThread()],
+    profile: {
+      ...store.profile,
+      lastPicks: store.profile.lastPicks.slice(0, 4),
+    },
+  };
+}
+
+function readRaw(key: string) {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeRaw(value: string) {
+  window.localStorage.setItem(KEY, value);
+  window.localStorage.removeItem(LEGACY_KEY);
+}
+
+function migrateLegacy(): ShopStore | null {
+  const raw = readRaw(LEGACY_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as {
+      messages?: ChatMessage[];
+      previous?: ShopThread["previous"];
+      lastPicks?: ShopPick[];
+      lastOrder?: string;
+      lookingFor?: string;
+      updatedAt?: number;
+    };
+    if (!parsed || !Array.isArray(parsed.messages)) return null;
+    const thread: ShopThread = {
+      id: newThreadId(),
+      title: threadTitleFromMessages(parsed.messages),
+      messages: compactMessages(parsed.messages),
+      previous: parsed.previous,
+      lastPicks: parsed.lastPicks ?? [],
+      lookingFor: parsed.lookingFor,
+      updatedAt: parsed.updatedAt ?? Date.now(),
+    };
+    return pruneStore({
+      version: 3,
+      activeId: thread.id,
+      threads: [thread],
+      profile: {
+        lastOrder: parsed.lastOrder,
+        lookingFor: parsed.lookingFor,
+        lastPicks: parsed.lastPicks ?? [],
+        lastConstraints: parsed.previous,
+      },
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function loadShopStore(): ShopStore {
+  const raw = readRaw(KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as ShopStore;
+      if (parsed?.version === 3 && Array.isArray(parsed.threads) && parsed.threads.length > 0) {
+        return ensureSeeded(
+          pruneStore({
+            ...parsed,
+            profile: parsed.profile ?? { lastPicks: [] },
+          })
+        );
+      }
+    } catch {
+      /* fall through */
+    }
+  }
+  return ensureSeeded(migrateLegacy() ?? emptyStore());
+}
+
+export function saveShopStore(store: ShopStore) {
+  if (typeof window === "undefined") return;
+  const next = pruneStore(store);
+  const persisted: ShopStore = {
+    ...next,
+    threads: next.threads.map((thread) => ({
+      ...thread,
+      messages: compactMessages(thread.messages, false),
+    })),
+  };
+  const payload = JSON.stringify(persisted);
+  try {
+    writeRaw(payload);
+  } catch {
+    const slim: ShopStore = {
+      ...next,
+      threads: next.threads.map((thread, index) =>
+        index < 8
+          ? thread
+          : {
+              ...thread,
+              messages: thread.messages.map((message) =>
+                message.role === "assistant" ? { ...message, candidates: undefined } : message
+              ),
+            }
+      ),
+    };
+    try {
+      writeRaw(JSON.stringify(slim));
+    } catch {
+      /* ignore quota */
+    }
+  }
+}
+
+export function patchActiveThread(
+  store: ShopStore,
+  patch: Partial<Omit<ShopThread, "id">> & { lastOrder?: string }
+): ShopStore {
+  const current = activeThread(store);
+  if (!current) return store;
+  const messages = compactMessages(patch.messages ?? current.messages, true);
+  const lookingFor = patch.lookingFor ?? current.lookingFor;
+  const lastPicks = patch.lastPicks ?? current.lastPicks;
+  const previous = patch.previous ?? current.previous;
+  const lastOrder = patch.lastOrder ?? store.profile.lastOrder;
+  const updated: ShopThread = {
+    ...current,
+    messages,
+    previous,
+    lastPicks,
+    lookingFor,
+    title: threadTitleFromMessages(messages),
+    updatedAt: Date.now(),
+  };
+  return pruneStore({
+    ...store,
+    threads: store.threads.map((thread) => (thread.id === current.id ? updated : thread)),
+    profile: {
+      lastOrder,
+      lookingFor: lookingFor || store.profile.lookingFor,
+      lastPicks: lastPicks.length > 0 ? lastPicks : store.profile.lastPicks,
+      lastConstraints: previous ?? store.profile.lastConstraints,
+    },
+  });
+}
+
+export function startNewThread(store: ShopStore, personalityId?: string): ShopStore {
+  const persona = personalityId || store.lastPersonalityId || "ava";
+  const current = activeThread(store);
+  if (current && isEmptyThread(current)) {
+    const greet = greetingFor(persona);
+    const updated: ShopThread = {
+      ...current,
+      personalityId: persona,
+      messages: [greet],
+      previous: undefined,
+      lastPicks: [],
+      lookingFor: undefined,
+      title: "New chat",
+      updatedAt: Date.now(),
+    };
+    return {
+      ...store,
+      lastPersonalityId: persona,
+      activeId: current.id,
+      threads: store.threads.map((thread) => (thread.id === current.id ? updated : thread)),
+    };
+  }
+  const thread = emptyThread(persona);
+  return pruneStore({
+    ...store,
+    lastPersonalityId: persona,
+    activeId: thread.id,
+    threads: [thread, ...store.threads],
+  });
+}
+
+export function selectThread(store: ShopStore, id: string): ShopStore {
+  if (!store.threads.some((thread) => thread.id === id)) return store;
+  return { ...store, activeId: id };
+}
+
+export function deleteThread(store: ShopStore, id: string): ShopStore {
+  const threads = store.threads.filter((thread) => thread.id !== id);
+  if (threads.length === 0) return emptyStore();
+  const activeId = store.activeId === id ? threads[0].id : store.activeId;
+  return pruneStore({ ...store, activeId, threads });
+}

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useState } from "react";
-import { CheckoutConfirm } from "@/components/CheckoutConfirm";
+import { CheckoutConfirm } from "@/components/checkout/CheckoutConfirm";
 
 export default function CheckoutPreviewPage() {
   const [status, setStatus] = useState<"idle" | "confirmed" | "cancelled">("idle");

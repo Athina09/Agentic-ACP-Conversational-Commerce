@@ -4,14 +4,14 @@ import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import type { Product } from "@/lib/catalog";
-import { shortProductTitle } from "@/lib/product-title";
+import type { Product } from "@/lib/domain/product";
+import { shortProductTitle } from "@/lib/domain/product-title";
 import {
   deliveryDateLabel,
   discountPercent,
   formatINR,
   FREE_DELIVERY_MIN_RUPEES,
-} from "@/lib/india";
+} from "@/lib/domain/market";
 import { Check, Eye, Minus, Plus, Scale, ShoppingBag, Star, X } from "lucide-react";
 
 export type ProductCardProps = {

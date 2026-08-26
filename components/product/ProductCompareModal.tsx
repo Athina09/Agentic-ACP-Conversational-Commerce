@@ -10,13 +10,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { Product } from "@/lib/catalog";
+import type { Product } from "@/lib/domain/product";
 import {
   deliveryDateLabel,
   discountPercent,
   formatINR,
   FREE_DELIVERY_MIN_RUPEES,
-} from "@/lib/india";
+} from "@/lib/domain/market";
 import { Check, Star, X, Scale } from "lucide-react";
 
 type ProductCompareModalProps = {

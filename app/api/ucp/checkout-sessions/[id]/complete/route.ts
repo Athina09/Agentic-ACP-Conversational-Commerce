@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { ucpErrorResponse } from "@/lib/ucp/http";
-import { completeCheckout } from "@/lib/ucp/sessions";
-import type { RazorpayPaymentProof } from "@/lib/ucp/types";
+import { ucpErrorResponse } from "@/lib/infrastructure/http/ucp";
+import { completeCheckout } from "@/lib/application/checkout/sessions";
+import type { RazorpayPaymentProof } from "@/lib/domain/checkout/types";
 
 type RouteContext = { params: { id: string } };
 
@@ -20,7 +20,7 @@ export async function POST(req: Request, { params }: RouteContext) {
     payment = undefined;
   }
 
-  const session = completeCheckout(params.id, payment);
+  const session = await completeCheckout(params.id, payment);
   if (!session) {
     return ucpErrorResponse(`Checkout session '${params.id}' was not found.`, 404, "not_found");
   }
