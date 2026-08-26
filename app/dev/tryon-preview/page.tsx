@@ -41,20 +41,17 @@ const PRESETS: SamplePreset[] = [
   },
 ];
 
-// Placeholder 1x1 neutral transparent PNG data URL for default user image if none uploaded
-const SAMPLE_USER_IMAGE = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'><rect width='100%' height='100%' fill='%231f2937'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' fill='%239ca3af' font-family='sans-serif' font-size='14'>User Photo Preview</text></svg>";
+const SAMPLE_USER_IMAGE =
+  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'><rect width='100%' height='100%' fill='%231f2937'/><circle cx='100' cy='80' r='35' fill='%234b5563'/><path d='M40 180 C40 130, 160 130, 160 180 Z' fill='%234b5563'/><text x='50%' y='92%' dominant-baseline='middle' text-anchor='middle' fill='%239ca3af' font-family='sans-serif' font-size='10'>Sample Photo</text></svg>";
 
 interface ApiResponsePayload {
-  generatedImageUrl?: string;
+  generatedImageBase64?: string;
   description?: string;
+  disclaimer?: string;
   productName?: string;
   productCategory?: string;
   error?: string;
   message?: string;
-  classifiedCategory?: string;
-  descriptionPreview?: string;
-  pipelineStatus?: string;
-  note?: string;
 }
 
 export default function TryOnPreviewPage() {
@@ -130,7 +127,7 @@ export default function TryOnPreviewPage() {
         <div style={styles.headerBadge}>DEV PREVIEW</div>
         <h1 style={styles.title}>Virtual Try-On Agent Pipeline</h1>
         <p style={styles.subtitle}>
-          Test category classification, preview text generation, and pipeline routing for fashion vs. makeup try-on.
+          Test category classification, Gemini 2.5 Flash Image generation, and backend error handling.
         </p>
       </header>
 
@@ -245,24 +242,24 @@ export default function TryOnPreviewPage() {
               cursor: loading ? "not-allowed" : "pointer",
             }}
           >
-            {loading ? "Routing Try-On Pipeline..." : "Run Virtual Try-On"}
+            {loading ? "Generating Image with Gemini..." : "Run Virtual Try-On"}
           </button>
         </form>
 
         {/* Results Display */}
         <div style={styles.card}>
-          <h2 style={styles.cardTitle}>2. Pipeline Routing Result</h2>
+          <h2 style={styles.cardTitle}>2. Gemini Pipeline Output</h2>
 
           {!apiResponse && !loading && (
             <div style={styles.emptyState}>
-              <p>Submit the form to evaluate category classification and pipeline routing.</p>
+              <p>Submit the form to generate a Try-On preview via Gemini API.</p>
             </div>
           )}
 
           {loading && (
             <div style={styles.loadingState}>
               <div style={styles.spinner}></div>
-              <p style={{ marginTop: "1rem" }}>Evaluating Try-On Pipeline...</p>
+              <p style={{ marginTop: "1rem" }}>Generating Try-On Preview (up to 20s)...</p>
             </div>
           )}
 
@@ -277,24 +274,22 @@ export default function TryOnPreviewPage() {
                     backgroundColor:
                       responseStatus === 200
                         ? "#065f46"
-                        : responseStatus === 501
-                        ? "#9a3412"
                         : "#991b1b",
                   }}
                 >
-                  {responseStatus} {responseStatus === 501 ? "(Not Implemented — Stubbed Generation)" : responseStatus === 200 ? "OK" : "Error"}
+                  {responseStatus} {responseStatus === 200 ? "OK" : apiResponse.error || "Error"}
                 </span>
               </div>
 
               {/* Generated Image Preview */}
-              {apiResponse.generatedImageUrl && (
+              {apiResponse.generatedImageBase64 && (
                 <div style={{ marginBottom: "1rem", textAlign: "center" }}>
-                  <h3 style={styles.descTitle}>Generated Try-On Result Image:</h3>
+                  <h3 style={styles.descTitle}>Generated Try-On Image:</h3>
                   <img
-                    src={apiResponse.generatedImageUrl}
+                    src={apiResponse.generatedImageBase64}
                     alt="Generated Try-On Result"
                     style={{
-                      maxHeight: "300px",
+                      maxHeight: "320px",
                       maxWidth: "100%",
                       borderRadius: "8px",
                       border: "1px solid #3b82f6",
@@ -305,38 +300,24 @@ export default function TryOnPreviewPage() {
                 </div>
               )}
 
-              {/* Classification & Routing Info */}
-              {apiResponse.classifiedCategory && (
-                <div style={styles.infoBox}>
-                  <div style={styles.infoItem}>
-                    <strong>Classified Category:</strong>{" "}
-                    <span style={styles.categoryChip}>{apiResponse.classifiedCategory}</span>
-                  </div>
-                  <div style={styles.infoItem}>
-                    <strong>Target Pipeline:</strong>{" "}
-                    <span style={styles.pipelineChip}>
-                      {apiResponse.classifiedCategory === "makeup" || apiResponse.classifiedCategory === "lipstick"
-                        ? "Makeup Virtual Try-On Pipeline"
-                        : "Fashion Virtual Try-On Pipeline"}
-                    </span>
-                  </div>
-                </div>
-              )}
-
               {/* Generated AI Description Preview */}
-              {apiResponse.descriptionPreview && (
+              {apiResponse.description && (
                 <div style={styles.descriptionCard}>
-                  <h3 style={styles.descTitle}>Client AI Description Output:</h3>
-                  <p style={styles.descText}>{apiResponse.descriptionPreview}</p>
+                  <h3 style={styles.descTitle}>AI Summary Output:</h3>
+                  <p style={styles.descText}>{apiResponse.description}</p>
+                  {apiResponse.disclaimer && (
+                    <p style={{ ...styles.descText, fontSize: "0.75rem", color: "#94a3b8", marginTop: "0.4rem" }}>
+                      {apiResponse.disclaimer}
+                    </p>
+                  )}
                 </div>
               )}
 
-              {/* Stub explanation note */}
+              {/* Error explanation note */}
               {apiResponse.message && (
                 <div style={styles.noteBox}>
-                  <h4 style={styles.noteTitle}>Pipeline Verification Notice</h4>
+                  <h4 style={styles.noteTitle}>Backend Message</h4>
                   <p style={styles.noteText}>{apiResponse.message}</p>
-                  {apiResponse.note && <p style={styles.subNoteText}>{apiResponse.note}</p>}
                 </div>
               )}
 
@@ -528,33 +509,6 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
     color: "#ffffff",
   },
-  infoBox: {
-    backgroundColor: "#1f2937",
-    padding: "0.9rem",
-    borderRadius: "6px",
-    marginBottom: "1rem",
-    display: "flex",
-    flexDirection: "column",
-    gap: "0.5rem",
-    fontSize: "0.9rem",
-  },
-  infoItem: {
-    color: "#d1d5db",
-  },
-  categoryChip: {
-    backgroundColor: "#374151",
-    padding: "0.15rem 0.5rem",
-    borderRadius: "4px",
-    fontFamily: "monospace",
-    color: "#60a5fa",
-  },
-  pipelineChip: {
-    backgroundColor: "#374151",
-    padding: "0.15rem 0.5rem",
-    borderRadius: "4px",
-    color: "#34d399",
-    fontWeight: 600,
-  },
   descriptionCard: {
     backgroundColor: "#1e293b",
     borderLeft: "4px solid #3b82f6",
@@ -592,11 +546,6 @@ const styles: Record<string, React.CSSProperties> = {
     margin: 0,
     fontSize: "0.85rem",
     color: "#fed7aa",
-  },
-  subNoteText: {
-    margin: "0.4rem 0 0 0",
-    fontSize: "0.8rem",
-    color: "#fb923c",
   },
   jsonDetails: {
     marginTop: "1rem",

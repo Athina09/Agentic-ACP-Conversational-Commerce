@@ -17,9 +17,10 @@ export interface TryOnInput {
 }
 
 export interface TryOnResult {
-  generatedImageUrl?: string;
+  generatedImageBase64: string; // Base64 image data URL (data:image/png;base64,...) or raw base64
   productName: string;
   productCategory: TryOnCategory;
   selectedShade?: string;
   description: string;
+  disclaimer: string;
 }

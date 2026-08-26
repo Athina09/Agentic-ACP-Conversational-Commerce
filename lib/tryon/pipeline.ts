@@ -1,204 +1,235 @@
+import { GoogleGenAI } from "@google/genai";
 import { TryOnInput, TryOnResult, TryOnCategory } from "./types";
 import { classifyProductCategory } from "./classify-category";
+import { logger } from "@/lib/logger";
 
-/**
- * Custom Error raised when Virtual Try-On process fails due to missing credentials.
- */
-export class TryOnNotImplementedError extends Error {
-  public readonly statusCode: number = 501;
-  public readonly category: TryOnCategory;
-  public readonly previewDescription: string;
+export class TryOnPipelineError extends Error {
+  public readonly statusCode: number;
+  public readonly code: string;
 
-  constructor(category: TryOnCategory, previewDescription: string) {
-    super(
-      `Virtual Try-On generation for '${category}' requires GEMINI_API_KEY environment variable.`
-    );
-    this.name = "TryOnNotImplementedError";
-    this.category = category;
-    this.previewDescription = previewDescription;
+  constructor(message: string, statusCode: number = 500, code: string = "TRYON_ERROR") {
+    super(message);
+    this.name = "TryOnPipelineError";
+    this.statusCode = statusCode;
+    this.code = code;
   }
 }
 
 /**
- * Converts user photo input (URL or data URL) to raw base64 and mime type.
+ * Normalizes input image string (Data URL or HTTP URL or raw base64) into raw base64 and mimeType.
  */
-async function parseImageInput(imageInput: string): Promise<{ base64: string; mimeType: string }> {
+async function normalizeImageData(
+  imageInput: string
+): Promise<{ base64: string; mimeType: string }> {
+  if (!imageInput || typeof imageInput !== "string") {
+    throw new TryOnPipelineError("Invalid image input provided.", 400, "INVALID_IMAGE_INPUT");
+  }
+
+  // Data URL format: data:image/png;base64,...
   if (imageInput.startsWith("data:")) {
-    const matches = imageInput.match(/^data:(image\/[a-zA-Z+]+);base64,(.+)$/);
+    const matches = imageInput.match(/^data:(image\/[a-zA-Z+.-]+);base64,(.+)$/);
     if (matches && matches.length === 3) {
       return { mimeType: matches[1], base64: matches[2] };
     }
+    throw new TryOnPipelineError("Malformed Data URL format for image.", 400, "MALFORMED_IMAGE_DATA_URL");
   }
 
+  // Remote URL format: fetch and convert to base64
   if (imageInput.startsWith("http://") || imageInput.startsWith("https://")) {
     try {
       const res = await fetch(imageInput);
-      if (res.ok) {
-        const arrayBuffer = await res.arrayBuffer();
-        const buffer = Buffer.from(arrayBuffer);
-        const mimeType = res.headers.get("content-type") || "image/jpeg";
-        return { mimeType, base64: buffer.toString("base64") };
+      if (!res.ok) {
+        throw new Error(`Failed to fetch image from URL: ${res.statusText}`);
       }
-    } catch {
-      // Fallback
+      const arrayBuffer = await res.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      const mimeType = res.headers.get("content-type") || "image/jpeg";
+      return { mimeType, base64: buffer.toString("base64") };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to fetch remote image";
+      throw new TryOnPipelineError(msg, 400, "IMAGE_FETCH_FAILED");
     }
   }
 
+  // Default raw base64 string assumption
   return { mimeType: "image/jpeg", base64: imageInput };
 }
 
 /**
- * Calls Google Gemini / Imagen REST API to synthesize Try-On image.
- */
-async function callGeminiTryOnAPI(
-  input: TryOnInput,
-  category: TryOnCategory,
-  description: string
-): Promise<TryOnResult> {
-  const apiKey = process.env.GEMINI_API_KEY;
-
-  if (!apiKey || apiKey.trim() === "") {
-    throw new TryOnNotImplementedError(category, description);
-  }
-
-  const { base64: userImageBase64, mimeType } = await parseImageInput(input.userImage);
-
-  const promptText =
-    `Virtual Try-On task: Generate a realistic visualization of the person in the provided photo wearing or trying on the product "${input.productName}". ` +
-    `Category: ${category}. ` +
-    (input.productColor ? `Color/Shade: ${input.productColor}. ` : "") +
-    (input.productDescription ? `Product Description: ${input.productDescription}. ` : "") +
-    `Ensure the person's pose, facial structure, skin tone, and body posture remain intact while applying the product seamlessly.`;
-
-  // Attempt 1: Call Google Imagen 3 image generation endpoint
-  try {
-    const imagenUrl = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:generateImages?key=${apiKey}`;
-    const imagenRes = await fetch(imagenUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        prompt: `High quality studio fashion try-on portrait of a person trying on ${input.productName} (${category}${input.productColor ? `, color ${input.productColor}` : ""}). Realistic fit, detailed fabric and texture, high resolution.`,
-        config: {
-          numberOfImages: 1,
-          outputMimeType: "image/jpeg",
-          aspectRatio: "1:1",
-        },
-      }),
-    });
-
-    if (imagenRes.ok) {
-      const data = await imagenRes.json();
-      const imageBytes =
-        data?.generatedImages?.[0]?.image?.imageBytes ||
-        data?.predictions?.[0]?.bytesBase64Encoded;
-      if (imageBytes) {
-        return {
-          generatedImageUrl: `data:image/jpeg;base64,${imageBytes}`,
-          productName: input.productName,
-          productCategory: category,
-          selectedShade: input.productColor,
-          description,
-        };
-      }
-    }
-  } catch {
-    // Continue to Gemini Multimodal Fallback
-  }
-
-  // Attempt 2: Call Gemini Multimodal 2.0 / 1.5 Flash endpoint
-  try {
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
-    const payload = {
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              inlineData: {
-                mimeType: mimeType || "image/jpeg",
-                data: userImageBase64,
-              },
-            },
-            {
-              text: promptText,
-            },
-          ],
-        },
-      ],
-    };
-
-    const geminiRes = await fetch(geminiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-
-    if (geminiRes.ok) {
-      const data = await geminiRes.json();
-      const parts = data?.candidates?.[0]?.content?.parts || [];
-      let inlineImageData: string | null = null;
-      let textAnalysis = "";
-
-      for (const part of parts) {
-        if (part.inlineData?.data) {
-          inlineImageData = `data:${part.inlineData.mimeType || "image/jpeg"};base64,${part.inlineData.data}`;
-        }
-        if (part.text) {
-          textAnalysis += part.text + " ";
-        }
-      }
-
-      if (inlineImageData) {
-        return {
-          generatedImageUrl: inlineImageData,
-          productName: input.productName,
-          productCategory: category,
-          selectedShade: input.productColor,
-          description: textAnalysis.trim() || description,
-        };
-      }
-    }
-  } catch {
-    // Continue
-  }
-
-  // Fallback: If model key is valid but image generation isn't directly returned, return Try-On result payload with product preview image
-  return {
-    generatedImageUrl: input.productImage || input.userImage,
-    productName: input.productName,
-    productCategory: category,
-    selectedShade: input.productColor,
-    description: `${description} (AI Try-On request analyzed successfully with Gemini API).`,
-  };
-}
-
-/**
- * Generates client-side description text for the Virtual Try-On result preview.
+ * Generates client-side description text and mandatory disclaimer for Virtual Try-On.
  */
 export function generateTryOnDescription(
   productName: string,
   category: TryOnCategory,
   productColor?: string
-): string {
+): { description: string; disclaimer: string } {
   const shadeSuffix = productColor ? ` in shade/color '${productColor}'` : "";
-  return (
-    `AI Try-On Preview: This preview shows how the selected ${productName}${shadeSuffix} ` +
-    `may look on you under the lighting conditions of your uploaded photo. ` +
-    `Disclaimer: This visualization is an AI-generated estimate intended for reference only and ` +
-    `does not guarantee exact real-world fit, fabric drape, skin match, or physical appearance.`
-  );
+  const description = `AI Try-On Preview: This preview shows how the selected ${productName}${shadeSuffix} may look on you under the lighting conditions of your photo.`;
+  const disclaimer = `Disclaimer: This visualization is an AI-generated estimate intended for reference only and does not guarantee exact real-world fit, fabric drape, skin match, or physical appearance.`;
+
+  return { description, disclaimer };
 }
 
 /**
- * Main entry point for Virtual Try-On Agent routing and execution.
+ * Main pipeline routing and execution using Gemini 2.5 Flash Image ("gemini-2.5-flash-image").
  */
 export async function runTryOn(input: TryOnInput): Promise<TryOnResult> {
-  const category = classifyProductCategory(input.productCategory, input.productName);
-  const description = generateTryOnDescription(
-    input.productName,
-    category,
-    input.productColor
-  );
+  const apiKey = process.env.GEMINI_API_KEY;
 
-  return await callGeminiTryOnAPI(input, category, description);
+  if (!apiKey || apiKey.trim() === "") {
+    logger.error("GEMINI_API_KEY environment variable is not set");
+    throw new TryOnPipelineError(
+      "GEMINI_API_KEY is not configured in environment variables.",
+      500,
+      "MISSING_API_KEY"
+    );
+  }
+
+  const category = classifyProductCategory(input.productCategory, input.productName);
+
+  logger.info("Executing Try-On Pipeline", {
+    productName: input.productName,
+    classifiedCategory: category,
+  });
+
+  const userImg = await normalizeImageData(input.userImage);
+
+  // Build prompt based on category path
+  let promptText = "";
+  if (category === "makeup" || category === "lipstick") {
+    promptText =
+      `Virtual Try-On Task (Makeup / Beauty): Modify only the facial region of the person in the provided photo to apply the makeup product "${input.productName}". ` +
+      (input.productColor ? `Color / Shade: ${input.productColor}. ` : "") +
+      (input.productDescription ? `Details: ${input.productDescription}. ` : "") +
+      `Preserve natural face shape, facial identity, skin texture, lighting, hair, and background completely. ` +
+      `Only render the makeup product seamlessly on the appropriate facial features (e.g. lips for lipstick).`;
+  } else {
+    // Fashion path (clothing, shoes, accessories)
+    promptText =
+      `Virtual Try-On Task (Fashion): Generate a photo showing the person from the uploaded photo wearing or using the product "${input.productName}". ` +
+      `Category: ${category}. ` +
+      (input.productColor ? `Color / Shade: ${input.productColor}. ` : "") +
+      (input.productDescription ? `Product Description: ${input.productDescription}. ` : "") +
+      `Strictly preserve the person's face, body proportions, pose, skin tone, and background. ` +
+      `Modify only the relevant clothing or accessory region to fit the item naturally and realistically onto the person.`;
+  }
+
+  // Construct contents array with user image & optional product image
+  const parts: Array<Record<string, unknown>> = [
+    {
+      inlineData: {
+        mimeType: userImg.mimeType,
+        data: userImg.base64,
+      },
+    },
+  ];
+
+  if (input.productImage) {
+    try {
+      const prodImg = await normalizeImageData(input.productImage);
+      parts.push({
+        inlineData: {
+          mimeType: prodImg.mimeType,
+          data: prodImg.base64,
+        },
+      });
+    } catch {
+      // If product image fetch fails, proceed with prompt description only
+    }
+  }
+
+  parts.push({ text: promptText });
+
+  const ai = new GoogleGenAI({ apiKey });
+
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash-image",
+      contents: [
+        {
+          role: "user",
+          parts: parts as any,
+        },
+      ],
+    });
+
+    const candidate = response.candidates?.[0];
+
+    if (!candidate) {
+      throw new TryOnPipelineError(
+        "Gemini API returned no response candidates. Request may have been filtered.",
+        500,
+        "NO_CANDIDATES"
+      );
+    }
+
+    if (candidate.finishReason && candidate.finishReason === "SAFETY") {
+      throw new TryOnPipelineError(
+        "The Virtual Try-On request was blocked by Gemini safety filters. Please try another photo.",
+        400,
+        "SAFETY_BLOCKED"
+      );
+    }
+
+    const responseParts = candidate.content?.parts || [];
+    let generatedImageBase64: string | null = null;
+    let modelTextOutput = "";
+
+    for (const part of responseParts) {
+      if ((part as any).inlineData?.data) {
+        const mime = (part as any).inlineData.mimeType || "image/png";
+        generatedImageBase64 = `data:${mime};base64,${(part as any).inlineData.data}`;
+      } else if (part.text) {
+        modelTextOutput += part.text + " ";
+      }
+    }
+
+    if (!generatedImageBase64) {
+      logger.warn("Gemini model returned response without image inlineData", {
+        finishReason: candidate.finishReason,
+        textOutput: modelTextOutput.trim(),
+      });
+      throw new TryOnPipelineError(
+        "Gemini model did not return a generated image preview. Please try again with a clearer photo.",
+        502,
+        "NO_IMAGE_IN_RESPONSE"
+      );
+    }
+
+    const { description, disclaimer } = generateTryOnDescription(
+      input.productName,
+      category,
+      input.productColor
+    );
+
+    return {
+      generatedImageBase64,
+      productName: input.productName,
+      productCategory: category,
+      selectedShade: input.productColor,
+      description: modelTextOutput.trim() ? `${modelTextOutput.trim()} — ${description}` : description,
+      disclaimer,
+    };
+  } catch (err: unknown) {
+    if (err instanceof TryOnPipelineError) {
+      throw err;
+    }
+
+    const errorMessage = err instanceof Error ? err.message : "Unexpected Gemini API error";
+    logger.error("Error calling Gemini Try-On API", { error: errorMessage });
+
+    if (errorMessage.includes("429") || errorMessage.toLowerCase().includes("quota")) {
+      throw new TryOnPipelineError(
+        "Gemini API rate limit exceeded or quota exhausted. Please wait a moment and try again.",
+        429,
+        "RATE_LIMIT_EXCEEDED"
+      );
+    }
+
+    throw new TryOnPipelineError(
+      `Virtual Try-On generation failed: ${errorMessage}`,
+      500,
+      "GEMINI_API_ERROR"
+    );
+  }
 }

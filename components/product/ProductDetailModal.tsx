@@ -20,6 +20,7 @@ import {
 } from "@/lib/india";
 import { Check, Star, Truck, MapPin, Sparkles } from "lucide-react";
 import { TryOnModal } from "@/components/product/TryOnModal";
+import { isTryOnSupportedCategory } from "@/lib/tryon/classify-category";
 
 type ProductDetailModalProps = {
   product: Product | null;
@@ -44,6 +45,8 @@ export function ProductDetailModal({
   const delivery = product.eta
     ? product.eta.replace(/^in\s+/i, "")
     : deliveryDateLabel(product.delivery_days);
+
+  const canTryOn = isTryOnSupportedCategory(product.category, product.name);
 
   return (
     <>
@@ -186,14 +189,16 @@ export function ProductDetailModal({
               Close
             </Button>
             <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                onClick={() => setTryOnOpen(true)}
-                className="gap-1.5 border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 font-semibold"
-              >
-                <Sparkles className="h-4 w-4 fill-amber-400 text-amber-500" />
-                Try On Me
-              </Button>
+              {canTryOn && (
+                <Button
+                  variant="secondary"
+                  onClick={() => setTryOnOpen(true)}
+                  className="gap-1.5 border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 font-semibold"
+                >
+                  <Sparkles className="h-4 w-4 fill-amber-400 text-amber-500" />
+                  Try On Me
+                </Button>
+              )}
 
               {onChoose ? (
                 <Button
@@ -219,11 +224,13 @@ export function ProductDetailModal({
         </DialogContent>
       </Dialog>
 
-      <TryOnModal
-        product={product}
-        open={tryOnOpen}
-        onOpenChange={setTryOnOpen}
-      />
+      {canTryOn && (
+        <TryOnModal
+          product={product}
+          open={tryOnOpen}
+          onOpenChange={setTryOnOpen}
+        />
+      )}
     </>
   );
 }
