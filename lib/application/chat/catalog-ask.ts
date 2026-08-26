@@ -7,6 +7,7 @@ import {
   looksLikeStore,
   resolveShopQuery,
   stripRecommend,
+  widensShopSearch,
 } from "@/lib/domain/chat/history";
 
 export type ChatHistoryTurn = { role: string; text: string };
@@ -46,6 +47,9 @@ export function catalogAsk(
   }
   const followOn = isShopFollowUp(utterance) || /^(this|that|it|something|please)$/i.test(cleaned) || cleaned.length < 3;
   if (followOn) {
+    if (widensShopSearch(utterance) && previous?.productNoun) {
+      return previous.productNoun;
+    }
     if (previous?.searchQuery?.trim()) return previous.searchQuery.trim();
     if (memory?.lookingFor?.trim()) return memory.lookingFor.trim();
     const last = lastProductAsk(history);

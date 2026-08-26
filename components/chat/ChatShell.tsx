@@ -35,7 +35,17 @@ export function ChatShell() {
   }
 
   if (!shop.store || !shop.active) {
-    return <div className="flex h-full flex-1 bg-background" />;
+    return (
+      <div className="flex h-full min-h-0 flex-1 bg-white">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <header className="flex h-12 shrink-0 items-center px-3">
+            <p className="text-sm font-medium text-foreground">ACP</p>
+          </header>
+          <div className="flex-1" />
+          <div className="border-t px-3 py-3 text-sm text-muted-foreground">Ask anything</div>
+        </div>
+      </div>
+    );
   }
 
   return (

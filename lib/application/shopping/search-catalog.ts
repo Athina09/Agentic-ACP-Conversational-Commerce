@@ -41,20 +41,33 @@ export async function searchMerchantCatalog(
 
   if (quickCommerceConfigured()) {
     const bound = keepRelevantProducts(quickcommerce, constraints);
-    const products =
-      bound.length > 0
-        ? bound
-        : quickcommerce.filter((product) => product.stock > 0 && product.price > 0);
-    rememberProducts(products);
+    if (bound.length > 0) {
+      rememberProducts(bound);
+      return {
+        products: bound,
+        meta: {
+          merchants: [],
+          usedDummyJson: false,
+          usedLocal: false,
+          usedAmazon: false,
+          usedBigCommerce: false,
+          usedQuickCommerce: true,
+          openaiIntent: hasServerLlmKey(),
+        },
+      };
+    }
+
+    const localBound = keepRelevantProducts(getLocalProducts(), constraints);
+    rememberProducts(localBound);
     return {
-      products,
+      products: localBound,
       meta: {
         merchants: [],
         usedDummyJson: false,
-        usedLocal: false,
+        usedLocal: localBound.length > 0,
         usedAmazon: false,
         usedBigCommerce: false,
-        usedQuickCommerce: products.length > 0,
+        usedQuickCommerce: false,
         openaiIntent: hasServerLlmKey(),
       },
     };

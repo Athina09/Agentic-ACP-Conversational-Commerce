@@ -11,7 +11,7 @@ import { FORMAL_ALIASES, MENS_ONLY, WOMENS_ITEMS } from "@/lib/domain/taxonomy";
 import { getScoringConfig } from "@/lib/domain/shopping/scoring-config";
 
 const NOUN_ALIASES: Record<string, string[]> = {
-  milk: ["milk"],
+  milk: ["milk", "doodh", "taaza"],
   atta: ["atta"],
   paneer: ["paneer"],
   curd: ["curd", "dahi"],
@@ -60,7 +60,8 @@ function saidKurta(constraints: ConstraintSet): boolean {
 function matchesNoun(product: Product, noun?: string): boolean {
   if (!noun) return true;
   const hay = `${product.name} ${product.brand ?? ""}`.toLowerCase();
-  return aliasesFor(noun).some((alias) => containsTerm(hay, alias));
+  if (aliasesFor(noun).some((alias) => containsTerm(hay, alias))) return true;
+  return noun === "milk" && looksLikeDailyMilk(product);
 }
 
 function matchesSpokenEthnic(product: Product, constraints: ConstraintSet): boolean {
@@ -86,6 +87,25 @@ function isFormalIntent(constraints: ConstraintSet): boolean {
   return /\b(formal|interview|office|oxford)\b/.test(blob);
 }
 
+const DAIRY_BRANDS = ["amul", "mother dairy", "nandini", "aavin", "heritage", "gowardhan"];
+const DAILY_MILK =
+  /\b(milk|doodh|taaza|toned|full cream|homogenised|homogenized|fcm|dtm|pouch|carton|tetra|\d+\s*(ml|l|ltr|litre|liter)s?)\b/i;
+const MILK_SIDES =
+  /\b(condensed|mithai|mate|flavoured|flavored|kesar|chocolate|badam|shake|lassi|buttermilk|whey|rabri|peda|ice.?cream|milkshake|paneer|curd|dahi|ghee|butter|cheese|yogurt)\b/i;
+
+function looksLikeDailyMilk(product: Product): boolean {
+  const hay = haystack(product);
+  const nameBrand = `${product.name} ${product.brand ?? ""}`.toLowerCase();
+  if (MILK_SIDES.test(hay) && !containsTerm(nameBrand, "milk") && !containsTerm(nameBrand, "taaza")) {
+    return false;
+  }
+  if (containsTerm(nameBrand, "milk") || containsTerm(nameBrand, "doodh")) return true;
+  if (DAIRY_BRANDS.some((brand) => containsTerm(hay, brand))) {
+    return DAILY_MILK.test(hay);
+  }
+  return false;
+}
+
 function hasForbidden(product: Product, constraints: ConstraintSet): boolean {
   const hay = haystack(product);
   const asked = askedText(constraints);
@@ -101,12 +121,7 @@ function hasForbidden(product: Product, constraints: ConstraintSet): boolean {
   if (!/\b(boy|boys|girl|girls|kid|kids|baby|infant|child)\b/.test(asked)) {
     if (/\b(boys|girls|kids|kid's|baby|infant)\b/.test(hay)) return true;
   }
-  if (isMilkAsk(constraints)) {
-    const sides =
-      /\b(condensed|mithai|mate|flavoured|flavored|kesar|chocolate|badam|shake|lassi|buttermilk|whey|rabri|peda|ice.?cream|milkshake|paneer|curd|dahi|ghee)\b/i;
-    if (sides.test(hay) && !sides.test(asked)) return true;
-    if (!containsTerm(`${product.name} ${product.brand ?? ""}`, "milk")) return true;
-  }
+  if (isMilkAsk(constraints) && !looksLikeDailyMilk(product)) return true;
   const noun = constraints.productNoun || extractProductNoun(catalogSearchQuery(constraints));
   if (noun === "shoes" || noun === "shoe" || looksLikeFootwear(asked)) {
     if (/\b(kurti|kurta|saree|sari|lehenga|dress|top|blouse)\b/.test(hay)) return true;
@@ -244,20 +259,31 @@ export function bindProductsToIntent(products: Product[], constraints: Constrain
   );
 }
 
+function purchasablePool(products: Product[]): Product[] {
+  return products.filter((product) => product.stock > 0 && product.price > 0);
+}
+
+function preferLiveListings(products: Product[]): Product[] {
+  const live = products.filter((product) => product.source === "quickcommerce");
+  return live.length > 0 ? live : products;
+}
+
 export function keepRelevantProducts(products: Product[], constraints: ConstraintSet): Product[] {
-  const live = products.filter(
-    (product) => product.source === "quickcommerce" && product.stock > 0 && product.price > 0
-  );
-  const bound = bindProductsToIntent(live, constraints);
-  if (bound.length > 0) return bound;
+  const pool = purchasablePool(products);
+  const live = pool.filter((product) => product.source === "quickcommerce");
+  const boundLive = bindProductsToIntent(live, constraints);
+  if (boundLive.length > 0) return boundLive;
+
+  const boundAll = bindProductsToIntent(pool, constraints);
+  if (boundAll.length > 0) return preferLiveListings(boundAll);
 
   const tokens = queryTokens(catalogSearchQuery(constraints)).filter(
     (token) => !["women", "woman", "womens", "men", "mens", "ladies"].includes(token)
   );
   const head = tokens[tokens.length - 1];
   if (!head || head.length < 3) return [];
-  return live.filter(
-    (product) => containsTerm(product.name, head) && !hasForbidden(product, constraints)
+  return preferLiveListings(
+    pool.filter((product) => containsTerm(product.name, head) && !hasForbidden(product, constraints))
   );
 }
 

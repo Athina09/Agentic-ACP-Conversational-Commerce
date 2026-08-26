@@ -6,7 +6,7 @@ import type { ShopperTaste } from "@/lib/domain/shopping/taste";
 import type { DiscoverMemory } from "@/lib/domain/shopping/memory";
 import type { Product } from "@/lib/domain/product";
 import { isPurchasable } from "@/lib/domain/product";
-import { isShopFollowUp } from "@/lib/domain/chat/history";
+import { isShopFollowUp, widensShopSearch } from "@/lib/domain/chat/history";
 
 export function applyCatalogQueryOverride(
   constraints: ConstraintSet,
@@ -21,16 +21,20 @@ export function applyCatalogQueryOverride(
       constraints.searchQuery.trim().length < 3 ||
       /recommend|something/i.test(constraints.searchQuery))
   ) {
-    constraints.searchQuery = (previous?.searchQuery || catalogQuery).trim();
+    constraints.searchQuery = widensShopSearch(utterance)
+      ? catalogQuery.trim()
+      : (previous?.searchQuery || catalogQuery).trim();
     if (previous?.productNoun && !constraints.productNoun) constraints.productNoun = previous.productNoun;
     if (previous?.category && !constraints.category) constraints.category = previous.category;
     if (previous?.audience && !constraints.audience) constraints.audience = previous.audience;
+    if (widensShopSearch(utterance)) constraints.brand = undefined;
   }
   return constraints;
 }
 
 export function pickLivePool(products: Product[], constraints: ConstraintSet) {
-  const pool = products.filter((product) => product.source === "quickcommerce" && isPurchasable(product));
+  const live = products.filter((product) => product.source === "quickcommerce" && isPurchasable(product));
+  const pool = live.length > 0 ? live : products.filter(isPurchasable);
   const bound = keepRelevantProducts(pool, constraints);
   const storeHits = constraints.preferredMerchant
     ? (bound.length > 0 ? bound : pool).filter((product) =>

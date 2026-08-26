@@ -5,11 +5,12 @@ import type { ChatCommerce } from "@/components/chat/commerce";
 import { ProductCard } from "@/components/product/ProductCard";
 import { ProductCarousel } from "@/components/product/ProductCarousel";
 import { Skeleton } from "@/components/ui/skeleton";
+import { shoppableCandidates } from "@/lib/domain/shopping/shoppable";
 import type { Candidate } from "@/lib/domain/shopping/candidates";
 import { shortProductTitle } from "@/lib/domain/product-title";
 
 export function liveCandidates(candidates?: Candidate[]) {
-  return (candidates ?? []).filter((row) => row.product.source === "quickcommerce");
+  return shoppableCandidates(candidates ?? []);
 }
 
 export function shortenReply(reply: string | undefined, shop: Candidate[]) {

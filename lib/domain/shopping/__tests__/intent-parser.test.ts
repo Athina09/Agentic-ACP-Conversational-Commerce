@@ -83,4 +83,20 @@ describe("mergeFollowUp", () => {
     const merged = mergeFollowUp(previous, next, "cotton kurti under 500");
     expect(merged.productNoun).not.toBe("shoes");
   });
+
+  it("drops the brand on nearby-style and recommend-again", () => {
+    const milk = parseIntentHeuristic("amul milk");
+    const nearby = mergeFollowUp(
+      milk,
+      parseIntentHeuristic("Recommend a nearby style"),
+      "Recommend a nearby style"
+    );
+    expect(nearby.brand).toBeUndefined();
+    expect(nearby.searchQuery.toLowerCase()).toBe("milk");
+    expect(nearby.productNoun).toBe("milk");
+
+    const again = mergeFollowUp(milk, parseIntentHeuristic("Recommend again"), "Recommend again");
+    expect(again.brand).toBeUndefined();
+    expect(again.searchQuery.toLowerCase()).toBe("milk");
+  });
 });

@@ -88,7 +88,19 @@ export function isShopFollowUp(utterance: string) {
     /\brecommend again\b/.test(text) ||
     /\bnearby style\b/.test(text) ||
     /\bsomething cheaper\b/.test(text) ||
+    /\bshow any\b/.test(text) ||
+    /\bskip the brand\b/.test(text) ||
     /\bshow the .+\s+one\b/.test(text)
+  );
+}
+
+export function widensShopSearch(utterance: string) {
+  const text = normalizeChat(utterance).toLowerCase();
+  return (
+    /\bnearby style\b/.test(text) ||
+    /\brecommend again\b/.test(text) ||
+    /\bshow any\b/.test(text) ||
+    /\bskip the brand\b/.test(text)
   );
 }
 

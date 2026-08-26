@@ -1,3 +1,4 @@
+import { shoppableCandidates } from "@/lib/domain/shopping/shoppable";
 import type { Candidate } from "@/lib/domain/shopping/candidates";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
 import { daysUntil } from "@/lib/domain/shopping/delivery";
@@ -15,7 +16,7 @@ function itemLabel(constraints: ConstraintSet): string {
 }
 
 function liveOnly(candidates: Candidate[]) {
-  return candidates.filter((row) => row.product.source === "quickcommerce");
+  return shoppableCandidates(candidates);
 }
 
 function styleChip(candidates: Candidate[]) {
@@ -34,7 +35,12 @@ export function recommendFollowUps(
 ): string[] {
   const live = liveOnly(candidates);
   if (live.length === 0) {
-    return ["Recommend something cheaper", "Recommend a nearby style", "Recommend again"];
+    const noun = constraints.productNoun || "that";
+    return [
+      constraints.brand ? `Show any ${noun}` : "Recommend something cheaper",
+      "Recommend a nearby style",
+      "Recommend again",
+    ];
   }
 
   const stores = Array.from(

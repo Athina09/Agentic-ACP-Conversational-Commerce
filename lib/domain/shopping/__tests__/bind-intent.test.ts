@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bindProductsToIntent, intentFitScore } from "@/lib/domain/shopping/bind-intent";
+import { bindProductsToIntent, intentFitScore, keepRelevantProducts } from "@/lib/domain/shopping/bind-intent";
 import type { Product } from "@/lib/domain/product";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
 
@@ -85,5 +85,69 @@ describe("intentFitScore", () => {
       occasion: undefined,
     });
     expect(scoreWithOccasion).toBeGreaterThan(scoreWithout);
+  });
+});
+
+function grocery(overrides: Partial<Product>): Product {
+  return {
+    id: "p-test",
+    name: "Amul Taaza 500 ml",
+    category: "grocery",
+    price: 29,
+    mrp: 32,
+    occasion_tags: ["grocery"],
+    description: "Homogenised toned pouch",
+    image_url: "",
+    stock: 20,
+    delivery_days: 1,
+    rating: 4.5,
+    review_count: 100,
+    cod: true,
+    ships_from: "Bengaluru",
+    variants: [],
+    source: "local",
+    brand: "Amul",
+    merchant: "ACP Mart",
+    ...overrides,
+  };
+}
+
+const milkAsk: ConstraintSet = {
+  rawUtterance: "amul milk",
+  searchQuery: "amul milk",
+  productNoun: "milk",
+  brand: "amul",
+  category: "grocery",
+};
+
+describe("daily milk matching", () => {
+  it("keeps Amul Taaza even when the title omits the word milk", () => {
+    const taaza = grocery({ id: "p-taaza", name: "Amul Taaza 500 ml" });
+    const iceCream = grocery({
+      id: "p-ice",
+      name: "Amul Ice Cream 500 ml",
+      description: "Vanilla ice cream tub",
+    });
+    const result = bindProductsToIntent([taaza, iceCream], milkAsk);
+    expect(result.map((row) => row.id)).toEqual(["p-taaza"]);
+  });
+
+  it("falls back to local milk when live listings are empty", () => {
+    const local = grocery({ id: "p-amul-gold", name: "Amul Gold Full Cream Milk 500 ml" });
+    const result = keepRelevantProducts([local], milkAsk);
+    expect(result.some((row) => row.id === "p-amul-gold")).toBe(true);
+  });
+
+  it("prefers live milk over local when both bind", () => {
+    const local = grocery({ id: "p-local", name: "Amul Gold Full Cream Milk 500 ml" });
+    const live = grocery({
+      id: "p-live",
+      name: "Amul Taaza 500 ml",
+      source: "quickcommerce",
+      merchant: "Blinkit",
+    });
+    const result = keepRelevantProducts([local, live], milkAsk);
+    expect(result.every((row) => row.source === "quickcommerce")).toBe(true);
+    expect(result.map((row) => row.id)).toEqual(["p-live"]);
   });
 });

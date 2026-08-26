@@ -21,6 +21,7 @@ import {
 } from "@/lib/domain/taxonomy";
 import { getLocale } from "@/lib/domain/locale";
 import { sanitizeUtterance } from "@/lib/domain/sanitize";
+import { widensShopSearch } from "@/lib/domain/chat/history";
 
 export type PriceIntent = "cap" | "around";
 
@@ -197,7 +198,7 @@ export function mergeFollowUp(
 
   const productNoun = next.productNoun ?? previous.productNoun;
   const audience = next.audience ?? previous.audience;
-  const brand = next.brand ?? previous.brand;
+  const brand = widensShopSearch(utterance) ? undefined : (next.brand ?? previous.brand);
   const seen = new Set(queryTokens(previous.searchQuery));
   if (productNoun) seen.add(productNoun);
   if (audience) seen.add(audience);
@@ -230,9 +231,11 @@ export function mergeFollowUp(
   const extraTokens = queryTokens(next.searchQuery).filter(
     (token) => !seen.has(token) && !FOLLOW_NOISE.has(token) && !/^\d+$/.test(token)
   );
-  const searchQuery = extraTokens.length
-    ? `${previous.searchQuery} ${extraTokens.join(" ")}`.trim()
-    : previous.searchQuery;
+  const searchQuery = widensShopSearch(utterance)
+    ? productNoun || previous.searchQuery
+    : extraTokens.length
+      ? `${previous.searchQuery} ${extraTokens.join(" ")}`.trim()
+      : previous.searchQuery;
 
   return {
     ...previous,
