@@ -3,17 +3,16 @@
 import { useState } from "react";
 import type { MutableRefObject } from "react";
 import type { Product, SelectedProduct } from "@/lib/domain/product";
-import { orderConfirmationCopy } from "@/lib/domain/chat/copy";
 import {
   cancelCheckoutSession,
   completeCheckoutSession,
   createCheckoutSession,
 } from "@/lib/infrastructure/http/checkout";
-import { shortProductTitle } from "@/lib/domain/product-title";
 import { activeThread, patchActiveThread } from "@/lib/infrastructure/persistence/shop-store";
 import type { ShopStore } from "@/lib/domain/chat/store";
 import { nextMessageId, withoutPlaceholders } from "@/lib/domain/chat/thread-messages";
 import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/domain/checkout/types";
+import { checkoutRecapCopy, orderPlacedCopy } from "@/lib/application/protocol/checkout-copy";
 
 type ShopCommit = {
   storeRef: MutableRefObject<ShopStore | null>;
@@ -24,41 +23,59 @@ type ShopCommit = {
 export function useCheckout(shop: ShopCommit) {
   const [session, setSession] = useState<UcpCheckoutSession | null>(null);
   const [loading, setLoading] = useState(false);
+  const [paymentRequested, setPaymentRequested] = useState(false);
 
   function clear() {
     setSession(null);
+    setPaymentRequested(false);
+  }
+
+  function requestPayment() {
+    if (!session) return;
+    setPaymentRequested(true);
+  }
+
+  function clearPaymentRequest() {
+    setPaymentRequested(false);
   }
 
   async function startFor(product: Product, quantity = 1) {
     setLoading(true);
+    setPaymentRequested(false);
     try {
-      setSession(await createCheckoutSession(product, quantity));
+      const next = await createCheckoutSession(product, quantity);
+      setSession(next);
+      const copy = checkoutRecapCopy(
+        next,
+        product.eta ? product.eta.replace(/^in\s+/i, "") : undefined
+      );
+      shop.pushAssistant({ reply: copy.reply, followUps: copy.followUps });
     } catch (err: unknown) {
       shop.pushAssistant({
-        error: err instanceof Error ? err.message : "Error starting checkout session.",
+        error:
+          err instanceof Error
+            ? err.message
+            : "Checkout session could not be created. Retry or pick another item.",
       });
     } finally {
       setLoading(false);
     }
   }
 
-  async function confirm(selected: SelectedProduct | null, payment?: RazorpayPaymentProof) {
+  async function confirm(_selected: SelectedProduct | null, payment?: RazorpayPaymentProof) {
     if (!session) return false;
     setLoading(true);
     try {
       const completed = await completeCheckoutSession(session.id, payment);
-      const totalObj = completed.totals?.find((t) => t.type === "total");
-      const totalAmount = totalObj ? totalObj.amount / 100 : selected?.product.price || 0;
-      const productName = selected ? shortProductTitle(selected.product.name) : "Item";
-      const paymentId =
-        payment?.razorpay_payment_id ||
-        (completed.payment?.instruments?.[0] as { payment_id?: string } | undefined)?.payment_id;
-      const copy = orderConfirmationCopy({
-        productName,
-        totalAmount,
-        orderId: completed.id,
-        paymentId,
-      });
+      if (completed.status !== "completed") {
+        const fail = completed.messages.find((message) => message.type === "error");
+        shop.pushAssistant({
+          error: fail?.content || "Payment did not complete. Retry or try another method.",
+        });
+        setSession(completed);
+        return false;
+      }
+      const copy = orderPlacedCopy(completed);
       if (shop.storeRef.current) {
         shop.commit(
           patchActiveThread(shop.storeRef.current, {
@@ -76,10 +93,14 @@ export function useCheckout(shop: ShopCommit) {
         );
       }
       setSession(null);
+      setPaymentRequested(false);
       return true;
     } catch (err: unknown) {
       shop.pushAssistant({
-        error: err instanceof Error ? err.message : "Failed to complete checkout.",
+        error:
+          err instanceof Error
+            ? err.message
+            : "Payment failed. Retry, or try a different payment method.",
       });
       return false;
     } finally {
@@ -92,11 +113,24 @@ export function useCheckout(shop: ShopCommit) {
     try {
       await cancelCheckoutSession(session.id);
     } catch {
-      // Ignore cancel network error
+      shop.pushAssistant({
+        error: "Cancel request did not go through. You can still pick another item.",
+      });
     } finally {
       setSession(null);
+      setPaymentRequested(false);
     }
   }
 
-  return { session, loading, startFor, confirm, cancel, clear };
+  return {
+    session,
+    loading,
+    paymentRequested,
+    startFor,
+    confirm,
+    cancel,
+    clear,
+    requestPayment,
+    clearPaymentRequest,
+  };
 }

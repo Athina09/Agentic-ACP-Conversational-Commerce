@@ -8,9 +8,9 @@ export const DEMO_BUYER = {
 } as const;
 
 async function readSession(response: Response): Promise<UcpCheckoutSession> {
-  const session = (await response.json()) as UcpCheckoutSession;
-  if (!response.ok) {
-    const fail = session.messages?.find((message) => message.type === "error");
+  const session = (await response.json()) as UcpCheckoutSession & { ucp?: { status?: string } };
+  const fail = session.messages?.find((message) => message.type === "error");
+  if (!response.ok || session.ucp?.status === "error" || !session.line_items?.length) {
     throw new Error(fail?.content || "Checkout request failed.");
   }
   return session;
@@ -26,10 +26,7 @@ export async function createCheckoutSession(product: Product, quantity = 1) {
       products: [product],
     }),
   });
-  if (!response.ok) {
-    throw new Error("Failed to create checkout session.");
-  }
-  return (await response.json()) as UcpCheckoutSession;
+  return readSession(response);
 }
 
 export async function completeCheckoutSession(id: string, payment?: RazorpayPaymentProof) {

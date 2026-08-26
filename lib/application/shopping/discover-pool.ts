@@ -1,10 +1,11 @@
 import { keepRelevantProducts } from "@/lib/domain/shopping/bind-intent";
-import { selectCandidates, type Candidate } from "@/lib/domain/shopping/candidates";
-import { arrivesBy, etaDate, parseDeliverByDate } from "@/lib/domain/shopping/delivery";
+import { selectCandidates, MAX_SHOP_CANDIDATES, type Candidate } from "@/lib/domain/shopping/candidates";
+import { arrivesBy, parseDeliverByDate } from "@/lib/domain/shopping/delivery";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
 import type { ShopperTaste } from "@/lib/domain/shopping/taste";
 import type { DiscoverMemory } from "@/lib/domain/shopping/memory";
 import type { Product } from "@/lib/domain/product";
+import { isPurchasable } from "@/lib/domain/product";
 import { isShopFollowUp } from "@/lib/domain/chat/history";
 
 export function applyCatalogQueryOverride(
@@ -29,7 +30,7 @@ export function applyCatalogQueryOverride(
 }
 
 export function pickLivePool(products: Product[], constraints: ConstraintSet) {
-  const pool = products.filter((product) => product.source === "quickcommerce");
+  const pool = products.filter((product) => product.source === "quickcommerce" && isPurchasable(product));
   const bound = keepRelevantProducts(pool, constraints);
   const storeHits = constraints.preferredMerchant
     ? (bound.length > 0 ? bound : pool).filter((product) =>
@@ -45,11 +46,13 @@ export function filterByDelivery(live: Product[], utterance: string, constraints
   const deliverBy = constraints.deliverBy
     ? new Date(`${constraints.deliverBy}T00:00:00`)
     : parseDeliverByDate(utterance);
-  if (!deliverBy) return live;
-  const onTime = live.filter((product) => arrivesBy(product, deliverBy));
-  return onTime.length > 0
-    ? onTime
-    : [...live].sort((a, b) => etaDate(a).getTime() - etaDate(b).getTime());
+  if (deliverBy) {
+    return live.filter((product) => arrivesBy(product, deliverBy));
+  }
+  if (constraints.maxDeliveryDays) {
+    return live.filter((product) => product.delivery_days <= constraints.maxDeliveryDays!);
+  }
+  return live;
 }
 
 export function rankForUtterance(
@@ -59,7 +62,7 @@ export function rankForUtterance(
   previous?: ConstraintSet
 ): { candidates: Candidate[]; cheapestFloor: boolean | 0 | undefined } {
   const cheaperAsk = /\b(cheaper|sasta|lower)\b/i.test(utterance);
-  let candidates = selectCandidates(live, constraints, live.length > 0 ? Math.min(6, live.length) : 4);
+  let candidates = selectCandidates(live, constraints, live.length > 0 ? Math.min(MAX_SHOP_CANDIDATES, live.length) : 4);
   const cheapestFloor =
     cheaperAsk &&
     candidates.length > 0 &&

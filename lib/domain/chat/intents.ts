@@ -23,6 +23,27 @@ export function wantsPayNow(utterance: string) {
   return false;
 }
 
+export function wantsConfirmPurchase(utterance: string) {
+  const text = utterance.trim().toLowerCase();
+  if (
+    /^(yes|yep|yeah|yup)([,!]?\s+(please|pay|confirm|go ahead|place (the )?order|that'?s (fine|it)|same address))?[\s!.]*$/.test(
+      text
+    )
+  ) {
+    return true;
+  }
+  if (/^(confirm|go ahead|place (the )?order|yes,? pay( now)?|pay that|yes,? same address)\b/.test(text)) {
+    return true;
+  }
+  return false;
+}
+
+export function looksLikeEnthusiasm(utterance: string) {
+  return /^(love it|nice|wow|cool|looks good|pretty|gorgeous|amazing|great)[\s!.]*$/i.test(
+    utterance.trim()
+  );
+}
+
 export function wantsSameAsLastTime(utterance: string) {
   return /^same as last time\b/i.test(utterance.trim());
 }

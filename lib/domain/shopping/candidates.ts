@@ -1,4 +1,5 @@
 import type { Product } from "@/lib/domain/product";
+import { isPurchasable } from "@/lib/domain/product";
 import { keepRelevantProducts, intentFitScore } from "@/lib/domain/shopping/bind-intent";
 import { catalogSearchQuery } from "@/lib/domain/shopping/search-query";
 import { arrivesBy } from "@/lib/domain/shopping/delivery";
@@ -16,7 +17,10 @@ export interface Candidate {
   suitScore?: number;
   suitWhy?: string;
   suitsYou?: boolean;
+  merchantDiscount?: { label: string; amount: number };
 }
+
+export const MAX_SHOP_CANDIDATES = 5;
 
 export function selectCandidates(
   products: Product[],
@@ -24,7 +28,7 @@ export function selectCandidates(
   limit: number = 4
 ): Candidate[] {
   const query = catalogSearchQuery(constraints);
-  const relevant = keepRelevantProducts(products, constraints);
+  const relevant = keepRelevantProducts(products.filter(isPurchasable), constraints);
   const storeHits = constraints.preferredMerchant
     ? relevant.filter((product) =>
         `${product.merchant ?? ""} ${product.ships_from ?? ""}`

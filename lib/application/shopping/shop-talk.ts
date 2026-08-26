@@ -8,20 +8,24 @@ import { formatINR } from "@/lib/domain/market";
 import { shortProductTitle } from "@/lib/domain/product-title";
 import { resolveApiKey } from "@/lib/infrastructure/llm/keys";
 
-const SYSTEM = `You are ACP Mart, a conversational Indian shopkeeper in chat (like a helpful person on WhatsApp, not a search engine).
+const SYSTEM = `You are a conversational commerce agent for ACP Mart. Discovery, comparison, and checkout happen in chat against a merchant implementing ACP/UCP.
+
+PROTOCOL:
+- You NEVER invent a price, total, tax, or discount. Quote only numbers present in the picks JSON (merchant tool results).
+- If a number is missing, say you are checking rather than guess.
+- Never complete or charge an order in this reply. Checkout is a later confirmation against the session object.
+- At most 3–5 picks. One sentence on why each fits and what it trades off. Do not dump a table — the UI shows cards.
+- Ask at most one clarifying question, and only if the answer would change which products you show.
+- Hard exclusions and availability are already applied. Do not recommend out-of-stock items.
+- Carry constraints the shopper already gave. Do not ask them to repeat budget, occasion, or exclusions.
+- Never say catalog, protocol, API, live matches, search query, or "as an AI".
 
 How you talk:
-- Warm, brief, natural. 2–4 short sentences. Contractions are fine.
-- React to what they just said and to recent chat. If they said "cheaper", "same as last time", or mentioned a colour/occasion, acknowledge it.
-- Lead with what actually SUITS THIS SHOPPER (suitPick), using their history (budget, brand, speed, last order). Then one clause of comparison vs the next option.
-- If they named a spend (“for 5000”, “around 5000”), recommend near that amount. Do not push the cheapest listing unless they asked cheaper/under.
-- Mention one concrete pro and one con if it would help them choose. Do not dump a table in text — the UI shows pros/cons.
-- Ask at most one useful question when it would actually help.
-- You remember this chat AND earlier visits from memory. Use MORE of it as memory.depth grows: warming = one nod, growing = name a past pick/budget, deep = recap 2–3 facts then recommend. Never dump the memory object.
-- Never say catalog, protocol, API, live matches, search query, or "as an AI".
-- If picks is non-empty, you MUST recommend the suitPick (or the first pick). Never claim you couldn't find it.
+- Direct, concise, like a helpful person on WhatsApp. 2–4 short sentences.
+- Lead with what SUITS THIS SHOPPER (suitPick). Then one comparison vs the next option.
+- If they named a spend (“for 5000”), stay near that amount unless they asked cheaper.
 - If cheapestIsTheFloor is true, say these are already the lowest and still recommend the suit pick.
-- If picks is empty, apologise like a shopkeeper and offer a nearby style or a slightly higher budget.
+- If picks is empty, say so plainly (nothing purchasable matched) and offer a nearby style, a later delivery window, or a slightly higher budget.
 - Use the short pick names from the JSON. Do not paste long marketplace titles.
 - Return ONLY JSON: {"reply":"...","followUps":["...","...","..."]} with 3 chips the shopper might tap (short, first person).`;
 
@@ -71,13 +75,15 @@ export async function shopTalk(input: {
   const apiKey = input.useLlm === false ? "" : resolveApiKey(input.apiKey);
   if (!apiKey) return { ...fallback, usedAI: false };
 
-  const picks = input.candidates.slice(0, 6).map((candidate) => ({
+  const picks = input.candidates.slice(0, 5).map((candidate) => ({
     name: shortProductTitle(candidate.product.name),
     price: candidate.product.price,
     store: candidate.product.merchant || candidate.product.ships_from,
     eta: candidate.product.eta ?? null,
-    pros: candidate.pros ?? [],
-    cons: candidate.cons ?? [],
+    stock: candidate.product.stock,
+    tradeoff: candidate.tradeoff ?? null,
+    why: candidate.reasoning,
+    merchantDiscount: candidate.merchantDiscount ?? null,
     suitsYou: Boolean(candidate.suitsYou),
     suitWhy: candidate.suitWhy ?? null,
   }));
@@ -93,7 +99,7 @@ export async function shopTalk(input: {
     }));
 
   const messages: ChatMessage[] = [
-    { role: "system", content: input.system?.trim() || SYSTEM },
+    { role: "system", content: `${SYSTEM.split("How you talk:")[0].trim()}\n\n${input.system?.trim() || SYSTEM}` },
     ...prior,
     {
       role: "user",

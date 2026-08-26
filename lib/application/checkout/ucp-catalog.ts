@@ -43,8 +43,9 @@ export async function searchCatalog(request: UcpCatalogSearchRequest) {
   };
 
   const { products } = await searchMerchantCatalog(constraints);
-  const limit = Math.min(request.pagination?.limit ?? 10, 24);
+  const limit = Math.min(request.pagination?.limit ?? 5, 5);
   const filtered = products.filter((product) => {
+    if (product.stock <= 0 || product.price <= 0) return false;
     if (request.filters?.categories?.length) {
       if (!request.filters.categories.includes(product.category)) {
         return false;

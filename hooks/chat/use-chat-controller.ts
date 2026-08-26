@@ -1,6 +1,6 @@
 "use client";
 
-import { useReducer, useState } from "react";
+import { useReducer, useRef, useState } from "react";
 import type { Product } from "@/lib/domain/product";
 import { comparePicksReply } from "@/lib/domain/chat/copy";
 import { friendlyError } from "@/lib/domain/chat/errors";
@@ -32,6 +32,8 @@ type ChatControllerDeps = {
 
 export function useChatController({ shop, speech, selection, compare, checkout }: ChatControllerDeps) {
   const [pending, setPending] = useState(false);
+  const pendingRef = useRef(false);
+  const queuedRef = useRef<string | null>(null);
   const [conversation, dispatch] = useReducer(transition, "idle" as ConversationState);
 
   function pickProduct(product: Product) {
@@ -44,11 +46,27 @@ export function useChatController({ shop, speech, selection, compare, checkout }
     pickProduct(product);
     await checkout.startFor(product, 1);
     dispatch({ type: "CHECKOUT_STARTED", sessionId: product.id });
+    dispatch({ type: "CONFIRMATION_REQUESTED" });
+  }
+
+  function appendUser(text: string) {
+    const live = shop.storeRef.current;
+    if (!live) return;
+    const current = activeThread(live);
+    shop.commit(
+      patchActiveThread(live, {
+        messages: [...withoutPlaceholders(current.messages), { id: nextMessageId("user"), role: "user", text }],
+      })
+    );
   }
 
   async function handleSend(utterance: string) {
     const text = utterance.trim();
-    if (!text || pending || !shop.storeRef.current) return;
+    if (!text || !shop.storeRef.current) return;
+    if (pendingRef.current) {
+      queuedRef.current = text;
+      return;
+    }
     speech.arm();
     const snapshot = shop.storeRef.current;
     const thread = activeThread(snapshot);
@@ -76,19 +94,37 @@ export function useChatController({ shop, speech, selection, compare, checkout }
       if (product) pickProduct(product);
     }
 
+    if (checkout.session && (intent.type === "confirm_purchase" || intent.type === "pay_now")) {
+      appendUser(text);
+      dispatch({ type: "PAYMENT_STARTED" });
+      checkout.requestPayment();
+      return;
+    }
+
     if (intent.type === "pay_now") {
       const lastShop = lastShopCandidates(thread.messages);
       const product =
         selection.selectedProduct?.product ||
         (lastShop.find((candidate) => candidate.suitsYou) ?? lastShop[0])?.product;
       if (product) {
+        appendUser(text);
         await checkoutProduct(product);
         return;
       }
     }
 
-    if (checkout.session && intent.type !== "pay_now") {
-      checkout.clear();
+    if (checkout.session && intent.type !== "confirm_purchase") {
+      if (intent.type === "stop") {
+        await checkout.cancel();
+      } else if (
+        intent.type === "shop" ||
+        intent.type === "shop_follow_up" ||
+        intent.type === "compare" ||
+        intent.type === "first_item" ||
+        intent.type === "suit_pick"
+      ) {
+        checkout.clear();
+      }
     }
 
     if (intent.type === "compare") {
@@ -133,6 +169,7 @@ export function useChatController({ shop, speech, selection, compare, checkout }
     }
 
     const loadingId = nextMessageId("load");
+    pendingRef.current = true;
     setPending(true);
     shop.commit(
       patchActiveThread(snapshot, {
@@ -206,7 +243,11 @@ export function useChatController({ shop, speech, selection, compare, checkout }
         })
       );
     } finally {
+      pendingRef.current = false;
       setPending(false);
+      const queued = queuedRef.current;
+      queuedRef.current = null;
+      if (queued) void handleSend(queued);
     }
   }
 

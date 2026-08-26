@@ -86,6 +86,8 @@ export function ChatShell() {
             comparedProductIds: compare.comparedIds,
             checkoutSession: checkout.session,
             isCheckoutLoading: checkout.loading,
+            paymentRequested: checkout.paymentRequested,
+            onPaymentPromptHandled: checkout.clearPaymentRequest,
             onChooseProduct: chat.pickProduct,
             onDeselectProduct: () => {
               selection.deselect();

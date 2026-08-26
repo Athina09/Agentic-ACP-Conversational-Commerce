@@ -42,6 +42,8 @@ export function AssistantShopTurn({
     comparedProductIds,
     checkoutSession,
     isCheckoutLoading,
+    paymentRequested,
+    onPaymentPromptHandled,
     onChooseProduct,
     onDeselectProduct,
     onUpdateVariant,
@@ -80,6 +82,8 @@ export function AssistantShopTurn({
                     {isCardInCheckout && checkoutSession ? (
                       <CheckoutConfirm
                         session={checkoutSession}
+                        paymentRequested={paymentRequested}
+                        onPaymentPromptHandled={onPaymentPromptHandled}
                         product={{
                           id: candidate.product.id,
                           name: candidate.product.name,

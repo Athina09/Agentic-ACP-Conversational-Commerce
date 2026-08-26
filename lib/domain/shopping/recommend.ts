@@ -73,32 +73,25 @@ export function recommendReply(constraints: ConstraintSet, candidates: Candidate
   const live = liveOnly(candidates);
   const label = itemLabel(constraints);
   if (live.length === 0) {
-    return `No live listings for ${label} just now. Try a nearby style or budget.`;
+    return `Nothing purchasable matched ${label} just now. I can retry a nearby style, a later delivery window, or a slightly higher budget.`;
   }
 
-  const hero = live.find((candidate) => candidate.suitsYou) ?? live[0];
+  const shown = live.slice(0, 5);
+  const hero = shown.find((candidate) => candidate.suitsYou) ?? shown[0];
   const pick = hero.product;
   const price = formatINR(pick.price);
   const store = pick.merchant || pick.ships_from;
-  const next = live.find((row) => row.product.id !== pick.id);
-  const why = hero.suitWhy ? ` ${hero.suitWhy}.` : "";
+  const why = hero.suitWhy || hero.reasoning;
+  const tradeoff = hero.tradeoff ? ` Trade-off: ${hero.tradeoff}.` : "";
   let lead = "";
   if (constraints.deliverBy) {
     const by = new Date(`${constraints.deliverBy}T00:00:00`);
     if (daysUntil(by) < 0) {
-      lead = `That date’s already passed, so these are the fastest live listings. `;
-    } else if (pick.eta) {
-      lead = `Live options aiming for ${pick.eta}. `;
+      lead = `That date’s already passed, so I have no in-window listing to recommend. `;
     }
   }
 
-  const nextBit = next
-    ? ` Next: ${shortProductTitle(next.product.name)} at ${formatINR(next.product.price)}${
-        next.product.merchant ? ` from ${next.product.merchant}` : ""
-      }.`
-    : "";
-
   return `${lead}I'd go with ${shortProductTitle(pick.name)} at ${price}${
     store ? ` from ${store}` : ""
-  }.${why}${nextBit}`;
+  } — ${why}.${tradeoff}`;
 }

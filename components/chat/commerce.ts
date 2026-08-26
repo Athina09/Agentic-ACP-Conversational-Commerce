@@ -8,6 +8,8 @@ export type ChatCommerce = {
   comparedProductIds: string[];
   checkoutSession: UcpCheckoutSession | null;
   isCheckoutLoading: boolean;
+  paymentRequested?: boolean;
+  onPaymentPromptHandled?: () => void;
   onChooseProduct?: (product: Product) => void;
   onDeselectProduct?: () => void;
   onUpdateVariant?: (type: string, value: string) => void;

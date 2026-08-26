@@ -41,6 +41,7 @@ export function ucpMeta(): UcpCheckoutSession["ucp"] {
     version: UCP_VERSION,
     capabilities: {
       "dev.ucp.shopping.checkout": [{ version: UCP_VERSION }],
+      "dev.ucp.shopping.discounts": [{ version: UCP_VERSION }],
     },
     payment_handlers,
   } satisfies UcpCheckoutSession["ucp"];

@@ -7,6 +7,7 @@ import {
   type UcpBuyer,
   type UcpCheckoutSession,
   type UcpLineItemInput,
+  type UcpShipping,
   UCP_VERSION,
 } from "@/lib/domain/checkout/types";
 import { verifyRazorpaySignature } from "@/lib/infrastructure/payments/razorpay";
@@ -57,9 +58,10 @@ export async function getCheckout(id: string) {
 
 export async function updateCheckout(
   id: string,
-  inputs: UcpLineItemInput[],
+  inputs: UcpLineItemInput[] | undefined,
   buyer: UcpBuyer | undefined,
-  origin: string
+  origin: string,
+  shipping?: UcpShipping
 ) {
   const existing = await store().get(id);
   if (!existing) return null;
@@ -67,9 +69,18 @@ export async function updateCheckout(
     return existing.session;
   }
 
-  const { lineItems, messages } = buildLineItems(inputs);
-  const session = decorateSession(id, lineItems, messages, buyer, origin);
-  await store().set(id, { session });
+  const rebuilt = inputs?.length
+    ? buildLineItems(inputs)
+    : { lineItems: existing.session.line_items, messages: [] as typeof existing.session.messages };
+  const session = decorateSession(
+    id,
+    rebuilt.lineItems,
+    rebuilt.messages,
+    buyer ?? existing.session.buyer,
+    origin
+  );
+  session.shipping = shipping ?? existing.session.shipping;
+  await store().set(id, { session, razorpayOrderId: existing.razorpayOrderId });
   return session;
 }
 

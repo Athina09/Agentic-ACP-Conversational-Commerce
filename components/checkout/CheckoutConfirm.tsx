@@ -3,14 +3,6 @@
 import * as React from "react";
 import { Truck, ArrowLeft, MapPin, Lock } from "lucide-react";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   Card,
   CardHeader,
   CardTitle,
@@ -45,6 +37,8 @@ export const DEFAULT_DELIVERY_ADDRESS = DEFAULT_SHIPPING_ADDRESS;
 
 export interface CheckoutConfirmProps {
   session?: UcpCheckoutSession | null;
+  paymentRequested?: boolean;
+  onPaymentPromptHandled?: () => void;
   product?: CheckoutProductProps;
   pricing?: CheckoutPricingProps;
   merchantName?: string;
@@ -57,6 +51,8 @@ export interface CheckoutConfirmProps {
 
 export function CheckoutConfirm({
   session,
+  paymentRequested = false,
+  onPaymentPromptHandled,
   product,
   pricing,
   merchantName = "ACP Partner Merchant",
@@ -68,57 +64,41 @@ export function CheckoutConfirm({
 }: CheckoutConfirmProps) {
   const [payError, setPayError] = React.useState<string | null>(null);
   const [openingPay, setOpeningPay] = React.useState(false);
-  const [confirmOpen, setConfirmOpen] = React.useState(false);
-  const addressOk = React.useRef(false);
-  // Extract values directly from session if provided (strictly zero client calculation/recalculation)
   const lineItem = session?.line_items?.[0];
-  const subtotalObj = session?.totals?.find((t) => t.type === "subtotal");
   const taxObj = session?.totals?.find((t) => t.type === "tax");
   const shippingObj = session?.totals?.find((t) => t.type === "shipping");
   const totalObj = session?.totals?.find((t) => t.type === "total");
 
-  // Minor units to currency units conversion when using UCP session (paise -> rupees)
   const currency = session ? (session.currency === "INR" ? "₹" : session.currency) : (pricing?.currencySymbol || "₹");
-  const subtotal = subtotalObj !== undefined ? subtotalObj.amount / 100 : (pricing?.subtotal ?? 0);
-  const tax = taxObj !== undefined ? taxObj.amount / 100 : (pricing?.tax ?? 0);
-  const shipping = shippingObj !== undefined ? shippingObj.amount / 100 : (pricing?.shipping ?? 0);
-  const grandTotal = totalObj !== undefined ? totalObj.amount / 100 : (pricing?.total ?? (subtotal + tax + shipping));
+  const tax = taxObj !== undefined ? taxObj.amount / 100 : undefined;
+  const shipping = shippingObj !== undefined ? shippingObj.amount / 100 : undefined;
+  const grandTotal = totalObj !== undefined ? totalObj.amount / 100 : undefined;
 
   const name = shortProductTitle(lineItem?.item?.title || product?.name || "Product");
   const imageUrl = lineItem?.item?.image_url || product?.imageUrl;
-  const unitPrice = lineItem?.item?.price !== undefined ? lineItem.item.price / 100 : (product?.price ?? 0);
+  const unitFromSession = lineItem?.totals.find((entry) => entry.type === "total")?.amount;
+  const unitPrice =
+    typeof unitFromSession === "number"
+      ? unitFromSession / 100 / (lineItem?.quantity || 1)
+      : undefined;
   const quantity = lineItem?.quantity ?? 1;
   const variantText = selectedVariant || product?.selectedVariant;
   const eta = (deliveryEstimate || "").replace(/^get it in\s+/i, "").trim() || "3–5 days";
 
   const busy = isSubmitting || openingPay;
-  const openedOrder = React.useRef<string | null>(null);
-
-  function askSameAddress() {
-    setConfirmOpen(true);
-  }
-
-  function confirmSameAddress() {
-    addressOk.current = true;
-    setConfirmOpen(false);
-    void handlePay();
-  }
-
-  function rejectAddress() {
-    addressOk.current = false;
-    setConfirmOpen(false);
-    onCancel?.();
-  }
+  const payStartedFor = React.useRef<string | null>(null);
 
   async function handlePay() {
-    if (!addressOk.current) {
-      askSameAddress();
+    setPayError(null);
+    if (grandTotal == null) {
+      setPayError("I'm checking the total with the merchant — I won't guess a number.");
+      onPaymentPromptHandled?.();
       return;
     }
-    setPayError(null);
     const razorpay = session?.razorpay;
     if (!razorpay) {
       await onConfirm?.();
+      onPaymentPromptHandled?.();
       return;
     }
 
@@ -138,34 +118,41 @@ export function CheckoutConfirm({
         theme: { color: "#059669" },
         remember_customer: false,
         modal: {
-          ondismiss: () => setOpeningPay(false),
+          ondismiss: () => {
+            setOpeningPay(false);
+            onPaymentPromptHandled?.();
+          },
         },
         handler: async (response: RazorpayPaymentProof) => {
           try {
             await onConfirm?.(response);
           } finally {
             setOpeningPay(false);
+            onPaymentPromptHandled?.();
           }
         },
       });
       checkout.on("payment.failed", (response: { error?: { description?: string } }) => {
-        setPayError(response.error?.description || "Payment failed. Try again.");
+        setPayError(response.error?.description || "Payment failed. Retry, or try a different method.");
         setOpeningPay(false);
+        onPaymentPromptHandled?.();
       });
       checkout.open();
     } catch (error) {
       setPayError(error instanceof Error ? error.message : "Could not open Razorpay Checkout.");
       setOpeningPay(false);
+      onPaymentPromptHandled?.();
     }
   }
 
   React.useEffect(() => {
-    const orderId = session?.razorpay?.orderId || session?.id;
-    if (!orderId || openedOrder.current === orderId) return;
-    openedOrder.current = orderId;
-    addressOk.current = false;
-    askSameAddress();
-  }, [session?.id, session?.razorpay?.orderId]);
+    const key = session?.id;
+    if (!paymentRequested || busy || !key) return;
+    if (payStartedFor.current === key) return;
+    payStartedFor.current = key;
+    void handlePay();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paymentRequested, session?.id]);
 
   return (
     <Card className="w-full rounded-2xl border border-[#e5e5e5] bg-white shadow-none">
@@ -192,19 +179,20 @@ export function CheckoutConfirm({
               <p className="truncate text-xs text-muted-foreground">{variantText}</p>
             ) : null}
             <p className="mt-1 text-xs text-muted-foreground">
-              Qty {quantity} · {currency}{unitPrice.toLocaleString("en-IN")}
+              Qty {quantity}
+              {unitPrice != null ? ` · ${currency}${unitPrice.toLocaleString("en-IN")}` : ""}
             </p>
           </div>
         </div>
 
         <div className="space-y-1 border-t border-[#ececec] pt-3 text-xs text-muted-foreground">
-          {tax > 0 ? (
+          {tax != null && tax > 0 ? (
             <div className="flex justify-between">
               <span>Tax</span>
               <span className="text-foreground">{currency}{tax.toLocaleString("en-IN")}</span>
             </div>
           ) : null}
-          {shipping > 0 ? (
+          {shipping != null && shipping > 0 ? (
             <div className="flex justify-between">
               <span>Shipping</span>
               <span className="text-foreground">{currency}{shipping.toLocaleString("en-IN")}</span>
@@ -212,7 +200,9 @@ export function CheckoutConfirm({
           ) : null}
           <div className="flex justify-between pt-1 text-sm font-semibold text-foreground">
             <span>Total</span>
-            <span>{currency}{grandTotal.toLocaleString("en-IN")}</span>
+            <span>
+              {grandTotal != null ? `${currency}${grandTotal.toLocaleString("en-IN")}` : "Checking…"}
+            </span>
           </div>
         </div>
 
@@ -261,43 +251,11 @@ export function CheckoutConfirm({
             ? "Paying…"
             : openingPay
               ? "Opening…"
-              : session?.razorpay
+              : grandTotal != null
                 ? `Pay ${currency}${grandTotal.toLocaleString("en-IN")}`
                 : "Pay"}
         </Button>
       </CardFooter>
-
-      <Dialog
-        open={confirmOpen}
-        onOpenChange={(open) => {
-          if (!open && !addressOk.current) setConfirmOpen(false);
-          else setConfirmOpen(open);
-        }}
-      >
-        <DialogContent className="max-w-sm rounded-2xl border-[#e5e5e5] p-6 shadow-lg sm:rounded-2xl">
-          <DialogHeader className="space-y-3 text-left">
-            <DialogTitle className="text-lg">Same address?</DialogTitle>
-            <DialogDescription className="text-sm leading-6 text-foreground">
-              Deliver this order to
-            </DialogDescription>
-          </DialogHeader>
-          <div className="rounded-xl bg-[#f4f4f4] px-4 py-3 text-sm leading-6 text-foreground">
-            {DEFAULT_DELIVERY_ADDRESS}
-          </div>
-          <DialogFooter className="mt-2 flex-row gap-2 sm:justify-end">
-            <Button type="button" variant="outline" className="flex-1 sm:flex-none" onClick={rejectAddress}>
-              No
-            </Button>
-            <Button
-              type="button"
-              className="flex-1 bg-black text-white hover:bg-black/85 sm:flex-none"
-              onClick={confirmSameAddress}
-            >
-              Yes, same address
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </Card>
   );
 }

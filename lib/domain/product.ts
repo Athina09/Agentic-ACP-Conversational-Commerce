@@ -41,6 +41,10 @@ export type SelectedProduct = {
   quantity: number;
 };
 
+export function isPurchasable(product: Product) {
+  return product.stock > 0 && product.price > 0;
+}
+
 export function getDefaultVariants(product: Product): Record<string, string> {
   const initial: Record<string, string> = {};
   for (const variant of product.variants ?? []) {

@@ -38,6 +38,14 @@ export function buildBusinessProfile(origin: string) {
             version: UCP_VERSION,
             spec: "https://ucp.dev/2026-04-08/specification/checkout",
             schema: "https://ucp.dev/2026-04-08/schemas/shopping/checkout.json",
+            endpoint: `${origin}/api/ucp/checkout-sessions`,
+          },
+        ],
+        "dev.ucp.shopping.discounts": [
+          {
+            version: UCP_VERSION,
+            spec: "https://ucp.dev/specs/discounts",
+            endpoint: `${origin}/api/ucp/discounts`,
           },
         ],
       },

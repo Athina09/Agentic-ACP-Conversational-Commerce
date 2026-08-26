@@ -29,14 +29,26 @@ export async function fetchServerKeyStatus() {
 }
 
 export async function postChat(body: ChatRequestBody): Promise<ChatResponseBody> {
-  const response = await fetch("/api/chat", {
-    method: "POST",
-    headers: openaiHeaders(),
-    body: JSON.stringify(body),
-  });
-  const data = (await response.json()) as ChatResponseBody;
-  if (!response.ok) {
-    throw new Error(data.error || "Could not shop that just now.");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 25_000);
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: openaiHeaders(),
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const data = (await response.json()) as ChatResponseBody;
+    if (!response.ok) {
+      throw new Error(data.error || "Could not shop that just now.");
+    }
+    return data;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Error("That took too long. Send it again?");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
   }
-  return data;
 }

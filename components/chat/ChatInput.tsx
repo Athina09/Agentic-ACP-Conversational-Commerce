@@ -46,9 +46,17 @@ export function ChatInput({
     };
   }, []);
 
+  const wasBusy = useRef(disabled);
+  useEffect(() => {
+    if (wasBusy.current && !disabled) {
+      areaRef.current?.focus();
+    }
+    wasBusy.current = disabled;
+  }, [disabled]);
+
   function submit() {
     const utterance = value.trim();
-    if (!utterance || disabled) return;
+    if (!utterance) return;
     if (listening && recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -60,6 +68,7 @@ export function ChatInput({
     onSend(utterance);
     setValue("");
     if (areaRef.current) areaRef.current.style.height = "auto";
+    requestAnimationFrame(() => areaRef.current?.focus());
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -116,7 +125,10 @@ export function ChatInput({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="relative mx-auto w-full max-w-3xl px-4 pb-3 pt-1">
+    <form
+      onSubmit={handleSubmit}
+      className="relative z-20 mx-auto w-full max-w-3xl shrink-0 bg-white px-4 pb-3 pt-1"
+    >
       <div className="pointer-events-none absolute inset-x-4 -top-8 h-8 bg-gradient-to-t from-white to-transparent" />
       <div className="flex items-end gap-1 rounded-[28px] bg-[#f4f4f4] px-2 py-2">
         <Button
@@ -134,8 +146,7 @@ export function ChatInput({
           ref={areaRef}
           rows={1}
           value={value}
-          disabled={disabled}
-          placeholder={listening ? "Listening…" : placeholder}
+          placeholder={listening ? "Listening…" : disabled ? "One sec…" : placeholder}
           aria-label="Message"
           className="max-h-36 min-h-[40px] flex-1 resize-none bg-transparent py-2 text-base leading-6 outline-none placeholder:text-[#8e8ea0]"
           onChange={(event) => {

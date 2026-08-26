@@ -5,6 +5,8 @@ import {
   wantsSameAsLastTime,
   wantsSuitPick,
   wantsToStop,
+  wantsConfirmPurchase,
+  looksLikeEnthusiasm,
 } from "@/lib/domain/chat/intents";
 import {
   isShopFollowUp,
@@ -23,6 +25,7 @@ export type UserIntent =
   | { type: "suit_pick" }
   | { type: "first_item" }
   | { type: "pay_now" }
+  | { type: "confirm_purchase" }
   | { type: "same_as_last_time" }
   | { type: "stop" }
   | { type: "history_ask" }
@@ -32,6 +35,8 @@ export function classifyIntent(utterance: string): UserIntent {
   const text = utterance.trim();
   if (wantsToStop(text)) return { type: "stop" };
   if (wantsSameAsLastTime(text)) return { type: "same_as_last_time" };
+  if (wantsConfirmPurchase(text)) return { type: "confirm_purchase" };
+  if (looksLikeEnthusiasm(text)) return { type: "chat" };
   if (wantsPayNow(text)) return { type: "pay_now" };
   if (wantsCompare(text)) return { type: "compare" };
   if (wantsFirstItem(text)) return { type: "first_item" };

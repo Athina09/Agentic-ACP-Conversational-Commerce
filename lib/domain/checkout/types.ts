@@ -22,6 +22,14 @@ export type UcpBuyer = {
   full_name?: string;
 };
 
+export type UcpShipping = {
+  name?: string;
+  address?: string;
+  city?: string;
+  postal_code?: string;
+  country?: string;
+};
+
 export type UcpLineItemInput = {
   id?: string;
   item: { id: string };
@@ -53,6 +61,7 @@ export type UcpCheckoutSession = {
   line_items: UcpLineItem[];
   totals: { type: string; amount: number }[];
   buyer?: UcpBuyer;
+  shipping?: UcpShipping;
   links: { type: string; url: string }[];
   payment: { instruments: unknown[] };
   continue_url?: string;

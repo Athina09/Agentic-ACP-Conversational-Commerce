@@ -46,7 +46,8 @@ describe("wantsRecommend", () => {
 });
 
 describe("conversation transition", () => {
-  it("moves idle to shopping_intent on a user message", () => {
-    expect(transition("idle", { type: "USER_MESSAGE", text: "hi" })).toBe("shopping_intent");
+  it("keeps taking follow-up messages after results", () => {
+    const afterResults = transition("showing_results", { type: "USER_MESSAGE", text: "black one" });
+    expect(afterResults).toBe("shopping_intent");
   });
 });

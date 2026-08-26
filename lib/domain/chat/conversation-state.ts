@@ -6,6 +6,7 @@ export type ConversationState =
   | "comparing"
   | "product_selected"
   | "checkout_started"
+  | "awaiting_confirmation"
   | "awaiting_payment"
   | "order_complete"
   | "error";
@@ -19,6 +20,7 @@ export type ConversationEvent =
   | { type: "COMPARE_OPENED" }
   | { type: "COMPARE_CLOSED" }
   | { type: "CHECKOUT_STARTED"; sessionId: string }
+  | { type: "CONFIRMATION_REQUESTED" }
   | { type: "PAYMENT_STARTED" }
   | { type: "PAYMENT_SUCCESS" }
   | { type: "PAYMENT_FAILED"; reason: string }
@@ -44,6 +46,7 @@ export function transition(state: ConversationState, event: ConversationEvent): 
     case "comparing":
       if (event.type === "PRODUCT_SELECTED") return "product_selected";
       if (event.type === "COMPARE_CLOSED") return "showing_results";
+      if (event.type === "USER_MESSAGE") return "shopping_intent";
       return state;
     case "product_selected":
       if (event.type === "CHECKOUT_STARTED") return "checkout_started";
@@ -51,12 +54,19 @@ export function transition(state: ConversationState, event: ConversationEvent): 
       if (event.type === "USER_MESSAGE") return "shopping_intent";
       return state;
     case "checkout_started":
+      if (event.type === "CONFIRMATION_REQUESTED") return "awaiting_confirmation";
       if (event.type === "PAYMENT_STARTED") return "awaiting_payment";
       if (event.type === "ORDER_CANCELLED") return "product_selected";
+      return state;
+    case "awaiting_confirmation":
+      if (event.type === "PAYMENT_STARTED") return "awaiting_payment";
+      if (event.type === "ORDER_CANCELLED") return "product_selected";
+      if (event.type === "USER_MESSAGE") return "shopping_intent";
       return state;
     case "awaiting_payment":
       if (event.type === "PAYMENT_SUCCESS") return "order_complete";
       if (event.type === "PAYMENT_FAILED") return "checkout_started";
+      if (event.type === "USER_MESSAGE") return "shopping_intent";
       return state;
     case "order_complete":
       if (event.type === "USER_MESSAGE") return "shopping_intent";
