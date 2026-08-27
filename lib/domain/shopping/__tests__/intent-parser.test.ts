@@ -35,6 +35,27 @@ describe("parseIntentHeuristic", () => {
     expect(result.brand).toBe("amul");
   });
 
+  it("treats a laptop ask as electronics, not clothing", () => {
+    const result = parseIntentHeuristic("recommend me a good laptop based on my needs");
+    expect(result.productNoun).toBe("laptop");
+    expect(result.category).toBe("electronics");
+  });
+
+  it("treats a birthday saree as an ethnic ask, not a failed search query", () => {
+    const result = parseIntentHeuristic("want a saree for my birthday");
+    expect(result.productNoun).toBe("saree");
+    expect(result.category).toBe("ethnic");
+    expect(result.searchQuery.toLowerCase()).toContain("saree");
+    expect(result.searchQuery.toLowerCase()).not.toContain("birthday");
+  });
+
+  it("corrects chiiffon and keeps saree intent", () => {
+    const result = parseIntentHeuristic("i want a chiiffon saree for a party tomorrow");
+    expect(result.productNoun).toBe("saree");
+    expect(result.searchQuery.toLowerCase()).toContain("chiffon");
+    expect(result.searchQuery.toLowerCase()).not.toContain("chiiffon");
+  });
+
   it("detects women audience from 'kurti'", () => {
     const result = parseIntentHeuristic("cotton kurti under 500");
     expect(result.audience).toBe("women");
@@ -53,6 +74,17 @@ describe("parseIntentHeuristic", () => {
   it("extracts preferred merchant 'from Amazon'", () => {
     const result = parseIntentHeuristic("shoes from Amazon");
     expect(result.preferredMerchant).toBe("Amazon");
+  });
+
+  it("corrects amazxon/alabum and treats The Smiths as an album ask", () => {
+    const result = parseIntentHeuristic("i want the smiths alabum from amazxon");
+    expect(result.preferredMerchant).toBe("Amazon");
+    expect(result.productNoun).toBe("album");
+    expect(result.category).toBe("media");
+    expect(result.searchQuery.toLowerCase()).toContain("smiths");
+    expect(result.searchQuery.toLowerCase()).toContain("album");
+    expect(result.searchQuery.toLowerCase()).not.toContain("amazxon");
+    expect(result.searchQuery.toLowerCase()).not.toContain("alabum");
   });
 
   it("handles Hindi terms: kal, aaj, sasta", () => {
@@ -82,6 +114,17 @@ describe("mergeFollowUp", () => {
     const next = parseIntentHeuristic("cotton kurti under 500");
     const merged = mergeFollowUp(previous, next, "cotton kurti under 500");
     expect(merged.productNoun).not.toBe("shoes");
+  });
+
+  it("does not keep clothing context when the shopper asks for a laptop", () => {
+    const clothing = parseIntentHeuristic("formal cotton shirt");
+    const merged = mergeFollowUp(
+      clothing,
+      parseIntentHeuristic("recommend me a good laptop based on my needs"),
+      "recommend me a good laptop based on my needs"
+    );
+    expect(merged.productNoun).toBe("laptop");
+    expect(merged.category).toBe("electronics");
   });
 
   it("drops the brand on nearby-style and recommend-again", () => {

@@ -60,6 +60,7 @@ export function transition(state: ConversationState, event: ConversationEvent): 
       return state;
     case "awaiting_confirmation":
       if (event.type === "PAYMENT_STARTED") return "awaiting_payment";
+      if (event.type === "PAYMENT_SUCCESS") return "order_complete";
       if (event.type === "ORDER_CANCELLED") return "product_selected";
       if (event.type === "USER_MESSAGE") return "shopping_intent";
       return state;

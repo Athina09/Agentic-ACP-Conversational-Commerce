@@ -72,9 +72,21 @@ function compactMessages(messages: ChatMessage[], keepLoading = false) {
   });
 }
 
+function sanitizeThread(thread: ShopThread): ShopThread {
+  return {
+    ...thread,
+    id: thread.id || newThreadId(),
+    title: thread.title || "New chat",
+    messages: Array.isArray(thread.messages) ? thread.messages : [],
+    lastPicks: Array.isArray(thread.lastPicks) ? thread.lastPicks : [],
+    updatedAt: typeof thread.updatedAt === "number" ? thread.updatedAt : Date.now(),
+  };
+}
+
 function pruneStore(store: ShopStore): ShopStore {
   const cutoff = Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000;
   const threads = [...store.threads]
+    .map(sanitizeThread)
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .filter((thread, index) => index === 0 || thread.updatedAt >= cutoff || thread.id === store.activeId)
     .slice(0, MAX_THREADS)
@@ -94,7 +106,7 @@ function pruneStore(store: ShopStore): ShopStore {
     threads: threads.length > 0 ? threads : [emptyThread()],
     profile: {
       ...store.profile,
-      lastPicks: store.profile.lastPicks.slice(0, 4),
+      lastPicks: Array.isArray(store.profile?.lastPicks) ? store.profile.lastPicks.slice(0, 4) : [],
     },
   };
 }
@@ -217,12 +229,14 @@ export function patchActiveThread(
   const lastPicks = patch.lastPicks ?? current.lastPicks;
   const previous = patch.previous ?? current.previous;
   const lastOrder = patch.lastOrder ?? store.profile.lastOrder;
+  const signals = patch.signals !== undefined ? patch.signals : current.signals;
   const updated: ShopThread = {
     ...current,
     messages,
     previous,
     lastPicks,
     lookingFor,
+    signals,
     title: threadTitleFromMessages(messages),
     updatedAt: Date.now(),
   };
@@ -250,6 +264,7 @@ export function startNewThread(store: ShopStore, personalityId?: string): ShopSt
       previous: undefined,
       lastPicks: [],
       lookingFor: undefined,
+      signals: undefined,
       title: "New chat",
       updatedAt: Date.now(),
     };

@@ -1,6 +1,7 @@
 import type { ChatMessage } from "@/lib/domain/chat/message";
 import { greetingFor, type PersonalityId } from "@/lib/domain/chat/personalities";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
+import type { TurnSignals } from "@/lib/domain/chat/signals";
 
 export type ShopPick = { id: string; name: string; price: number };
 
@@ -12,6 +13,7 @@ export type ShopThread = {
   previous?: ConstraintSet;
   lastPicks: ShopPick[];
   lookingFor?: string;
+  signals?: TurnSignals;
   updatedAt: number;
 };
 
@@ -67,7 +69,13 @@ export function hasProfileHistory(store: ShopStore) {
 }
 
 export function activeThread(store: ShopStore) {
-  return store.threads.find((thread) => thread.id === store.activeId) ?? store.threads[0];
+  const thread = store.threads.find((row) => row.id === store.activeId) ?? store.threads[0];
+  if (!thread) return emptyThread(store.lastPersonalityId || "ava");
+  return {
+    ...thread,
+    messages: Array.isArray(thread.messages) ? thread.messages : [],
+    lastPicks: Array.isArray(thread.lastPicks) ? thread.lastPicks : [],
+  };
 }
 
 export function userTurnCount(store: ShopStore) {

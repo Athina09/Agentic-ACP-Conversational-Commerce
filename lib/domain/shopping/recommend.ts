@@ -2,7 +2,6 @@ import { shoppableCandidates } from "@/lib/domain/shopping/shoppable";
 import type { Candidate } from "@/lib/domain/shopping/candidates";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
 import { daysUntil } from "@/lib/domain/shopping/delivery";
-import { formatINR } from "@/lib/domain/market";
 import { shortProductTitle } from "@/lib/domain/product-title";
 
 function itemLabel(constraints: ConstraintSet): string {
@@ -19,13 +18,21 @@ function liveOnly(candidates: Candidate[]) {
   return shoppableCandidates(candidates);
 }
 
-function styleChip(candidates: Candidate[]) {
+function styleChip(candidates: Candidate[], constraints: ConstraintSet) {
   for (const row of candidates) {
     const hit = row.product.name.match(
-      /\b(black|white|navy|pink|red|blue|green|beige|cream|chiffon|cotton|silk|lace[- ]?up|oxford|bodycon|printed)\b/i
+      /\b(black|white|navy|pink|red|blue|green|beige|cream|chiffon|cotton|silk|lace[- ]?up|oxford|loafer|bodycon|printed)\b/i
     );
-    if (hit) return `Show the ${hit[1].toLowerCase()} one`;
+    if (hit) {
+      const token = hit[1].toLowerCase();
+      if (token === "oxford" || token === "loafer") {
+        return token === "oxford" ? "Loafers vs oxfords" : "Show oxfords instead";
+      }
+      return `${token} ones`;
+    }
   }
+  const noun = constraints.productNoun;
+  if (noun === "shoes" || noun === "shoe") return "Loafers vs oxfords";
   return undefined;
 }
 
@@ -36,68 +43,78 @@ export function recommendFollowUps(
   const live = liveOnly(candidates);
   if (live.length === 0) {
     const noun = constraints.productNoun || "that";
+    const store = constraints.preferredMerchant;
     return [
-      constraints.brand ? `Show any ${noun}` : "Recommend something cheaper",
-      "Recommend a nearby style",
+      store ? `Search again on ${store}` : constraints.brand ? `Show any ${noun}` : "Something cheaper",
+      store === "Amazon" ? "Look on Flipkart instead" : "Nearby style",
       "Recommend again",
     ];
   }
 
-  const stores = Array.from(
-    new Set(live.map((row) => row.product.merchant).filter(Boolean))
-  ) as string[];
-  const cheapest = [...live].sort((a, b) => a.product.price - b.product.price)[0];
-  const fastest = [...live].sort(
-    (a, b) => (a.product.delivery_days ?? 9) - (b.product.delivery_days ?? 9)
-  )[0];
   const chips: string[] = [];
+  const style = styleChip(live, constraints);
+  if (style) chips.push(style);
 
-  if (fastest?.product.merchant) {
-    chips.push(`Need it faster from ${fastest.product.merchant}`);
-  } else if (stores[0]) {
-    chips.push(`Need it faster from ${stores[0]}`);
-  }
-
-  if (constraints.priceIntent === "around" && constraints.maxPrice) {
-    chips.push(`Closer to ${Math.round(constraints.maxPrice)}`);
-  } else if (constraints.maxPrice && constraints.maxPrice >= 200) {
-    chips.push(`Keep it under ${Math.round(constraints.maxPrice)}`);
-  } else if (cheapest && live.some((row) => row.product.price > cheapest.product.price) && cheapest.product.price >= 200) {
-    chips.push(`Keep it under ${Math.round(cheapest.product.price)}`);
+  if (constraints.maxPrice && constraints.maxPrice >= 200) {
+    chips.push(`Under ${Math.round(constraints.maxPrice)}`);
   } else {
-    chips.push("Recommend something cheaper");
+    const cheapest = [...live].sort((a, b) => a.product.price - b.product.price)[0];
+    if (cheapest && cheapest.product.price >= 500) {
+      chips.push(`Under ${Math.round(cheapest.product.price)}`);
+    } else {
+      chips.push("Something cheaper");
+    }
   }
 
-  const style = styleChip(live);
-  if (style && chips.length < 3) chips.push(style);
-  if (live.length > 1 && chips.length < 3) chips.push("Compare these");
+  const noun = constraints.productNoun || "options";
+  if (/\bshoe/.test(noun) || constraints.occasion === "interview") {
+    if (!chips.some((c) => /loafer|oxford/i.test(c))) chips.push("Loafers vs oxfords");
+  } else if (live.length > 1) {
+    chips.push(`Compare these ${noun}`);
+  }
+
+  if (constraints.preferredMerchant) {
+    chips.push(`Only from ${constraints.preferredMerchant}`);
+  } else if (live.some((row) => /amazon/i.test(row.product.merchant || ""))) {
+    chips.push("Show Amazon ones");
+  }
 
   return Array.from(new Set(chips)).slice(0, 3);
 }
 
+/** Short ChatGPT-style intro — ranking lives in the UI under the carousel. */
 export function recommendReply(constraints: ConstraintSet, candidates: Candidate[]): string {
   const live = liveOnly(candidates);
   const label = itemLabel(constraints);
   if (live.length === 0) {
-    return `Nothing purchasable matched ${label} just now. I can retry a nearby style, a later delivery window, or a slightly higher budget.`;
+    const store = constraints.preferredMerchant;
+    return store
+      ? `Nothing purchasable matched ${label} on ${store} just now. I can try another store or a nearby title.`
+      : `Nothing purchasable matched ${label} just now. I can retry a nearby style, a later delivery window, or a slightly higher budget.`;
   }
 
-  const shown = live.slice(0, 5);
-  const hero = shown.find((candidate) => candidate.suitsYou) ?? shown[0];
-  const pick = hero.product;
-  const price = formatINR(pick.price);
-  const store = pick.merchant || pick.ships_from;
-  const why = hero.suitWhy || hero.reasoning;
-  const tradeoff = hero.tradeoff ? ` Trade-off: ${hero.tradeoff}.` : "";
-  let lead = "";
   if (constraints.deliverBy) {
     const by = new Date(`${constraints.deliverBy}T00:00:00`);
     if (daysUntil(by) < 0) {
-      lead = `That date’s already passed, so I have no in-window listing to recommend. `;
+      return `That date’s already passed, so I have no in-window listing to recommend.`;
     }
   }
 
-  return `${lead}I'd go with ${shortProductTitle(pick.name)} at ${price}${
-    store ? ` from ${store}` : ""
-  } — ${why}.${tradeoff}`;
+  const occasion = constraints.occasion;
+  if (occasion === "interview") {
+    return `For interviews, go clean + simple + polished + comfortable. Here are a few solid picks:`;
+  }
+  if (occasion === "wedding" || occasion === "festive") {
+    return `Keeping it festive-ready without overcomplicating it — a few solid picks:`;
+  }
+  if (constraints.productNoun === "milk" || constraints.category === "grocery") {
+    return `Quick grocery picks that match what you asked:`;
+  }
+
+  const hero = live.find((candidate) => candidate.suitsYou) ?? live[0];
+  const why = hero.suitWhy || hero.reasoning;
+  if (why && why.length < 80) {
+    return `Here are a few solid picks — I'd start with ${shortProductTitle(hero.product.name)} (${why.toLowerCase()}).`;
+  }
+  return `Here are a few solid picks for ${label}:`;
 }

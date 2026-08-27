@@ -1,0 +1,14 @@
+import { describe, expect, it } from "vitest";
+import { pickPlatforms } from "@/lib/infrastructure/merchants/quickcommerce";
+
+const ALL = ["BlinkIt", "Zepto", "Myntra", "Flipkart", "Amazon", "Nykaa"];
+
+describe("pickPlatforms", () => {
+  it("searches only Amazon when the shopper asked for Amazon", () => {
+    expect(pickPlatforms(ALL, "smiths album", "media", "Amazon")).toEqual(["Amazon"]);
+  });
+
+  it("uses Amazon and Flipkart for albums when no store was named", () => {
+    expect(pickPlatforms(ALL, "smiths album", "media")).toEqual(["Amazon", "Flipkart"]);
+  });
+});

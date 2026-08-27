@@ -5,6 +5,7 @@ import {
   isShopFollowUp,
   wantsRecommend,
   widensShopSearch,
+  wantsLiveCatalog,
 } from "@/lib/domain/chat/history";
 import { transition } from "@/lib/domain/chat/conversation-state";
 
@@ -44,6 +45,7 @@ describe("widensShopSearch", () => {
     expect(widensShopSearch("Recommend a nearby style")).toBe(true);
     expect(widensShopSearch("Recommend again")).toBe(true);
     expect(widensShopSearch("Show any milk")).toBe(true);
+    expect(widensShopSearch("Recommend me da")).toBe(true);
     expect(widensShopSearch("Recommend something cheaper")).toBe(false);
   });
 });
@@ -52,6 +54,13 @@ describe("wantsRecommend", () => {
   it("handles typos: reccomend, recomend", () => {
     expect(wantsRecommend("reccomend shoes")).toBe(true);
     expect(wantsRecommend("recomend kurta")).toBe(true);
+  });
+});
+
+describe("wantsLiveCatalog", () => {
+  it("shops 'i want the smiths album from amazxon' instead of chatting", () => {
+    expect(wantsLiveCatalog("i want the smiths alabum from amazxon")).toBe(true);
+    expect(wantsLiveCatalog("Show vinyl records")).toBe(true);
   });
 });
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,9 +17,9 @@ import {
   formatINR,
   FREE_DELIVERY_MIN_RUPEES,
 } from "@/lib/domain/market";
-import { Check, Star, Truck, MapPin, Sparkles } from "lucide-react";
-import { TryOnModal } from "@/components/product/TryOnModal";
-import { isTryOnSupportedCategory } from "@/lib/tryon/classify-category";
+import { shortProductTitle } from "@/lib/domain/product-title";
+import { merchantVisitUrl } from "@/lib/domain/shopping/merchant-link";
+import { Check, ExternalLink, Star, Truck, MapPin } from "lucide-react";
 
 type ProductDetailModalProps = {
   product: Product | null;
@@ -28,6 +27,9 @@ type ProductDetailModalProps = {
   onOpenChange: (open: boolean) => void;
   isChosen?: boolean;
   onChoose?: (product: Product) => void;
+  /** Other live picks from the same shop turn — shown as store alternatives. */
+  relatedProducts?: Product[];
+  onSelectRelated?: (product: Product) => void;
 };
 
 export function ProductDetailModal({
@@ -36,9 +38,9 @@ export function ProductDetailModal({
   onOpenChange,
   isChosen = false,
   onChoose,
+  relatedProducts = [],
+  onSelectRelated,
 }: ProductDetailModalProps) {
-  const [tryOnOpen, setTryOnOpen] = useState(false);
-
   if (!product) return null;
 
   const off = discountPercent(product.price, product.mrp);
@@ -46,10 +48,14 @@ export function ProductDetailModal({
     ? product.eta.replace(/^in\s+/i, "")
     : deliveryDateLabel(product.delivery_days);
 
-  const canTryOn = isTryOnSupportedCategory(product.category, product.name);
+  const visitUrl = merchantVisitUrl(product);
+
+  const offers = [
+    product,
+    ...relatedProducts.filter((row) => row.id !== product.id),
+  ].slice(0, 4);
 
   return (
-    <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto p-6 sm:rounded-2xl">
           <DialogHeader className="space-y-1 text-left">
@@ -69,8 +75,7 @@ export function ProductDetailModal({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 mt-2">
-            {/* Product Image */}
+          <div className="mt-2 grid grid-cols-1 gap-6 md:grid-cols-2">
             <div className="relative aspect-square w-full overflow-hidden rounded-lg border bg-muted">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -80,15 +85,13 @@ export function ProductDetailModal({
                 className="h-full w-full object-cover"
               />
               {off > 0 ? (
-                <div className="absolute top-2 left-2 rounded-md bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">
+                <div className="absolute left-2 top-2 rounded-md bg-emerald-600 px-2 py-0.5 text-xs font-semibold text-white">
                   {off}% OFF
                 </div>
               ) : null}
             </div>
 
-            {/* Product Info & Specs */}
             <div className="space-y-4">
-              {/* Pricing */}
               <div className="space-y-1 border-b pb-3">
                 <div className="flex items-baseline gap-2">
                   <span className="text-2xl font-bold text-foreground">
@@ -103,10 +106,9 @@ export function ProductDetailModal({
                 <p className="text-xs text-muted-foreground">Inclusive of all taxes & GST</p>
               </div>
 
-              {/* Rating & Delivery */}
               <div className="space-y-2 text-xs">
                 <div className="flex items-center gap-2">
-                  <span className="flex items-center gap-1 font-semibold text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800">
+                  <span className="flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-600 dark:border-amber-800 dark:bg-amber-950/40">
                     <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
                     {product.rating.toFixed(1)}
                   </span>
@@ -115,91 +117,93 @@ export function ProductDetailModal({
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-medium">
+                <div className="flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
                   <Truck className="h-4 w-4 shrink-0" />
                   <span>{product.eta ? `Get it in ${delivery}` : `Get it ${delivery}`}</span>
                 </div>
 
-                <div className="flex items-center gap-1.5 text-muted-foreground">
-                  <MapPin className="h-4 w-4 shrink-0" />
-                  <span>Ships from {product.ships_from}</span>
-                </div>
-              </div>
-
-              {/* Badges */}
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {product.cod ? <Badge variant="outline">COD Available</Badge> : null}
-                {product.price >= FREE_DELIVERY_MIN_RUPEES ? (
-                  <Badge variant="outline">Free Delivery</Badge>
-                ) : null}
-                {product.stock > 0 ? (
-                  <Badge variant="secondary" className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                    In Stock ({product.stock} units)
-                  </Badge>
-                ) : (
-                  <Badge variant="destructive">Out of stock</Badge>
-                )}
-              </div>
-
-              {/* Description */}
-              <div className="space-y-1 border-t pt-3">
-                <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider">
-                  Description
-                </h4>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  {product.description}
-                </p>
-              </div>
-
-              {/* Occasion Tags */}
-              {product.occasion_tags && product.occasion_tags.length > 0 ? (
-                <div className="space-y-1">
-                  <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider">
-                    Occasion & Use
-                  </h4>
-                  <div className="flex flex-wrap gap-1">
-                    {product.occasion_tags.map((tag) => (
-                      <Badge key={tag} variant="outline" className="text-[10px] capitalize">
-                        {tag}
-                      </Badge>
-                    ))}
+                {product.ships_from ? (
+                  <div className="flex items-center gap-1.5 text-muted-foreground">
+                    <MapPin className="h-4 w-4 shrink-0" />
+                    <span>Ships from {product.ships_from}</span>
                   </div>
-                </div>
-              ) : null}
+                ) : null}
 
-              {/* Variants summary */}
-              {product.variants && product.variants.length > 0 ? (
-                <div className="space-y-1 border-t pt-3">
-                  <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider">
-                    Available Options
-                  </h4>
-                  {product.variants.map((v) => (
-                    <div key={v.type} className="text-xs">
-                      <span className="font-medium text-foreground capitalize">{v.type}: </span>
-                      <span className="text-muted-foreground">{v.options.join(", ")}</span>
-                    </div>
-                  ))}
+                {product.price >= FREE_DELIVERY_MIN_RUPEES ? (
+                  <p className="text-muted-foreground">Free delivery eligible</p>
+                ) : null}
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Where to buy
+                </p>
+                <div className="space-y-2">
+                  {offers.map((offer) => {
+                    const url = merchantVisitUrl(offer);
+                    const active = offer.id === product.id;
+                    return (
+                      <div
+                        key={offer.id}
+                        className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 ${
+                          active ? "border-foreground/20 bg-[#fafafa]" : "border-[#e5e5e5]"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          className="min-w-0 flex-1 text-left"
+                          onClick={() => {
+                            if (!active) onSelectRelated?.(offer);
+                          }}
+                        >
+                          <p className="truncate text-sm font-medium">
+                            {offer.merchant || offer.ships_from || "Store"}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {formatINR(offer.price)}
+                            {offer.eta ? ` · ${offer.eta.replace(/^in\s+/i, "")}` : ""}
+                            {offer.stock > 0 ? " · In stock" : " · Check stock"}
+                          </p>
+                          {!active ? (
+                            <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
+                              {shortProductTitle(offer.name, 40)}
+                            </p>
+                          ) : null}
+                        </button>
+                        <Button asChild size="sm" variant={active ? "default" : "outline"} className="shrink-0 gap-1">
+                          <a href={url} target="_blank" rel="noopener noreferrer">
+                            Visit
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {product.description ? (
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    What to know
+                  </p>
+                  <p className="text-sm leading-6 text-muted-foreground">{product.description}</p>
                 </div>
               ) : null}
             </div>
           </div>
 
-          <DialogFooter className="mt-4 border-t pt-4 flex flex-row items-center justify-between sm:justify-between gap-2">
+          <DialogFooter className="mt-4 flex flex-row items-center justify-between gap-2 border-t pt-4 sm:justify-between">
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Close
             </Button>
             <div className="flex items-center gap-2">
-              {canTryOn && (
-                <Button
-                  variant="secondary"
-                  onClick={() => setTryOnOpen(true)}
-                  className="gap-1.5 border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 font-semibold"
-                >
-                  <Sparkles className="h-4 w-4 fill-amber-400 text-amber-500" />
-                  Try On Me
-                </Button>
-              )}
-
+              <Button asChild variant="outline" className="gap-1.5">
+                <a href={visitUrl} target="_blank" rel="noopener noreferrer">
+                  Visit store
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+              </Button>
               {onChoose ? (
                 <Button
                   variant={isChosen ? "secondary" : "default"}
@@ -223,14 +227,5 @@ export function ProductDetailModal({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {canTryOn && (
-        <TryOnModal
-          product={product}
-          open={tryOnOpen}
-          onOpenChange={setTryOnOpen}
-        />
-      )}
-    </>
   );
 }

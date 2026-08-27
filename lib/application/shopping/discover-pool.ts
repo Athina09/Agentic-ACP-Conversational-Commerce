@@ -34,29 +34,29 @@ export function applyCatalogQueryOverride(
 
 export function pickLivePool(products: Product[], constraints: ConstraintSet) {
   const live = products.filter((product) => product.source === "quickcommerce" && isPurchasable(product));
-  const pool = live.length > 0 ? live : products.filter(isPurchasable);
-  const bound = keepRelevantProducts(pool, constraints);
+  const bound = keepRelevantProducts(live, constraints);
   const storeHits = constraints.preferredMerchant
-    ? (bound.length > 0 ? bound : pool).filter((product) =>
+    ? (bound.length > 0 ? bound : live).filter((product) =>
         `${product.merchant ?? ""} ${product.ships_from ?? ""}`
           .toLowerCase()
           .includes(constraints.preferredMerchant!.toLowerCase())
       )
     : [];
-  return storeHits.length > 0 ? storeHits : bound.length > 0 ? bound : pool;
+  if (storeHits.length > 0) return storeHits;
+  if (bound.length > 0) return bound;
+  return live;
 }
 
 export function filterByDelivery(live: Product[], utterance: string, constraints: ConstraintSet) {
   const deliverBy = constraints.deliverBy
     ? new Date(`${constraints.deliverBy}T00:00:00`)
     : parseDeliverByDate(utterance);
-  if (deliverBy) {
-    return live.filter((product) => arrivesBy(product, deliverBy));
-  }
-  if (constraints.maxDeliveryDays) {
-    return live.filter((product) => product.delivery_days <= constraints.maxDeliveryDays!);
-  }
-  return live;
+  const tight = deliverBy
+    ? live.filter((product) => arrivesBy(product, deliverBy))
+    : constraints.maxDeliveryDays
+      ? live.filter((product) => product.delivery_days <= constraints.maxDeliveryDays!)
+      : live;
+  return tight.length > 0 ? tight : live;
 }
 
 export function rankForUtterance(

@@ -3,9 +3,10 @@ import type { ConstraintSet } from "@/lib/domain/shopping/intent";
 import {
   BRANDS,
   FOOTWEAR_PATTERN,
+  MERCHANT_NAMES,
   NOUN_NORMALIZE,
   PRODUCT_NOUNS,
-  extractAudience as audienceFromTaxonomy,
+  fixMerchantTypos,
 } from "@/lib/domain/taxonomy";
 
 const STOPWORDS = new Set([
@@ -96,21 +97,30 @@ const STOPWORDS = new Set([
   "jiomart",
   "dmart",
   "minutes",
+  "needs",
+  "based",
+  "birthday",
 ]);
 
 const PURPOSE =
-  /\bfor\s+(?:an?\s+)?(?:job\s+)?(?:interview|panel|placement|diwali|deepavali|festive|navratri|eid|office|wedding|sangeet|college|work|puja|pooja|party)\b/gi;
+  /\bfor\s+(?:an?\s+)?(?:job\s+)?(?:interview|panel|placement|diwali|deepavali|festive|navratri|eid|office|wedding|sangeet|college|work|puja|pooja|party|birthday)\b/gi;
 
 const GENDER_TOKENS = new Set(["women", "woman", "womens", "men", "man", "mens", "ladies", "gents", "female", "male"]);
 
 const NOUN_KEYS: string[] = [...PRODUCT_NOUNS];
 
 export function fixShopTypos(utterance: string) {
-  let q = utterance
+  let q = fixMerchantTypos(utterance)
+    .replace(/\balabum\b/gi, "album")
+    .replace(/\balbumns?\b/gi, "album")
+    .replace(/\bvyni+l\b/gi, "vinyl")
     .replace(/\bloace\b/gi, "lace")
     .replace(/\breco+[aeo]*m+e*n*d\b/gi, "recommend")
     .replace(/\b(shos|shose|showes|shoee)\b/gi, "shoes")
-    .replace(/\brup+e*s+\b/gi, "rupees");
+    .replace(/\brup+e*s+\b/gi, "rupees")
+    .replace(/\bchi+ffon\b/gi, "chiffon")
+    .replace(/\bch[ie]ffon\b/gi, "chiffon")
+    .replace(/\bgeorget+e\b/gi, "georgette");
   if (
     /\bhoe\b/i.test(q) &&
     /\b(lace|laces|lace[- ]?up|office|meeting|formal|recommend|oxford|shoe|with)\b/i.test(q)
@@ -124,8 +134,11 @@ export function looksLikeFootwear(utterance: string) {
   return FOOTWEAR_PATTERN.test(fixShopTypos(utterance).toLowerCase());
 }
 
-export function extractAudience(text: string): "women" | "men" | undefined {
-  return audienceFromTaxonomy(text);
+export function extractFabric(text: string): string | undefined {
+  const match = fixShopTypos(text).toLowerCase().match(
+    /\b(chiffon|georgette|silk|cotton|linen|satin|organza|crepe|banarasi|kanjeevaram|kanjivaram)\b/
+  );
+  return match?.[1];
 }
 
 export function normalizeProductNoun(token?: string): string | undefined {
@@ -207,7 +220,7 @@ export function extractSearchQuery(utterance: string): string {
   q = q.replace(/\s+/g, " ").trim();
   const kept = q
     .split(" ")
-    .filter((token) => token && !STOPWORDS.has(token));
+    .filter((token) => token && !STOPWORDS.has(token) && !MERCHANT_NAMES[token]);
   return kept.join(" ");
 }
 

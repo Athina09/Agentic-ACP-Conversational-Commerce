@@ -9,6 +9,8 @@ import {
   resolveShopQuery,
   wantsLiveCatalog,
 } from "@/lib/domain/chat/history";
+import { INTENT_EMOTION_BLOCK } from "@/lib/application/chat/intent-emotion-prompt";
+import { behaviorNoteFromSignals, type TurnSignals } from "@/lib/domain/chat/signals";
 import { completeChat } from "@/lib/infrastructure/llm/client";
 
 export type LlmTalk = {
@@ -58,6 +60,7 @@ export async function converseWithLlm(input: {
   utterance: string;
   history: { role: string; text: string }[];
   memory?: DiscoverMemory;
+  signals?: TurnSignals;
 }): Promise<LlmTalk | null> {
   const greeting = looksLikeGreeting(input.utterance);
   const affection = looksLikeAffection(input.utterance);
@@ -79,20 +82,24 @@ export async function converseWithLlm(input: {
         input.memory?.lookingFor ? `Last shop thread was ${input.memory.lookingFor}.` : ""
       }`
     : "No extra memory.";
+  const toneNote = input.signals ? behaviorNoteFromSignals(input.signals, input.utterance) : "";
   const content = await completeChat({
     apiKey: input.apiKey,
     timeoutMs: chatting ? 8000 : 6000,
     temperature: chatting ? 0.95 : 0.7,
     maxModels: 1,
     messages: [
-      { role: "system", content: `${input.system}\n\n${memoryNote}` },
+      {
+        role: "system",
+        content: `${input.system}\n\n${INTENT_EMOTION_BLOCK}\n\n${memoryNote}${toneNote ? `\n\n${toneNote}` : ""}`,
+      },
       ...prior,
       { role: "user", content: input.utterance },
     ],
   });
   const parsed = content ? parseTalk(content) : null;
   if (!parsed) return null;
-  if (shopNow) {
+  if (shopNow || parsed.shop) {
     return {
       ...parsed,
       shop: true,

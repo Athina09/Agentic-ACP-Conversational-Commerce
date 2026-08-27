@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyCatalogQueryOverride, pickLivePool } from "@/lib/application/shopping/discover-pool";
+import { applyCatalogQueryOverride, filterByDelivery, pickLivePool } from "@/lib/application/shopping/discover-pool";
 import type { Product } from "@/lib/domain/product";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
 
@@ -33,9 +33,53 @@ const localMilk: Product = {
 };
 
 describe("pickLivePool", () => {
-  it("falls back to local grocery when quick commerce is empty", () => {
+  it("does not fall back to local grocery when quick commerce is empty", () => {
     const pool = pickLivePool([localMilk], milkAsk);
-    expect(pool.map((row) => row.id)).toEqual(["p-amul-taaza"]);
+    expect(pool).toEqual([]);
+  });
+
+  it("keeps quick commerce milk when present", () => {
+    const live: Product = {
+      ...localMilk,
+      id: "qc-blinkit-amul",
+      source: "quickcommerce",
+      merchant: "BlinkIt",
+    };
+    const pool = pickLivePool([localMilk, live], milkAsk);
+    expect(pool.map((row) => row.id)).toEqual(["qc-blinkit-amul"]);
+  });
+
+  it("does not dump local ACP Mart apparel for a laptop ask", () => {
+    const shirt: Product = {
+      ...localMilk,
+      id: "p-shirt",
+      name: "Men's Formal Cotton Shirt",
+      category: "clothing",
+      price: 999,
+      source: "local",
+      merchant: "ACP Mart India",
+    };
+    const pool = pickLivePool([shirt], {
+      rawUtterance: "recommend me a good laptop based on my needs",
+      searchQuery: "laptop",
+      productNoun: "laptop",
+      category: "electronics",
+    });
+    expect(pool).toEqual([]);
+  });
+});
+
+describe("filterByDelivery", () => {
+  it("keeps listings when nothing can make the asked window", () => {
+    const twoDay: Product = { ...localMilk, id: "p-saree", delivery_days: 2, name: "Chiffon Saree" };
+    const kept = filterByDelivery([twoDay], "party tomorrow", {
+      rawUtterance: "chiffon saree tomorrow",
+      searchQuery: "chiffon saree",
+      productNoun: "saree",
+      category: "ethnic",
+      maxDeliveryDays: 1,
+    });
+    expect(kept.map((row) => row.id)).toEqual(["p-saree"]);
   });
 });
 
