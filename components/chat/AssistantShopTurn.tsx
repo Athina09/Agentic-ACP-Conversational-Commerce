@@ -82,6 +82,7 @@ export function AssistantShopTurn({
               onPaymentPromptHandled={onPaymentPromptHandled}
               onConfirm={onConfirmCheckout}
               onCancel={onCancelCheckout}
+              onUpdateSession={commerce.onUpdateCheckoutSession}
               isSubmitting={isCheckoutLoading}
             />
           </div>
@@ -142,6 +143,7 @@ export function AssistantShopTurn({
                         }
                         onConfirm={onConfirmCheckout}
                         onCancel={onCancelCheckout}
+                        onUpdateSession={commerce.onUpdateCheckoutSession}
                         isSubmitting={isCheckoutLoading}
                       />
                     ) : isCardInCheckout && isCheckoutLoading ? (

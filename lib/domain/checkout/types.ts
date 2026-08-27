@@ -48,6 +48,9 @@ export type UcpLineItem = {
   totals: { type: string; amount: number }[];
 };
 
+import type { BudgetConstraint } from "@/lib/agent/budget-constraint";
+import type { BudgetCheckResult } from "@/lib/checkout/budget-guardrail";
+
 export type UcpCheckoutSession = {
   ucp: {
     version: string;
@@ -65,6 +68,8 @@ export type UcpCheckoutSession = {
   links: { type: string; url: string }[];
   payment: { instruments: unknown[] };
   continue_url?: string;
+  budgetConstraint?: BudgetConstraint;
+  budgetCheck?: BudgetCheckResult;
   razorpay?: {
     keyId: string;
     orderId: string;
@@ -87,4 +92,5 @@ export type RazorpayPaymentProof = {
 export type StoredCheckout = {
   session: UcpCheckoutSession;
   razorpayOrderId?: string;
+  budgetConstraint?: BudgetConstraint;
 };

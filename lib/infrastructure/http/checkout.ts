@@ -1,5 +1,6 @@
 import type { Product } from "@/lib/domain/product";
 import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/domain/checkout/types";
+import type { BudgetConstraint } from "@/lib/agent/budget-constraint";
 
 export const DEMO_BUYER = {
   email: "shopper@acpmart.in",
@@ -16,7 +17,11 @@ async function readSession(response: Response): Promise<UcpCheckoutSession> {
   return session;
 }
 
-export async function createCheckoutSession(product: Product, quantity = 1) {
+export async function createCheckoutSession(
+  product: Product,
+  quantity = 1,
+  budgetConstraint?: BudgetConstraint
+) {
   const response = await fetch("/api/ucp/checkout-sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -24,12 +29,16 @@ export async function createCheckoutSession(product: Product, quantity = 1) {
       line_items: [{ item: { id: product.id }, quantity }],
       buyer: DEMO_BUYER,
       products: [product],
+      budgetConstraint,
     }),
   });
   return readSession(response);
 }
 
-export async function createBundleCheckoutSession(items: { product: Product; quantity?: number }[]) {
+export async function createBundleCheckoutSession(
+  items: { product: Product; quantity?: number }[],
+  budgetConstraint?: BudgetConstraint
+) {
   const line_items = items.map((i) => ({
     item: { id: i.product.id },
     quantity: i.quantity ?? 1,
@@ -43,6 +52,7 @@ export async function createBundleCheckoutSession(items: { product: Product; qua
       line_items,
       buyer: DEMO_BUYER,
       products,
+      budgetConstraint,
     }),
   });
   return readSession(response);

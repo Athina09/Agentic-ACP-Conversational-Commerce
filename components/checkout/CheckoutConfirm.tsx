@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Truck, ArrowLeft, MapPin, Lock } from "lucide-react";
+import { Truck, ArrowLeft, MapPin, Lock, AlertTriangle } from "lucide-react";
 import {
   Card,
   CardHeader,
@@ -34,7 +34,6 @@ export interface CheckoutPricingProps {
 
 export const DEFAULT_DELIVERY_ADDRESS = DEFAULT_SHIPPING_ADDRESS;
 
-
 export interface CheckoutConfirmProps {
   session?: UcpCheckoutSession | null;
   paymentRequested?: boolean;
@@ -46,6 +45,7 @@ export interface CheckoutConfirmProps {
   selectedVariant?: string;
   onConfirm?: (payment?: RazorpayPaymentProof) => void | Promise<void>;
   onCancel?: () => void;
+  onUpdateSession?: (session: UcpCheckoutSession) => void;
   isSubmitting?: boolean;
 }
 
@@ -60,10 +60,16 @@ export function CheckoutConfirm({
   selectedVariant,
   onConfirm,
   onCancel,
+  onUpdateSession,
   isSubmitting = false,
 }: CheckoutConfirmProps) {
   const [payError, setPayError] = React.useState<string | null>(null);
   const [openingPay, setOpeningPay] = React.useState(false);
+  const [switchingShipping, setSwitchingShipping] = React.useState(false);
+
+  const budgetCheck = session?.budgetCheck;
+  const isOverBudget = budgetCheck ? !budgetCheck.withinBudget : false;
+
   const lineItem = session?.line_items?.[0];
   const taxObj = session?.totals?.find((t) => t.type === "tax");
   const shippingObj = session?.totals?.find((t) => t.type === "shipping");
@@ -85,10 +91,36 @@ export function CheckoutConfirm({
   const variantText = selectedVariant || product?.selectedVariant;
   const eta = (deliveryEstimate || "").replace(/^get it in\s+/i, "").trim() || "3–5 days";
 
-  const busy = isSubmitting || openingPay;
+  const busy = isSubmitting || openingPay || switchingShipping;
   const payStartedFor = React.useRef<string | null>(null);
 
+  async function handleSwitchShipping() {
+    if (!session?.id) return;
+    setSwitchingShipping(true);
+    try {
+      const res = await fetch(`/api/ucp/checkout-sessions/${session.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shipping: {
+            name: "Free Shipping",
+            address: DEFAULT_DELIVERY_ADDRESS,
+          },
+        }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        onUpdateSession?.(updated);
+      }
+    } catch (e) {
+      console.error("Failed to switch shipping option", e);
+    } finally {
+      setSwitchingShipping(false);
+    }
+  }
+
   async function handlePay() {
+    if (isOverBudget) return;
     setPayError(null);
     if (grandTotal == null) {
       setPayError("I'm checking the total with the merchant — I won't guess a number.");
@@ -147,12 +179,12 @@ export function CheckoutConfirm({
 
   React.useEffect(() => {
     const key = session?.id;
-    if (!paymentRequested || busy || !key) return;
+    if (!paymentRequested || busy || !key || isOverBudget) return;
     if (payStartedFor.current === key) return;
     payStartedFor.current = key;
     void handlePay();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paymentRequested, session?.id]);
+  }, [paymentRequested, session?.id, isOverBudget]);
 
   return (
     <Card className="w-full rounded-2xl border border-[#e5e5e5] bg-white shadow-none">
@@ -214,7 +246,6 @@ export function CheckoutConfirm({
           </div>
         )}
 
-
         <div className="space-y-1 border-t border-[#ececec] pt-3 text-xs text-muted-foreground">
           {tax != null && tax > 0 ? (
             <div className="flex justify-between">
@@ -235,6 +266,29 @@ export function CheckoutConfirm({
             </span>
           </div>
         </div>
+
+        {isOverBudget && budgetCheck ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs space-y-1.5 text-amber-900">
+            <div className="flex items-center gap-1.5 font-semibold text-amber-950">
+              <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+              <span>Budget Limit Flagged</span>
+            </div>
+            <p className="leading-relaxed">
+              Total is <span className="font-semibold">{currency}{budgetCheck.total.toLocaleString("en-IN")}</span> —{" "}
+              <span className="font-semibold text-amber-800">{currency}{budgetCheck.overage.toLocaleString("en-IN")} over</span> your{" "}
+              <span className="font-semibold">{currency}{budgetCheck.constraint.value.toLocaleString("en-IN")}</span> limit.
+            </p>
+            {budgetCheck.qualifiedShippingOption ? (
+              <p className="text-[11px] text-amber-800 font-medium">
+                Fix available: Switch to {budgetCheck.qualifiedShippingOption.name} ({currency}{budgetCheck.qualifiedShippingOption.shippingAmount}) to stay within limit.
+              </p>
+            ) : (
+              <p className="text-[11px] text-amber-800">
+                No shipping adjustment brings this under {currency}{budgetCheck.constraint.value.toLocaleString("en-IN")}. Raise limit or select another option.
+              </p>
+            )}
+          </div>
+        ) : null}
 
         <div className="space-y-1.5 text-xs text-muted-foreground">
           <p className="flex items-start gap-1.5">
@@ -257,34 +311,63 @@ export function CheckoutConfirm({
         ) : null}
       </CardContent>
 
-      <CardFooter className="flex gap-2 pt-3">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-10 flex-1 text-xs"
-          onClick={onCancel}
-          disabled={busy}
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back
-        </Button>
-        <Button
-          type="button"
-          size="lg"
-          className="h-10 flex-[2] bg-black text-sm font-medium text-white hover:bg-black/85"
-          onClick={() => void handlePay()}
-          disabled={busy}
-        >
-          <Lock className="h-3.5 w-3.5" />
-          {isSubmitting
-            ? "Paying…"
-            : openingPay
-              ? "Opening…"
-              : grandTotal != null
-                ? `Pay ${currency}${grandTotal.toLocaleString("en-IN")}`
-                : "Pay"}
-        </Button>
+      <CardFooter className="flex flex-col gap-2 pt-3">
+        {isOverBudget && budgetCheck ? (
+          <div className="flex w-full flex-col gap-2">
+            {budgetCheck.qualifiedShippingOption ? (
+              <Button
+                type="button"
+                size="sm"
+                className="w-full h-10 bg-amber-600 text-white font-medium hover:bg-amber-700 text-xs"
+                onClick={() => void handleSwitchShipping()}
+                disabled={busy}
+              >
+                Switch to {budgetCheck.qualifiedShippingOption.name} ({currency}0)
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full h-10 text-xs"
+              onClick={onCancel}
+              disabled={busy}
+            >
+              <ArrowLeft className="h-3.5 w-3.5 mr-1" />
+              Return to candidate options
+            </Button>
+          </div>
+        ) : (
+          <div className="flex w-full gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-10 flex-1 text-xs"
+              onClick={onCancel}
+              disabled={busy}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back
+            </Button>
+            <Button
+              type="button"
+              size="lg"
+              className="h-10 flex-[2] bg-black text-sm font-medium text-white hover:bg-black/85"
+              onClick={() => void handlePay()}
+              disabled={busy}
+            >
+              <Lock className="h-3.5 w-3.5" />
+              {isSubmitting
+                ? "Paying…"
+                : openingPay
+                  ? "Opening…"
+                  : grandTotal != null
+                    ? `Pay ${currency}${grandTotal.toLocaleString("en-IN")}`
+                    : "Pay"}
+            </Button>
+          </div>
+        )}
       </CardFooter>
     </Card>
   );

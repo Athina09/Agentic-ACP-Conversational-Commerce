@@ -37,6 +37,25 @@ export function checkoutRecapCopy(
     };
   }
 
+  if (session.budgetCheck && !session.budgetCheck.withinBudget) {
+    const { overage, total: totalAmount, constraint, qualifiedShippingOption } = session.budgetCheck;
+    const limitStr = formatINR(constraint.value);
+    const overageStr = formatINR(overage);
+    const totalStr = formatINR(totalAmount);
+
+    if (qualifiedShippingOption) {
+      return {
+        reply: `This comes to ${totalStr} with shipping — ${overageStr} over your ${limitStr} limit. Want ${qualifiedShippingOption.name.toLowerCase()} instead, or see other options?`,
+        followUps: [`Use ${qualifiedShippingOption.name}`, "See other options", "Cancel"],
+      };
+    }
+
+    return {
+      reply: `This comes to ${totalStr} with shipping — ${overageStr} over your ${limitStr} limit. No shipping option brings this under ${limitStr}. Would you like to raise your budget limit or see other items?`,
+      followUps: ["Raise limit", "See other items", "Cancel"],
+    };
+  }
+
   const delivery = deliveryEstimate?.replace(/^get it in\s+/i, "").trim() || "the listing estimate";
   const fail = session.messages.find((message) => message.type === "error");
   if (fail) {

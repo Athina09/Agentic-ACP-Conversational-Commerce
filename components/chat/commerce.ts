@@ -17,6 +17,7 @@ export type ChatCommerce = {
   onStartCheckout?: () => void;
   onConfirmCheckout?: (payment?: RazorpayPaymentProof) => void;
   onCancelCheckout?: () => void;
+  onUpdateCheckoutSession?: (session: UcpCheckoutSession) => void;
   onToggleCompare?: (product: Product) => void;
   onSeeDetail?: (product: Product) => void;
   onStartBundleCheckout?: (products: Product[]) => void;

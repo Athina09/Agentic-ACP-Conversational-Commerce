@@ -44,7 +44,13 @@ export function useChatController({ shop, speech, selection, compare, checkout }
 
   async function checkoutProduct(product: Product) {
     pickProduct(product);
-    await checkout.startFor(product, 1);
+    const live = shop.storeRef.current;
+    const thread = live ? activeThread(live) : null;
+    const constraintVal = thread?.previous?.maxPrice ?? live?.profile?.lastConstraints?.maxPrice;
+    const budgetConstraint = constraintVal
+      ? { type: "budget_max" as const, value: constraintVal, currency: "INR", statedAt: Date.now() }
+      : undefined;
+    await checkout.startFor(product, 1, budgetConstraint);
     dispatch({ type: "CHECKOUT_STARTED", sessionId: product.id });
     dispatch({ type: "CONFIRMATION_REQUESTED" });
   }

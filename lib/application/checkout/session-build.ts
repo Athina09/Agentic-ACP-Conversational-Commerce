@@ -6,6 +6,7 @@ import {
   type UcpCheckoutSession,
   type UcpLineItem,
   type UcpMessage,
+  type UcpShipping,
   UCP_CURRENCY,
   UCP_VERSION,
 } from "@/lib/domain/checkout/types";
@@ -53,14 +54,16 @@ export function decorateSession(
   messages: UcpMessage[],
   buyer: UcpBuyer | undefined,
   origin: string,
-  statusOverride?: UcpCheckoutSession["status"]
+  statusOverride?: UcpCheckoutSession["status"],
+  shippingInfo?: UcpShipping
 ): UcpCheckoutSession {
   const subtotal = lineItems.reduce((sum, item) => {
     const total = item.totals.find((entry) => entry.type === "total");
     return sum + (total?.amount ?? 0);
   }, 0);
   const freeDeliveryMin = rupeesToMinor(FREE_DELIVERY_MIN_RUPEES);
-  const shipping = subtotal >= freeDeliveryMin ? 0 : rupeesToMinor(STANDARD_SHIPPING_RUPEES);
+  const isFreeShipping = shippingInfo?.name?.toLowerCase().includes("free");
+  const shipping = isFreeShipping ? 0 : subtotal >= freeDeliveryMin ? 0 : rupeesToMinor(STANDARD_SHIPPING_RUPEES);
 
   const nextMessages = [...messages];
   if (!buyer?.email) {
@@ -94,6 +97,7 @@ export function decorateSession(
       { type: "total", amount: subtotal + shipping },
     ],
     buyer,
+    shipping: shippingInfo,
     links: [{ type: "terms_of_service", url: `${origin}/` }],
     payment: { instruments: [] },
     continue_url: origin,

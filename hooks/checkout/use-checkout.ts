@@ -13,6 +13,7 @@ import { activeThread, patchActiveThread } from "@/lib/infrastructure/persistenc
 import type { ShopStore } from "@/lib/domain/chat/store";
 import { nextMessageId, withoutPlaceholders } from "@/lib/domain/chat/thread-messages";
 import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/domain/checkout/types";
+import type { BudgetConstraint } from "@/lib/agent/budget-constraint";
 import { checkoutRecapCopy, orderPlacedCopy } from "@/lib/application/protocol/checkout-copy";
 
 type ShopCommit = {
@@ -40,11 +41,11 @@ export function useCheckout(shop: ShopCommit) {
     setPaymentRequested(false);
   }
 
-  async function startFor(product: Product, quantity = 1) {
+  async function startFor(product: Product, quantity = 1, budgetConstraint?: BudgetConstraint) {
     setLoading(true);
     setPaymentRequested(false);
     try {
-      const next = await createCheckoutSession(product, quantity);
+      const next = await createCheckoutSession(product, quantity, budgetConstraint);
       setSession(next);
       const copy = checkoutRecapCopy(
         next,
@@ -63,11 +64,11 @@ export function useCheckout(shop: ShopCommit) {
     }
   }
 
-  async function startBundleFor(items: { product: Product; quantity?: number }[]) {
+  async function startBundleFor(items: { product: Product; quantity?: number }[], budgetConstraint?: BudgetConstraint) {
     setLoading(true);
     setPaymentRequested(false);
     try {
-      const next = await createBundleCheckoutSession(items);
+      const next = await createBundleCheckoutSession(items, budgetConstraint);
       setSession(next);
       const copy = checkoutRecapCopy(next);
       shop.pushAssistant({ reply: copy.reply, followUps: copy.followUps });
@@ -146,6 +147,7 @@ export function useCheckout(shop: ShopCommit) {
 
   return {
     session,
+    setSession,
     loading,
     paymentRequested,
     startFor,

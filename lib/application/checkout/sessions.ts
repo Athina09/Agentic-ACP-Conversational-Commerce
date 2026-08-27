@@ -11,13 +11,16 @@ import {
   UCP_VERSION,
 } from "@/lib/domain/checkout/types";
 import { verifyRazorpaySignature } from "@/lib/infrastructure/payments/razorpay";
+import { checkBudgetCompliance } from "@/lib/checkout/budget-guardrail";
+import type { BudgetConstraint } from "@/lib/agent/budget-constraint";
 
 const store = checkoutSessionStore;
 
 export async function createCheckout(
   inputs: UcpLineItemInput[],
   buyer: UcpBuyer | undefined,
-  origin: string
+  origin: string,
+  budgetConstraint?: BudgetConstraint
 ): Promise<{ status: number; body: UcpCheckoutSession | Record<string, unknown> }> {
   const { lineItems, messages } = buildLineItems(inputs);
 
@@ -47,13 +50,26 @@ export async function createCheckout(
 
   const id = newCheckoutId("chk");
   const session = decorateSession(id, lineItems, messages, buyer, origin);
+  if (budgetConstraint) {
+    session.budgetConstraint = budgetConstraint;
+    session.budgetCheck = checkBudgetCompliance(session, budgetConstraint);
+  }
+
   const razorpayOrderId = await attachRazorpayOrder(session, buyer);
-  await store().set(id, { session, razorpayOrderId });
+  await store().set(id, { session, razorpayOrderId, budgetConstraint });
   return { status: 201, body: session };
 }
 
 export async function getCheckout(id: string) {
-  return (await store().get(id))?.session;
+  const existing = await store().get(id);
+  if (!existing) return null;
+  const session = existing.session;
+  const constraint = existing.budgetConstraint ?? session.budgetConstraint;
+  if (constraint) {
+    session.budgetConstraint = constraint;
+    session.budgetCheck = checkBudgetCompliance(session, constraint);
+  }
+  return session;
 }
 
 export async function updateCheckout(
@@ -61,7 +77,8 @@ export async function updateCheckout(
   inputs: UcpLineItemInput[] | undefined,
   buyer: UcpBuyer | undefined,
   origin: string,
-  shipping?: UcpShipping
+  shipping?: UcpShipping,
+  budgetConstraint?: BudgetConstraint
 ) {
   const existing = await store().get(id);
   if (!existing) return null;
@@ -77,10 +94,19 @@ export async function updateCheckout(
     rebuilt.lineItems,
     rebuilt.messages,
     buyer ?? existing.session.buyer,
-    origin
+    origin,
+    undefined,
+    shipping ?? existing.session.shipping
   );
   session.shipping = shipping ?? existing.session.shipping;
-  await store().set(id, { session, razorpayOrderId: existing.razorpayOrderId });
+
+  const constraint = budgetConstraint ?? existing.budgetConstraint ?? existing.session.budgetConstraint;
+  if (constraint) {
+    session.budgetConstraint = constraint;
+    session.budgetCheck = checkBudgetCompliance(session, constraint);
+  }
+
+  await store().set(id, { session, razorpayOrderId: existing.razorpayOrderId, budgetConstraint: constraint });
   return session;
 }
 

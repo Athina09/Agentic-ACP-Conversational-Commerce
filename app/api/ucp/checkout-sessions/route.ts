@@ -29,7 +29,12 @@ export async function POST(req: Request) {
       rememberProducts(products.filter((product) => product && product.id && product.name));
     }
 
-    const result = await createCheckout(body.line_items, body.buyer, requestOrigin(req));
+    const result = await createCheckout(
+      body.line_items,
+      body.buyer,
+      requestOrigin(req),
+      body.budgetConstraint
+    );
     return NextResponse.json(result.body, { status: result.status });
   } catch (error) {
     if (error instanceof ZodError) {

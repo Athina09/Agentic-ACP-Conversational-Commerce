@@ -41,6 +41,14 @@ export const checkoutCreateSchema = z.object({
     })
     .optional(),
   products: z.array(z.unknown()).optional(),
+  budgetConstraint: z
+    .object({
+      type: z.literal("budget_max"),
+      value: z.number(),
+      currency: z.string(),
+      statedAt: z.number(),
+    })
+    .optional(),
 });
 
 export const bundleRequestSchema = z.object({

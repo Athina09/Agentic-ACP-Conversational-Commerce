@@ -16,6 +16,8 @@ import { useServerLlmKey } from "@/hooks/chat/use-server-llm-key";
 import { useShopStore } from "@/hooks/chat/use-shop-store";
 import { useSpeech } from "@/hooks/chat/use-speech";
 
+import { activeThread } from "@/lib/infrastructure/persistence/shop-store";
+
 export function ChatShell() {
   const shop = useShopStore();
   const speech = useSpeech();
@@ -26,6 +28,12 @@ export function ChatShell() {
   const hasServerKey = useServerLlmKey();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const currentThread = shop.store ? activeThread(shop.store) : null;
+  const activeConstraintVal = currentThread?.previous?.maxPrice ?? shop.store?.profile?.lastConstraints?.maxPrice;
+  const activeBudgetConstraint = activeConstraintVal
+    ? { type: "budget_max" as const, value: activeConstraintVal, currency: "INR", statedAt: Date.now() }
+    : undefined;
 
   function resetThreadUi() {
     speech.stop();
@@ -113,17 +121,25 @@ export function ChatShell() {
             },
             onStartCheckout: () => {
               if (!selection.selectedProduct) return;
-              void checkout.startFor(selection.selectedProduct.product, selection.selectedProduct.quantity);
+              void checkout.startFor(
+                selection.selectedProduct.product,
+                selection.selectedProduct.quantity,
+                activeBudgetConstraint
+              );
             },
             onConfirmCheckout: async (payment) => {
               const ok = await checkout.confirm(selection.selectedProduct, payment);
               if (ok) selection.deselect();
             },
             onCancelCheckout: () => void checkout.cancel(),
+            onUpdateCheckoutSession: (sess) => checkout.setSession(sess),
             onToggleCompare: compare.toggle,
             onSeeDetail: (product) => selection.setDetailProduct(product),
             onStartBundleCheckout: (products) => {
-              void checkout.startBundleFor(products.map((product) => ({ product, quantity: 1 })));
+              void checkout.startBundleFor(
+                products.map((product) => ({ product, quantity: 1 })),
+                activeBudgetConstraint
+              );
             },
           }}
 
