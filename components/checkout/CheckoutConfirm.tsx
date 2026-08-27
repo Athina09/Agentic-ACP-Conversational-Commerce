@@ -162,28 +162,58 @@ export function CheckoutConfirm({
       </CardHeader>
 
       <CardContent className="space-y-3 pt-0 text-sm">
-        <div className="flex items-start gap-3">
-          {imageUrl ? (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={imageUrl}
-              alt={name}
-              className="h-14 w-14 rounded-lg object-cover border border-[#e5e5e5] shrink-0 bg-[#f9f9f9]"
-            />
-          ) : (
-            <div className="h-14 w-14 rounded-lg bg-[#f4f4f4] shrink-0" />
-          )}
-          <div className="min-w-0 flex-1">
-            <h4 className="truncate text-sm font-medium text-foreground">{name}</h4>
-            {variantText ? (
-              <p className="truncate text-xs text-muted-foreground">{variantText}</p>
-            ) : null}
-            <p className="mt-1 text-xs text-muted-foreground">
-              Qty {quantity}
-              {unitPrice != null ? ` · ${currency}${unitPrice.toLocaleString("en-IN")}` : ""}
-            </p>
+        {session?.line_items && session.line_items.length > 1 ? (
+          <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+            {session.line_items.map((item) => {
+              const itemTotal = item.totals.find((t) => t.type === "total")?.amount;
+              return (
+                <div key={item.id} className="flex items-center gap-2 text-xs border-b border-[#f0f0f0] pb-2 last:border-b-0 last:pb-0">
+                  {item.item.image_url ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={item.item.image_url}
+                      alt={item.item.title}
+                      className="h-10 w-10 rounded-lg object-cover border border-[#e5e5e5] shrink-0 bg-[#f9f9f9]"
+                    />
+                  ) : (
+                    <div className="h-10 w-10 rounded-lg bg-[#f4f4f4] shrink-0" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-foreground">{shortProductTitle(item.item.title)}</p>
+                    <p className="text-[11px] text-muted-foreground">Qty {item.quantity}</p>
+                  </div>
+                  {itemTotal != null && (
+                    <span className="font-semibold text-foreground">{currency}{(itemTotal / 100).toLocaleString("en-IN")}</span>
+                  )}
+                </div>
+              );
+            })}
           </div>
-        </div>
+        ) : (
+          <div className="flex items-start gap-3">
+            {imageUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={imageUrl}
+                alt={name}
+                className="h-14 w-14 rounded-lg object-cover border border-[#e5e5e5] shrink-0 bg-[#f9f9f9]"
+              />
+            ) : (
+              <div className="h-14 w-14 rounded-lg bg-[#f4f4f4] shrink-0" />
+            )}
+            <div className="min-w-0 flex-1">
+              <h4 className="truncate text-sm font-medium text-foreground">{name}</h4>
+              {variantText ? (
+                <p className="truncate text-xs text-muted-foreground">{variantText}</p>
+              ) : null}
+              <p className="mt-1 text-xs text-muted-foreground">
+                Qty {quantity}
+                {unitPrice != null ? ` · ${currency}${unitPrice.toLocaleString("en-IN")}` : ""}
+              </p>
+            </div>
+          </div>
+        )}
+
 
         <div className="space-y-1 border-t border-[#ececec] pt-3 text-xs text-muted-foreground">
           {tax != null && tax > 0 ? (

@@ -29,6 +29,26 @@ export async function createCheckoutSession(product: Product, quantity = 1) {
   return readSession(response);
 }
 
+export async function createBundleCheckoutSession(items: { product: Product; quantity?: number }[]) {
+  const line_items = items.map((i) => ({
+    item: { id: i.product.id },
+    quantity: i.quantity ?? 1,
+  }));
+  const products = items.map((i) => i.product);
+
+  const response = await fetch("/api/ucp/checkout-sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      line_items,
+      buyer: DEMO_BUYER,
+      products,
+    }),
+  });
+  return readSession(response);
+}
+
+
 export async function completeCheckoutSession(id: string, payment?: RazorpayPaymentProof) {
   const response = await fetch(`/api/ucp/checkout-sessions/${id}/complete`, {
     method: "POST",

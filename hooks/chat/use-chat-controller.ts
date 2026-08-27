@@ -213,9 +213,11 @@ export function useChatController({ shop, speech, selection, compare, checkout }
                   role: "assistant" as const,
                   constraints: data.constraints,
                   candidates,
+                  bundle: (data as { bundle?: any }).bundle,
                   reply: data.reply,
                   followUps: data.followUps,
                 }
+
               : message
           ),
         })

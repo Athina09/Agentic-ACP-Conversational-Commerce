@@ -43,5 +43,10 @@ export const checkoutCreateSchema = z.object({
   products: z.array(z.unknown()).optional(),
 });
 
+export const bundleRequestSchema = z.object({
+  utterance: z.string().min(1).max(MAX_UTTERANCE).trim(),
+});
+
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 export type DiscoverRequest = z.infer<typeof discoverRequestSchema>;
+export type BundleRequest = z.infer<typeof bundleRequestSchema>;

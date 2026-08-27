@@ -19,4 +19,6 @@ export type ChatCommerce = {
   onCancelCheckout?: () => void;
   onToggleCompare?: (product: Product) => void;
   onSeeDetail?: (product: Product) => void;
+  onStartBundleCheckout?: (products: Product[]) => void;
 };
+

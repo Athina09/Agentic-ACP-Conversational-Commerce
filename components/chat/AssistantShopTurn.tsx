@@ -4,6 +4,8 @@ import { CheckoutConfirm } from "@/components/checkout/CheckoutConfirm";
 import type { ChatCommerce } from "@/components/chat/commerce";
 import { ProductCard } from "@/components/product/ProductCard";
 import { ProductCarousel } from "@/components/product/ProductCarousel";
+import { BundleCard } from "@/components/bundle/BundleCard";
+import type { BundleResult } from "@/lib/agent/compose-bundle";
 import { Skeleton } from "@/components/ui/skeleton";
 import { shoppableCandidates } from "@/lib/domain/shopping/shoppable";
 import type { Candidate } from "@/lib/domain/shopping/candidates";
@@ -28,12 +30,14 @@ export function shortenReply(reply: string | undefined, shop: Candidate[]) {
 export function AssistantShopTurn({
   reply,
   shop,
+  bundle,
   followUps,
   commerce,
   onSuggest,
 }: {
   reply?: string;
   shop: Candidate[];
+  bundle?: BundleResult;
   followUps?: string[];
   commerce: ChatCommerce;
   onSuggest?: (utterance: string) => void;
@@ -54,6 +58,7 @@ export function AssistantShopTurn({
     onCancelCheckout,
     onToggleCompare,
     onSeeDetail,
+    onStartBundleCheckout,
   } = commerce;
   const hero = shop.find((candidate) => candidate.suitsYou);
 
@@ -63,7 +68,29 @@ export function AssistantShopTurn({
         <p className="whitespace-pre-wrap text-base leading-7 text-foreground">
           {shortenReply(reply, shop)}
         </p>
-        {shop.length > 0 ? (
+
+        {/* Render Active Checkout Session if active for bundle/item */}
+        {checkoutSession ? (
+          <div className="max-w-md">
+            <CheckoutConfirm
+              session={checkoutSession}
+              paymentRequested={paymentRequested}
+              onPaymentPromptHandled={onPaymentPromptHandled}
+              onConfirm={onConfirmCheckout}
+              onCancel={onCancelCheckout}
+              isSubmitting={isCheckoutLoading}
+            />
+          </div>
+        ) : null}
+
+        {bundle ? (
+          <BundleCard
+            bundle={bundle}
+            onCheckoutBundle={(products) => onStartBundleCheckout?.(products)}
+            isCheckoutLoading={isCheckoutLoading}
+          />
+        ) : shop.length > 0 ? (
+
           <>
             <ProductCarousel>
               {shop.map((candidate) => {

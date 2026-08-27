@@ -7,6 +7,7 @@ import {
   cancelCheckoutSession,
   completeCheckoutSession,
   createCheckoutSession,
+  createBundleCheckoutSession,
 } from "@/lib/infrastructure/http/checkout";
 import { activeThread, patchActiveThread } from "@/lib/infrastructure/persistence/shop-store";
 import type { ShopStore } from "@/lib/domain/chat/store";
@@ -61,6 +62,27 @@ export function useCheckout(shop: ShopCommit) {
       setLoading(false);
     }
   }
+
+  async function startBundleFor(items: { product: Product; quantity?: number }[]) {
+    setLoading(true);
+    setPaymentRequested(false);
+    try {
+      const next = await createBundleCheckoutSession(items);
+      setSession(next);
+      const copy = checkoutRecapCopy(next);
+      shop.pushAssistant({ reply: copy.reply, followUps: copy.followUps });
+    } catch (err: unknown) {
+      shop.pushAssistant({
+        error:
+          err instanceof Error
+            ? err.message
+            : "Bundle checkout session could not be created. Retry or try again.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }
+
 
   async function confirm(_selected: SelectedProduct | null, payment?: RazorpayPaymentProof) {
     if (!session) return false;
@@ -127,6 +149,7 @@ export function useCheckout(shop: ShopCommit) {
     loading,
     paymentRequested,
     startFor,
+    startBundleFor,
     confirm,
     cancel,
     clear,
@@ -134,3 +157,4 @@ export function useCheckout(shop: ShopCommit) {
     clearPaymentRequest,
   };
 }
+

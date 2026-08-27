@@ -122,7 +122,11 @@ export function ChatShell() {
             onCancelCheckout: () => void checkout.cancel(),
             onToggleCompare: compare.toggle,
             onSeeDetail: (product) => selection.setDetailProduct(product),
+            onStartBundleCheckout: (products) => {
+              void checkout.startBundleFor(products.map((product) => ({ product, quantity: 1 })));
+            },
           }}
+
           onClearCompare={compare.clear}
           onOpenCompare={() => compare.setIsCompareOpen(true)}
         />

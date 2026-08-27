@@ -111,11 +111,13 @@ export function ChatMessageList({
                 key={message.id}
                 reply={message.reply}
                 shop={liveCandidates(message.candidates)}
+                bundle={message.bundle}
                 followUps={message.followUps}
                 commerce={commerce}
                 onSuggest={onSuggest}
               />
             );
+
           })}
           <div ref={endRef} />
         </div>

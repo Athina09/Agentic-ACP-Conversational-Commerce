@@ -11,6 +11,9 @@ import {
 import { converseWithLlm } from "@/lib/application/chat/converse";
 import { personalityById } from "@/lib/domain/chat/personalities";
 
+import { isBundleRequest, parseBundleIntent } from "@/lib/agent/bundle-intent";
+import { composeBundle } from "@/lib/agent/compose-bundle";
+
 export type ChatOrchestrateInput = {
   utterance: string;
   personalityId?: string;
@@ -27,11 +30,30 @@ export async function orchestrateChat(input: ChatOrchestrateInput) {
   const history = asHistory(input.history);
   const memory = input.memory;
   const apiKey = input.apiKey;
+
+  if (isBundleRequest(utterance)) {
+    const bundleConstraints = parseBundleIntent(utterance);
+    if (bundleConstraints) {
+      const bundle = await composeBundle(bundleConstraints);
+      const totalStr = bundle.totalCost ? `₹${bundle.totalCost}` : "";
+      const budgetStr = bundle.budgetMax ? ` within your ₹${bundle.budgetMax} budget` : "";
+      return {
+        reply: `I put together a complete ${bundleConstraints.occasion || "custom"} set for you${budgetStr} (Total: ${totalStr}):`,
+        followUps: ["Checkout entire bundle", "Try another budget", "Show details"],
+        candidates: bundle.items.map((i) => i.candidate),
+        bundle,
+        personalityId: persona.id,
+        usedAI: true,
+      };
+    }
+  }
+
   const shouldShop =
     persona.canShop &&
     (wantsLiveCatalog(utterance) ||
       persona.alwaysShop ||
       Boolean(previous?.searchQuery && isShopFollowUp(utterance)));
+
   const catalogQuery = catalogAsk(utterance, memory, history, undefined, previous);
 
   const llm =
