@@ -11,6 +11,44 @@ import {
   UCP_VERSION,
 } from "@/lib/domain/checkout/types";
 import { verifyRazorpaySignature } from "@/lib/infrastructure/payments/razorpay";
+import { emitProtocolTrace } from "@/lib/infrastructure/protocol/trace";
+import { phaseFromUcpStatus } from "@/lib/infrastructure/protocol/phase";
+
+function sessionTracePayload(session: UcpCheckoutSession) {
+  return {
+    id: session.id,
+    status: session.status,
+    currency: session.currency,
+    line_items: session.line_items.map((item) => ({
+      id: item.id,
+      item: { id: item.item.id, title: item.item.title, price: item.item.price },
+      quantity: item.quantity,
+    })),
+    totals: session.totals,
+    buyer: session.buyer ? { email: session.buyer.email, first_name: session.buyer.first_name } : undefined,
+    ucp: {
+      version: session.ucp.version,
+      capabilities: Object.keys(session.ucp.capabilities ?? {}),
+      payment_handlers: Object.keys(session.ucp.payment_handlers ?? {}),
+    },
+    messages: session.messages,
+  };
+}
+
+function emitSessionState(session: UcpCheckoutSession, label: string, phase = phaseFromUcpStatus(session.status)) {
+  emitProtocolTrace({
+    channel: "ucp",
+    kind: "state",
+    path: `/checkout_sessions/${session.id}`,
+    label,
+    phase: phase ?? undefined,
+    payload: {
+      id: session.id,
+      status: session.status,
+      protocol: phase,
+    },
+  });
+}
 
 const store = checkoutSessionStore;
 
@@ -19,36 +57,66 @@ export async function createCheckout(
   buyer: UcpBuyer | undefined,
   origin: string
 ): Promise<{ status: number; body: UcpCheckoutSession | Record<string, unknown> }> {
+  emitProtocolTrace({
+    channel: "ucp",
+    kind: "http",
+    method: "POST",
+    path: "/checkout_sessions",
+    direction: "request",
+    phase: "AWAITING_CONFIRMATION",
+    label: "POST /checkout_sessions",
+    payload: { line_items: inputs, buyer },
+  });
   const { lineItems, messages } = buildLineItems(inputs);
 
   if (lineItems.length === 0) {
-    return {
-      status: 200,
-      body: {
-        ucp: { version: UCP_VERSION, status: "error" },
-        messages:
-          messages.length > 0
-            ? messages.map((message) => ({
-                ...message,
-                severity: "unrecoverable" as const,
-              }))
-            : [
-                {
-                  type: "error",
-                  code: "invalid",
-                  content: "No purchasable line items were provided.",
-                  severity: "unrecoverable",
-                },
-              ],
-        continue_url: origin,
-      },
+    const body = {
+      ucp: { version: UCP_VERSION, status: "error" },
+      messages:
+        messages.length > 0
+          ? messages.map((message) => ({
+              ...message,
+              severity: "unrecoverable" as const,
+            }))
+          : [
+              {
+                type: "error",
+                code: "invalid",
+                content: "No purchasable line items were provided.",
+                severity: "unrecoverable",
+              },
+            ],
+      continue_url: origin,
     };
+    emitProtocolTrace({
+      channel: "ucp",
+      kind: "http",
+      method: "POST",
+      path: "/checkout_sessions",
+      status: 200,
+      direction: "response",
+      label: "POST /checkout_sessions · error",
+      payload: body,
+    });
+    return { status: 200, body };
   }
 
   const id = newCheckoutId("chk");
   const session = decorateSession(id, lineItems, messages, buyer, origin);
   const razorpayOrderId = await attachRazorpayOrder(session, buyer);
   await store().set(id, { session, razorpayOrderId });
+  emitProtocolTrace({
+    channel: "ucp",
+    kind: "http",
+    method: "POST",
+    path: "/checkout_sessions",
+    status: 201,
+    direction: "response",
+    phase: "AWAITING_CONFIRMATION",
+    label: "POST /checkout_sessions · 201",
+    payload: sessionTracePayload(session),
+  });
+  emitSessionState(session, "AWAITING_CONFIRMATION", "AWAITING_CONFIRMATION");
   return { status: 201, body: session };
 }
 
@@ -86,6 +154,25 @@ export async function updateCheckout(
 
 export async function completeCheckout(id: string, payment?: RazorpayPaymentProof) {
   const existing = await store().get(id);
+  emitProtocolTrace({
+    channel: "ucp",
+    kind: "http",
+    method: "POST",
+    path: `/checkout_sessions/${id}/complete`,
+    direction: "request",
+    phase: existing ? "CONFIRMED" : undefined,
+    label: "POST /checkout_sessions/:id/complete",
+    payload: {
+      session_id: id,
+      payment: payment
+        ? {
+            razorpay_order_id: payment.razorpay_order_id,
+            razorpay_payment_id: payment.razorpay_payment_id,
+            razorpay_signature: payment.razorpay_signature ? "[present]" : undefined,
+          }
+        : {},
+    },
+  });
   if (!existing) return null;
 
   if (existing.session.status === "completed") {
@@ -161,6 +248,19 @@ export async function completeCheckout(id: string, payment?: RazorpayPaymentProo
     },
   ];
   await store().set(id, existing);
+  emitSessionState(existing.session, "AWAITING_CONFIRMATION → CONFIRMED", "CONFIRMED");
+  emitProtocolTrace({
+    channel: "ucp",
+    kind: "http",
+    method: "POST",
+    path: `/checkout_sessions/${id}/complete`,
+    status: 200,
+    direction: "response",
+    phase: "COMPLETED",
+    label: "POST /checkout_sessions/:id/complete · 200",
+    payload: sessionTracePayload(existing.session),
+  });
+  emitSessionState(existing.session, "CONFIRMED → COMPLETED", "COMPLETED");
   return existing.session;
 }
 
@@ -180,5 +280,15 @@ export async function cancelCheckout(id: string) {
     },
   ];
   await store().set(id, existing);
+  emitProtocolTrace({
+    channel: "ucp",
+    kind: "http",
+    method: "POST",
+    path: `/checkout_sessions/${id}/cancel`,
+    status: 200,
+    direction: "response",
+    label: "POST /checkout_sessions/:id/cancel · 200",
+    payload: sessionTracePayload(existing.session),
+  });
   return existing.session;
 }

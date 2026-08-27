@@ -100,6 +100,12 @@ export function memoryNotes(store: ShopStore | null) {
       title: thread.title,
       lookingFor: thread.lookingFor,
     })),
+    recentPicks: lastPicks.slice(0, 5).map((pick) => ({
+      id: pick.id,
+      name: pick.name,
+      price: pick.price,
+    })),
+    signals: current?.signals,
   };
 }
 

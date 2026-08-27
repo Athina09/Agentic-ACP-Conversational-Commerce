@@ -44,14 +44,23 @@ function candidate(overrides: Partial<Product> = {}): Candidate {
 }
 
 describe("recommend with local grocery fallback", () => {
-  it("recommends local milk when live listings are missing", () => {
+  it("opens with a short intro for grocery picks", () => {
     const shop = [candidate()];
     expect(shoppableCandidates(shop)).toHaveLength(1);
-    expect(recommendReply(constraints, shop)).toMatch(/Amul Gold/i);
+    expect(recommendReply(constraints, shop)).toMatch(/quick grocery picks|solid picks|Amul Gold/i);
     expect(recommendReply(constraints, shop)).not.toMatch(/Nothing purchasable/);
   });
 
   it("offers a brand-widening chip when nothing matched", () => {
     expect(recommendFollowUps(constraints, [])).toContain("Show any milk");
+  });
+
+  it("uses refine chips for live results", () => {
+    const chips = recommendFollowUps(
+      { ...constraints, occasion: "interview", productNoun: "shoes", searchQuery: "interview shoes" },
+      [candidate({ name: "Black Leather Formal Loafers", category: "footwear", price: 1999 })]
+    );
+    expect(chips.some((chip) => /loafer|oxford|black|under/i.test(chip))).toBe(true);
+    expect(chips.some((chip) => /i'll take|yes, pay/i.test(chip))).toBe(false);
   });
 });

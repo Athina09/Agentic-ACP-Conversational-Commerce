@@ -2,6 +2,7 @@ import {
   extractBrand,
   extractProductNoun,
   extractSearchQuery,
+  fixShopTypos,
   looksLikeFootwear,
   queryTokens,
 } from "@/lib/domain/shopping/search-query";
@@ -152,6 +153,20 @@ export async function parseIntent(
 
 function isFollowUp(utterance: string, next: ConstraintSet, previous: ConstraintSet): boolean {
   const text = utterance.toLowerCase();
+  if (next.productNoun && next.productNoun !== previous.productNoun) {
+    return false;
+  }
+  if (next.category && previous.category && next.category !== previous.category) {
+    return false;
+  }
+  if (
+    looksLikeFootwear(utterance) ||
+    /\b(shoes?|oxfords?|footwear|milk|kurti|kurta|saree|laptop|laptops|macbook|phone|headphones)\b/.test(
+      text
+    )
+  ) {
+    return false;
+  }
   if (
     /\b(cheaper|sasta|lower|another|more|instead|cod|first|same|again|that one|this one|those|the other|compare|pros|cons|suits me|suit me|better|faster|fastest|delivery|deliver|arrive)\b/.test(
       text
@@ -164,15 +179,6 @@ function isFollowUp(utterance: string, next: ConstraintSet, previous: Constraint
     /\b(delivery|deliver|arrive)\b/.test(text)
   ) {
     return true;
-  }
-  if (next.productNoun && previous.productNoun && next.productNoun !== previous.productNoun) {
-    return false;
-  }
-  if (next.category && previous.category && next.category !== previous.category) {
-    return false;
-  }
-  if (looksLikeFootwear(utterance) || /\b(shoes?|oxfords?|footwear|milk|kurti|kurta|saree)\b/.test(text)) {
-    return false;
   }
   if (next.brand && previous.brand && next.brand !== previous.brand) {
     return false;
@@ -256,7 +262,7 @@ export function mergeFollowUp(
 }
 
 export function parseIntentHeuristic(utterance: string): ConstraintSet {
-  utterance = sanitizeUtterance(utterance);
+  utterance = fixShopTypos(sanitizeUtterance(utterance));
   const text = utterance.toLowerCase();
   const constraints: ConstraintSet = {
     rawUtterance: utterance,

@@ -23,6 +23,8 @@ export type Product = {
   source?: "local" | "dummyjson" | "ucp" | "amazon" | "bigcommerce" | "quickcommerce";
   merchant?: string;
   brand?: string;
+  /** Direct store listing URL when available (Quick Commerce deeplink). */
+  deeplink?: string;
 };
 
 export type ProductFilters = {

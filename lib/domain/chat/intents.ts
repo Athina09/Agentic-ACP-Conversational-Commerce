@@ -39,8 +39,19 @@ export function wantsConfirmPurchase(utterance: string) {
 }
 
 export function looksLikeEnthusiasm(utterance: string) {
-  return /^(love it|nice|wow|cool|looks good|pretty|gorgeous|amazing|great)[\s!.]*$/i.test(
-    utterance.trim()
+  const text = utterance.trim();
+  if (
+    /^(love it|nice|wow|cool|looks good|pretty|gorgeous|amazing|great|perfect|omg+|yess+)[\s!.]*$/i.test(
+      text
+    )
+  ) {
+    return true;
+  }
+  if (/\b(pay|confirm|place (the )?order|checkout|buy (it|this|that)|yes,? pay)\b/i.test(text)) {
+    return false;
+  }
+  return /\b(omg+|omgg+|yess+|so good|that's perfect|thats perfect|love this|this is perfect|that's the one|thats the one)\b/i.test(
+    text
   );
 }
 

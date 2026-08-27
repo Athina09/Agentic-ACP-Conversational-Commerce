@@ -1,3 +1,5 @@
+import type { TurnSignals } from "@/lib/domain/chat/signals";
+
 export type DiscoverMemory = {
   lookingFor?: string;
   lastPicks?: string[];
@@ -21,4 +23,6 @@ export type DiscoverMemory = {
     lastAssistant?: string;
   }[];
   conversations?: { personality?: string; title: string; lookingFor?: string }[];
+  recentPicks?: { id: string; name: string; price: number }[];
+  signals?: TurnSignals;
 };

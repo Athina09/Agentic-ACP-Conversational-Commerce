@@ -20,5 +20,6 @@ describe("catalogAsk", () => {
   it("widens nearby-style and recommend-again to the product noun", () => {
     expect(catalogAsk("Recommend a nearby style", undefined, [], undefined, previous)).toBe("milk");
     expect(catalogAsk("Recommend again", undefined, [], undefined, previous)).toBe("milk");
+    expect(catalogAsk("recommend me da", undefined, [], undefined, previous)).toBe("milk");
   });
 });

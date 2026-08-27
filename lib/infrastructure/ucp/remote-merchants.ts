@@ -1,4 +1,5 @@
 import type { Product } from "@/lib/domain/product";
+import { emitProtocolTrace } from "@/lib/infrastructure/protocol/trace";
 
 export type DiscoveredMerchant = {
   origin: string;
@@ -123,6 +124,17 @@ export async function discoverConfiguredMerchants(): Promise<DiscoveredMerchant[
   return Promise.all(
     origins.map(async (origin) => {
       const profile = await fetchJson(`${origin}/.well-known/ucp`);
+      emitProtocolTrace({
+        channel: "ucp",
+        kind: "http",
+        method: "GET",
+        path: `${origin}/.well-known/ucp`,
+        status: profile ? 200 : 404,
+        direction: "response",
+        phase: "DISCOVER",
+        label: `GET ${origin}/.well-known/ucp`,
+        payload: profile ?? { error: "No /.well-known/ucp profile" },
+      });
       if (!profile) {
         return { origin, name: origin, ok: false, error: "No /.well-known/ucp profile" };
       }
@@ -150,6 +162,20 @@ export async function searchRemoteUcpMerchants(query: string): Promise<{
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 6000);
         try {
+          emitProtocolTrace({
+            channel: "ucp",
+            kind: "http",
+            method: "POST",
+            path: merchant.catalogSearch,
+            direction: "request",
+            phase: "DISCOVER",
+            label: `POST catalog.search · ${merchant.name}`,
+            payload: {
+              query,
+              context: { currency: "INR", country: "IN" },
+              pagination: { limit: 8 },
+            },
+          });
           const res = await fetch(merchant.catalogSearch!, {
             method: "POST",
             headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -168,6 +194,23 @@ export async function searchRemoteUcpMerchants(query: string): Promise<{
             : Array.isArray(posted?.items)
               ? posted.items
               : [];
+          emitProtocolTrace({
+            channel: "ucp",
+            kind: "http",
+            method: "POST",
+            path: merchant.catalogSearch,
+            status: res.status,
+            direction: "response",
+            phase: "DISCOVER",
+            label: `POST catalog.search · ${merchant.name} · ${res.status}`,
+            payload: {
+              hits: list.length,
+              products: list.slice(0, 5).map((item: unknown) => {
+                const row = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
+                return { id: row.id, title: row.title ?? row.name, price: row.price };
+              }),
+            },
+          });
           for (const item of list) {
             const product = adaptProduct(item, merchant.name, merchant.origin);
             if (product) products.push(product);

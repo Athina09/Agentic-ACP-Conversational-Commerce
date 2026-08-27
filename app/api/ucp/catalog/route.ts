@@ -1,14 +1,13 @@
 import { NextResponse } from "next/server";
-import { getProducts } from "@/lib/infrastructure/persistence/catalog";
 import { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog";
 
 export async function GET() {
-  await searchMerchantCatalog({
+  const { products, meta } = await searchMerchantCatalog({
     rawUtterance: "popular india fashion",
     searchQuery: "kurta",
     category: "ethnic",
   });
-  const items = getProducts().map((product) => ({
+  const items = products.map((product) => ({
     id: product.id,
     title: product.name,
     price: Math.round(product.price * 100),
@@ -21,10 +20,16 @@ export async function GET() {
     rating: product.rating,
     cod: product.cod,
     ships_from: product.ships_from,
+    merchant: product.merchant,
+    source: product.source,
   }));
 
   return NextResponse.json({
     ucp: { version: "2026-04-08" },
+    meta: {
+      usedQuickCommerce: meta.usedQuickCommerce,
+      quickCommerceConfigured: meta.quickCommerceConfigured,
+    },
     items,
   });
 }

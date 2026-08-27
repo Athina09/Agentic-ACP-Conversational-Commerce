@@ -1,20 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { PanelLeft } from "lucide-react";
+import { PanelLeft, Terminal } from "lucide-react";
 import { ChatInput } from "@/components/chat/ChatInput";
 import { ChatMessageList } from "@/components/chat/ChatMessageList";
 import { ChatSidebar } from "@/components/chat/ChatSidebar";
 import { SettingsDialog } from "@/components/chat/SettingsDialog";
+import { ProtocolTracePanel, type TraceLayout } from "@/components/protocol/ProtocolTracePanel";
 import { ProductCompareModal } from "@/components/product/ProductCompareModal";
 import { ProductDetailModal } from "@/components/product/ProductDetailModal";
 import { useChatController } from "@/hooks/chat/use-chat-controller";
 import { useCheckout } from "@/hooks/checkout/use-checkout";
 import { useProductCompare } from "@/hooks/product/use-product-compare";
 import { useProductSelection } from "@/hooks/product/use-product-selection";
+import { useProtocolTrace } from "@/hooks/protocol/use-protocol-trace";
 import { useServerLlmKey } from "@/hooks/chat/use-server-llm-key";
 import { useShopStore } from "@/hooks/chat/use-shop-store";
 import { useSpeech } from "@/hooks/chat/use-speech";
+import { lastShopCandidates } from "@/lib/domain/chat/thread-messages";
+import { activeThread } from "@/lib/infrastructure/persistence/shop-store";
 
 export function ChatShell() {
   const shop = useShopStore();
@@ -24,28 +28,16 @@ export function ChatShell() {
   const checkout = useCheckout(shop);
   const chat = useChatController({ shop, speech, selection, compare, checkout });
   const hasServerKey = useServerLlmKey();
+  const trace = useProtocolTrace();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [traceLayout, setTraceLayout] = useState<TraceLayout>("normal");
 
   function resetThreadUi() {
     speech.stop();
     selection.reset();
     compare.reset();
     checkout.clear();
-  }
-
-  if (!shop.store || !shop.active) {
-    return (
-      <div className="flex h-full min-h-0 flex-1 bg-white">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <header className="flex h-12 shrink-0 items-center px-3">
-            <p className="text-sm font-medium text-foreground">ACP</p>
-          </header>
-          <div className="flex-1" />
-          <div className="border-t px-3 py-3 text-sm text-muted-foreground">Ask anything</div>
-        </div>
-      </div>
-    );
   }
 
   return (
@@ -82,6 +74,25 @@ export function ChatShell() {
               {shop.persona.name}
             </p>
           </div>
+          <button
+            type="button"
+            className={`flex h-9 items-center gap-1.5 rounded-lg px-2 text-xs ${
+              trace.open
+                ? "bg-foreground text-background"
+                : "text-foreground/70 hover:bg-muted"
+            }`}
+            aria-pressed={trace.open}
+            aria-label="Toggle protocol trace"
+            onClick={() => {
+              trace.setOpen((open) => {
+                if (open) setTraceLayout("normal");
+                return !open;
+              });
+            }}
+          >
+            <Terminal className="h-4 w-4" />
+            <span className="hidden sm:inline">Trace</span>
+          </button>
         </header>
         <ChatMessageList
           messages={shop.messages}
@@ -112,14 +123,17 @@ export function ChatShell() {
               checkout.clear();
             },
             onStartCheckout: () => {
-              if (!selection.selectedProduct) return;
-              void checkout.startFor(selection.selectedProduct.product, selection.selectedProduct.quantity);
+              void chat.beginCheckout();
             },
             onConfirmCheckout: async (payment) => {
               const ok = await checkout.confirm(selection.selectedProduct, payment);
+              chat.markPayment(ok);
               if (ok) selection.deselect();
             },
-            onCancelCheckout: () => void checkout.cancel(),
+            onCancelCheckout: () => {
+              void checkout.cancel();
+              chat.markCancelled();
+            },
             onToggleCompare: compare.toggle,
             onSeeDetail: (product) => selection.setDetailProduct(product),
           }}
@@ -134,6 +148,41 @@ export function ChatShell() {
           onToggleSpeak={speech.toggle}
         />
       </div>
+      {trace.open ? (
+        <>
+          {traceLayout === "expanded" || traceLayout === "minimized" ? null : (
+            <button
+              type="button"
+              className="fixed inset-0 z-30 bg-black/30 xl:hidden"
+              aria-label="Close protocol trace"
+              onClick={() => {
+                setTraceLayout("normal");
+                trace.setOpen(false);
+              }}
+            />
+          )}
+          <div
+            className={
+              traceLayout === "minimized"
+                ? "fixed bottom-4 right-4 z-40 h-auto w-[min(calc(100vw-2rem),280px)] overflow-hidden rounded-lg border border-zinc-800 shadow-xl"
+                : traceLayout === "expanded"
+                  ? "fixed inset-3 z-40 overflow-hidden rounded-lg border border-zinc-800 shadow-2xl xl:static xl:inset-auto xl:z-0 xl:w-[min(56vw,760px)] xl:shrink-0 xl:rounded-none xl:border-0 xl:shadow-none"
+                  : "fixed inset-y-0 right-0 z-40 w-[min(100vw,420px)] xl:static xl:z-0 xl:w-[400px] xl:shrink-0"
+            }
+          >
+            <ProtocolTracePanel
+              events={trace.events}
+              layout={traceLayout}
+              onLayoutChange={setTraceLayout}
+              onClose={() => {
+                setTraceLayout("normal");
+                trace.setOpen(false);
+              }}
+              onClear={trace.clear}
+            />
+          </div>
+        </>
+      ) : null}
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} hasServerKey={hasServerKey} />
       <ProductDetailModal
         product={selection.detailProduct}
@@ -143,6 +192,12 @@ export function ChatShell() {
         }}
         isChosen={selection.selectedProduct?.productId === selection.detailProduct?.id}
         onChoose={chat.pickProduct}
+        relatedProducts={
+          shop.store
+            ? lastShopCandidates(activeThread(shop.store).messages).map((row) => row.product)
+            : []
+        }
+        onSelectRelated={(product) => selection.setDetailProduct(product)}
       />
       {compare.isCompareOpen ? (
         <ProductCompareModal

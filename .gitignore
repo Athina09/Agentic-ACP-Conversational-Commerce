@@ -34,3 +34,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# ACP Commerce virtual try-on engine
+services/tryon/.venv/
+services/tryon/data/
+services/tryon/**/__pycache__/

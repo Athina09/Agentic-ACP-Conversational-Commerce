@@ -15,7 +15,7 @@ import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/domain/chec
 import { checkoutRecapCopy, orderPlacedCopy } from "@/lib/application/protocol/checkout-copy";
 
 type ShopCommit = {
-  storeRef: MutableRefObject<ShopStore | null>;
+  storeRef: MutableRefObject<ShopStore>;
   commit: (next: ShopStore) => ShopStore;
   pushAssistant: (patch: { reply?: string; error?: string; followUps?: string[] }) => void;
 };
@@ -50,6 +50,7 @@ export function useCheckout(shop: ShopCommit) {
         product.eta ? product.eta.replace(/^in\s+/i, "") : undefined
       );
       shop.pushAssistant({ reply: copy.reply, followUps: copy.followUps });
+      return next;
     } catch (err: unknown) {
       shop.pushAssistant({
         error:
@@ -57,6 +58,7 @@ export function useCheckout(shop: ShopCommit) {
             ? err.message
             : "Checkout session could not be created. Retry or pick another item.",
       });
+      return null;
     } finally {
       setLoading(false);
     }

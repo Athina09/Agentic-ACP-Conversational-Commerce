@@ -151,3 +151,54 @@ describe("daily milk matching", () => {
     expect(result.map((row) => row.id)).toEqual(["p-live"]);
   });
 });
+
+describe("laptop matching", () => {
+  it("does not bind ACP Mart shirts when the shopper asked for a laptop", () => {
+    const shirt: Product = {
+      ...mockShoe,
+      id: "p-shirt",
+      name: "Men's Formal Cotton Shirt",
+      category: "clothing",
+      price: 999,
+      source: "local",
+      merchant: "ACP Mart India",
+    };
+    const laptop: Product = {
+      ...mockShoe,
+      id: "qc-flipkart-hp",
+      name: "HP 15s Intel Core i5 8GB RAM",
+      category: "electronics",
+      price: 42990,
+      source: "quickcommerce",
+      merchant: "Flipkart",
+      brand: "HP",
+    };
+    const constraints: ConstraintSet = {
+      rawUtterance: "recommend me a good laptop based on my needs",
+      searchQuery: "laptop",
+      productNoun: "laptop",
+      category: "electronics",
+    };
+    const result = keepRelevantProducts([shirt, laptop], constraints);
+    expect(result.map((row) => row.id)).toEqual(["qc-flipkart-hp"]);
+  });
+
+  it("does not treat a bag with a laptop sleeve as a laptop", () => {
+    const bag: Product = {
+      ...mockShoe,
+      id: "p-leather-bag",
+      name: "Leather Commuter Messenger Bag",
+      category: "accessories",
+      description: "Premium top-grain leather messenger bag with dedicated laptop sleeve.",
+      source: "local",
+      merchant: "ACP Mart India",
+    };
+    const result = keepRelevantProducts([bag], {
+      rawUtterance: "recommend me a good laptop based on my needs",
+      searchQuery: "laptop",
+      productNoun: "laptop",
+      category: "electronics",
+    });
+    expect(result).toEqual([]);
+  });
+});
