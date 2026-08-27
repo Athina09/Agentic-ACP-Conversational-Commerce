@@ -5,7 +5,9 @@ import type { ChatCommerce } from "@/components/chat/commerce";
 import { ProductCard } from "@/components/product/ProductCard";
 import { ProductCarousel } from "@/components/product/ProductCarousel";
 import { BundleCard } from "@/components/bundle/BundleCard";
+import { ReturnCard } from "@/components/returns/ReturnCard";
 import type { BundleResult } from "@/lib/agent/compose-bundle";
+import type { ReturnRequest } from "@/lib/returns/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { shoppableCandidates } from "@/lib/domain/shopping/shoppable";
 import type { Candidate } from "@/lib/domain/shopping/candidates";
@@ -31,6 +33,7 @@ export function AssistantShopTurn({
   reply,
   shop,
   bundle,
+  returnRequest,
   followUps,
   commerce,
   onSuggest,
@@ -38,6 +41,7 @@ export function AssistantShopTurn({
   reply?: string;
   shop: Candidate[];
   bundle?: BundleResult;
+  returnRequest?: ReturnRequest;
   followUps?: string[];
   commerce: ChatCommerce;
   onSuggest?: (utterance: string) => void;
@@ -83,13 +87,16 @@ export function AssistantShopTurn({
           </div>
         ) : null}
 
-        {bundle ? (
+        {returnRequest ? (
+          <ReturnCard request={returnRequest} />
+        ) : bundle ? (
           <BundleCard
             bundle={bundle}
             onCheckoutBundle={(products) => onStartBundleCheckout?.(products)}
             isCheckoutLoading={isCheckoutLoading}
           />
         ) : shop.length > 0 ? (
+
 
           <>
             <ProductCarousel>

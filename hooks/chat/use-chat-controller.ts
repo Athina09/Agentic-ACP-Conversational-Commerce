@@ -214,9 +214,11 @@ export function useChatController({ shop, speech, selection, compare, checkout }
                   constraints: data.constraints,
                   candidates,
                   bundle: (data as { bundle?: any }).bundle,
+                  returnRequest: (data as { returnRequest?: any }).returnRequest,
                   reply: data.reply,
                   followUps: data.followUps,
                 }
+
 
               : message
           ),

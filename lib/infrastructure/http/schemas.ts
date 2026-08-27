@@ -47,6 +47,22 @@ export const bundleRequestSchema = z.object({
   utterance: z.string().min(1).max(MAX_UTTERANCE).trim(),
 });
 
+export const returnCreateSchema = z.object({
+  orderId: z.string().min(1),
+  itemId: z.string().optional(),
+  reason: z.string().min(1),
+  type: z.enum(["return", "exchange"]).default("return"),
+  exchangeDetails: z
+    .object({
+      desiredSize: z.string().optional(),
+      desiredColor: z.string().optional(),
+      desiredVariant: z.string().optional(),
+    })
+    .optional(),
+});
+
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 export type DiscoverRequest = z.infer<typeof discoverRequestSchema>;
 export type BundleRequest = z.infer<typeof bundleRequestSchema>;
+export type ReturnCreateRequest = z.infer<typeof returnCreateSchema>;
+
