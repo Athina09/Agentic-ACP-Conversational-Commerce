@@ -3,11 +3,19 @@ import type { Product } from "@/lib/domain/product";
 import { keepRelevantProducts } from "@/lib/domain/shopping/bind-intent";
 import { catalogSearchQuery, extractFabric } from "@/lib/domain/shopping/search-query";
 import { PLATFORM_CATEGORY } from "@/lib/domain/taxonomy";
-import { ttlGet, ttlSet } from "@/lib/infrastructure/cache/ttl";
+import { ttlEntry, ttlSet } from "@/lib/infrastructure/cache/ttl";
 import { quickCommerceListingUrl } from "@/lib/domain/shopping/merchant-link";
 import { emitProtocolTrace } from "@/lib/infrastructure/protocol/trace";
 
 const GROUP_SEARCH = "https://api.quickcommerceapi.com/v1/groupsearch";
+
+/** Thrown when the upstream times out / errors, as opposed to answering empty. */
+class QcUpstreamError extends Error {
+  constructor() {
+    super("quickcommerce upstream unavailable");
+    this.name = "QcUpstreamError";
+  }
+}
 
 export const QUICKCOMMERCE_PLATFORMS = [
   "BlinkIt",
@@ -127,7 +135,7 @@ function mapProduct(
     brand,
     deeplink:
       raw.deeplink?.trim() ||
-      quickCommerceListingUrl(platform, id) ||
+      quickCommerceListingUrl(platform, id, titled) ||
       undefined,
   };
 }
@@ -138,9 +146,40 @@ const ELECTRONICS = ["Flipkart", "Amazon"];
 const BEAUTY = ["Nykaa", "Amazon", "Flipkart"];
 const MEDIA = ["Amazon", "Flipkart"];
 const MAX_GROUP_PLATFORMS = 2;
-const SEARCH_TIMEOUT_MS = 3500;
-const CACHE_TTL_MS = 90_000;
+// The Quick Commerce API answers in ~3–4s for a clean keyword query but
+// regularly needs 7–8s for a multi-word query or a two-platform group search.
+// The old 6.5s ceiling aborted those mid-flight and returned nothing; the client
+// budget is 25s and only one query round runs, so 9s is safe headroom.
+const SEARCH_TIMEOUT_MS = 9000;
+// Once one platform has come back with results, wait only this long for the
+// slower one before returning what we have (it keeps filling the cache).
+const PARTIAL_DEADLINE_MS = 1200;
+// Fresh window. Stale entries keep serving instantly (see ttlEntry) while a
+// background refresh runs, so a longer window here is invisible to users.
+const CACHE_TTL_MS = 10 * 60_000;
+// Empty results are cached this long so a repeated dead-end query returns
+// instantly instead of re-hitting the slow upstream.
+const NEGATIVE_TTL_MS = 90_000;
 const MAX_QUERIES = 2;
+
+/** De-dupes concurrent identical searches onto a single upstream call. */
+const inflight = new Map<string, Promise<Product[]>>();
+
+function dedupe(key: string, run: () => Promise<Product[]>): Promise<Product[]> {
+  const existing = inflight.get(key);
+  if (existing) return existing;
+  const promise = run().finally(() => inflight.delete(key));
+  inflight.set(key, promise);
+  return promise;
+}
+
+function refreshInBackground(key: string, run: () => Promise<Product[]>): void {
+  if (inflight.has(key)) return;
+  const promise = run()
+    .catch(() => [] as Product[])
+    .finally(() => inflight.delete(key));
+  inflight.set(key, promise);
+}
 
 function spokenNoun(constraints: ConstraintSet): string | undefined {
   const raw = constraints.rawUtterance.toLowerCase();
@@ -247,53 +286,95 @@ export async function searchQuickCommerceCatalog(
   const queries = liveQueries(parsed).slice(0, MAX_QUERIES);
   if (queries.length === 0) return [];
 
-  const platforms = pickPlatforms(
+  const narrowPlatforms = pickPlatforms(
     creds.platforms,
     queries[0],
     parsed.category,
     parsed.preferredMerchant
   );
+  const widePlatforms = pickPlatforms(creds.platforms, queries[0], parsed.category);
+  // One combined platform set instead of a sequential "asked store, then widen"
+  // fallback — that doubled (or quadrupled) latency and tripped the 25s client
+  // timeout. The asked store's platforms go first; the ranker soft-prefers it.
+  const searchSet = parsed.preferredMerchant
+    ? Array.from(new Set([...narrowPlatforms, ...widePlatforms])).slice(0, MAX_GROUP_PLATFORMS)
+    : narrowPlatforms;
 
-  const cacheKey = `qc:v2:${creds.pincode}:${platforms.join(",")}:${queries.join("|")}`;
-  const cached = ttlGet<Product[]>(cacheKey);
-  if (cached && cached.length > 0) {
-    emitProtocolTrace({
-      channel: "acp",
-      kind: "http",
-      method: "GET",
-      path: "/v1/groupsearch",
-      status: 200,
-      direction: "response",
-      phase: "DISCOVER",
-      label: `catalog.search · ${platforms.join(" + ")}`,
-      payload: {
-        query: queries[0],
-        platforms,
-        cached: true,
-        hits: cached.length,
-        merchants: Array.from(new Set(cached.map((product) => product.merchant).filter(Boolean))),
-      },
-    });
-    return cached;
+  const cacheKey = `qc:v3:${creds.pincode}:${searchSet.join(",")}:${queries.join("|")}`;
+  const activeCreds: NonNullable<ReturnType<typeof credentials>> = {
+    ...creds,
+    platforms: searchSet,
+  };
+  const groceryOnly = searchSet.every((platform) => GROCERY.includes(platform));
+
+  function fetchQuery(query: string): Promise<Product[]> {
+    return groceryOnly
+      ? groupSearch(activeCreds, query, parsed.category)
+      : searchPlatforms(activeCreds, query, parsed.category);
   }
 
-  const activeCreds: NonNullable<ReturnType<typeof credentials>> = { ...creds, platforms };
-
-  async function fetchQuery(query: string): Promise<Product[]> {
-    const groceryOnly = platforms.every((platform) => GROCERY.includes(platform));
-    if (groceryOnly) {
-      return groupSearch(activeCreds, query, parsed.category);
+  const runSearch = async (): Promise<Product[]> => {
+    // Fire every query variant at once rather than one-after-another.
+    let anySucceeded = false;
+    let anyFailed = false;
+    const rounds = await Promise.all(
+      queries.map((query) =>
+        fetchQuery(query)
+          .then((rows) => {
+            anySucceeded = true;
+            return rows;
+          })
+          .catch(() => {
+            anyFailed = true;
+            return [] as Product[];
+          })
+      )
+    );
+    const seen = new Set<string>();
+    const fetched: Product[] = [];
+    for (const product of rounds.flat()) {
+      if (seen.has(product.id)) continue;
+      seen.add(product.id);
+      fetched.push(product);
     }
-    return searchPlatforms(activeCreds, query, parsed.category);
+    const relevant = keepRelevantProducts(fetched, parsed);
+    const result = relevant.length > 0 ? relevant : fetched;
+    if (result.length > 0) {
+      ttlSet(cacheKey, result, CACHE_TTL_MS);
+    } else if (anySucceeded && !anyFailed) {
+      // Upstream genuinely answered empty — cache the dead end briefly so a
+      // repeated query returns instantly instead of re-hitting the slow API.
+      ttlSet(cacheKey, result, NEGATIVE_TTL_MS);
+    }
+    // else: every variant timed out / errored — don't cache the emptiness, so
+    // the shopper's next try actually reaches the store again.
+    traceSearch(searchSet, queries[0], result);
+    return result;
+  };
+
+  // Stale-while-revalidate: serve the last good result instantly and refresh in
+  // the background when it has gone stale.
+  const entry = ttlEntry<Product[]>(cacheKey);
+  if (entry && entry.value.length > 0) {
+    traceSearch(searchSet, queries[0], entry.value, entry.fresh ? "cache" : "stale");
+    if (!entry.fresh) refreshInBackground(cacheKey, runSearch);
+    return entry.value;
+  }
+  if (entry?.fresh && entry.value.length === 0) {
+    // Fresh negative cache — don't re-hit the upstream for a known-empty query.
+    traceSearch(searchSet, queries[0], [], "cache");
+    return [];
   }
 
-  let fetched = await fetchQuery(queries[0]);
-  if (fetched.length === 0 && queries[1]) {
-    fetched = await fetchQuery(queries[1]);
-  }
-  const relevant = keepRelevantProducts(fetched, parsed);
-  const result = relevant.length > 0 ? relevant : fetched;
-  if (result.length > 0) ttlSet(cacheKey, result, CACHE_TTL_MS);
+  return dedupe(cacheKey, runSearch);
+}
+
+function traceSearch(
+  platforms: string[],
+  query: string,
+  result: Product[],
+  mode: "live" | "cache" | "stale" = "live"
+): void {
   emitProtocolTrace({
     channel: "acp",
     kind: "http",
@@ -304,8 +385,9 @@ export async function searchQuickCommerceCatalog(
     phase: "DISCOVER",
     label: `catalog.search · ${platforms.join(" + ")}`,
     payload: {
-      query: queries[0],
+      query,
       platforms,
+      ...(mode === "live" ? {} : { cached: true, stale: mode === "stale" }),
       hits: result.length,
       merchants: Array.from(new Set(result.map((product) => product.merchant).filter(Boolean))),
       products: result.slice(0, 6).map((product) => ({
@@ -316,7 +398,6 @@ export async function searchQuickCommerceCatalog(
       })),
     },
   });
-  return result;
 }
 
 async function groupSearch(
@@ -343,6 +424,10 @@ async function groupSearch(
   }
 
   const payload = await fetchJson(url, headers, SEARCH_TIMEOUT_MS);
+  // fetchJson returns null for a timeout / network error / non-JSON proxy page.
+  // Surface that as a throw so the caller can tell "upstream hiccup" apart from
+  // "upstream answered, nothing in stock" and skip poisoning the cache.
+  if (!payload) throw new QcUpstreamError();
   const results = payload?.data && typeof payload.data === "object"
     ? (payload.data as { results?: Record<string, QcProduct[]> }).results
     : undefined;
@@ -366,10 +451,40 @@ async function searchPlatforms(
   category?: string
 ): Promise<Product[]> {
   const platforms = creds.platforms.slice(0, MAX_GROUP_PLATFORMS);
-  const batches = await Promise.all(
-    platforms.map((platform) => singleSearch({ ...creds, platforms: [platform] }, q, category))
-  );
-  return batches.flat();
+  if (platforms.length <= 1) {
+    return platforms.length === 1
+      ? singleSearch({ ...creds, platforms: [platforms[0]] }, q, category)
+      : [];
+  }
+
+  const collected: Product[][] = platforms.map(() => []);
+  return new Promise<Product[]>((resolve) => {
+    let done = false;
+    let settled = 0;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(deadline);
+      resolve(collected.flat());
+    };
+    // If one platform hangs, return what the other gave us once the deadline
+    // passes instead of blocking on the slow one for the full timeout.
+    const deadline = setTimeout(() => {
+      if (collected.some((rows) => rows.length > 0)) finish();
+    }, PARTIAL_DEADLINE_MS);
+
+    platforms.forEach((platform, i) => {
+      singleSearch({ ...creds, platforms: [platform] }, q, category)
+        .then((rows) => {
+          collected[i] = rows;
+        })
+        .catch(() => {})
+        .finally(() => {
+          settled += 1;
+          if (settled === platforms.length) finish();
+        });
+    });
+  });
 }
 
 async function singleSearch(
@@ -409,12 +524,26 @@ async function fetchJson(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { headers, cache: "no-store", signal: controller.signal });
+    const res = await fetch(url, {
+      headers,
+      cache: "no-store",
+      keepalive: true,
+      signal: controller.signal,
+    });
     if (!res.ok) {
       console.warn("QuickCommerce request failed", url.pathname, res.status);
       return null;
     }
-    return (await res.json()) as Record<string, unknown>;
+    // The corporate proxy can answer 200 with an HTML challenge/interstitial
+    // page. Treat anything that isn't JSON as an empty result instead of
+    // letting res.json() throw an "Unexpected token '<'" SyntaxError.
+    const text = await res.text();
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("json") && !/^\s*[[{]/.test(text)) {
+      console.warn("QuickCommerce returned non-JSON", url.pathname, contentType || "unknown");
+      return null;
+    }
+    return JSON.parse(text) as Record<string, unknown>;
   } catch (error) {
     console.warn("QuickCommerce request error", url.pathname, error);
     return null;

@@ -163,8 +163,8 @@ export function FittingRoomApp() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[minmax(0,300px)_1fr] lg:gap-10 lg:py-10">
-        <aside className="lg:sticky lg:top-16 lg:self-start">
+      <main className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(320px,420px)_minmax(0,1fr)] lg:gap-10 lg:py-10">
+        <aside className="min-w-0 lg:sticky lg:top-16 lg:self-start">
           <FittingRoom selected={selected} />
         </aside>
 
@@ -173,7 +173,7 @@ export function FittingRoomApp() {
             <div>
               <h2 className="text-sm font-medium tracking-tight">The rack</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Tap a piece to open its product page
+                Tap a piece to try it on
               </p>
             </div>
 
@@ -253,7 +253,11 @@ export function FittingRoomApp() {
             </div>
           ) : (
             <div className={cn(loading && "opacity-60 transition-opacity")}>
-              <ProductRail products={products} selectedId={selected?.id ?? null} />
+              <ProductRail
+                products={products}
+                selectedId={selected?.id ?? null}
+                onSelect={setSelected}
+              />
             </div>
           )}
         </section>

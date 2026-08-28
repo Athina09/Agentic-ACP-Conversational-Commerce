@@ -16,7 +16,7 @@ function geminiModels() {
   const preferred = process.env.GEMINI_MODEL?.trim();
   return Array.from(
     new Set(
-      [preferred, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"].filter(
+      [preferred, "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-pro"].filter(
         (item): item is string => Boolean(item)
       )
     )
@@ -29,10 +29,13 @@ function grokFastModels() {
 }
 
 function geminiFastModels() {
+  // gemini-2.5-flash-lite / gemini-2.0-flash return 404 "no longer available to
+  // new users" on current API keys. gemini-2.5-flash is the working default;
+  // set GEMINI_FAST_MODEL to opt into a newer lite model when the key has it.
   const preferred = process.env.GEMINI_FAST_MODEL?.trim();
   return Array.from(
     new Set(
-      [preferred, "gemini-2.5-flash-lite", "gemini-2.0-flash"].filter(
+      [preferred, "gemini-2.5-flash", "gemini-flash-latest"].filter(
         (item): item is string => Boolean(item)
       )
     )

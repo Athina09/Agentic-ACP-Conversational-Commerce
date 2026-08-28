@@ -1,7 +1,7 @@
 import type { Product } from "@/lib/domain/product";
 
 /** Build a direct listing URL from Quick Commerce platform + SKU when API omits deeplink. */
-export function quickCommerceListingUrl(platform: string, sku: string): string | null {
+export function quickCommerceListingUrl(platform: string, sku: string, name?: string): string | null {
   const id = sku.trim();
   if (!id) return null;
   const p = platform.trim();
@@ -10,6 +10,10 @@ export function quickCommerceListingUrl(platform: string, sku: string): string |
     return `https://www.amazon.in/dp/${encodeURIComponent(id)}`;
   }
   if (p === "Flipkart" || p === "Minutes") {
+    // The aggregator's SKU rarely matches Flipkart's own pid, so a guessed
+    // /p/-?pid= link often 404s. Search-by-name always resolves to a live page.
+    const query = name?.trim();
+    if (query) return `https://www.flipkart.com/search?q=${encodeURIComponent(query)}`;
     return `https://www.flipkart.com/p/-?pid=${encodeURIComponent(id)}`;
   }
   return null;
@@ -18,7 +22,7 @@ export function quickCommerceListingUrl(platform: string, sku: string): string |
 function listingFromProductId(product: Product): string | null {
   const match = product.id.match(/^qc-([^-]+)-(.+)$/);
   if (!match) return null;
-  return quickCommerceListingUrl(match[1], match[2]);
+  return quickCommerceListingUrl(match[1], match[2], product.name);
 }
 
 /** Direct store product page — never a search page when we know the listing id. */
