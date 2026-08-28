@@ -6,6 +6,7 @@ export type { ConstraintSet } from "@/lib/domain/shopping/intent";
 export { parseIntentHeuristic, parseBudget, mergeFollowUp } from "@/lib/domain/shopping/intent";
 export type { Candidate } from "@/lib/domain/shopping/candidates";
 export type { DiscoverMemory } from "@/lib/domain/shopping/memory";
+export type { TurnSignals } from "@/lib/domain/chat/signals";
 export type { UcpCheckoutSession, UcpShipping } from "@/lib/domain/checkout/types";
 export type { ShopStore, ShopThread } from "@/lib/domain/chat/store";
 export { inferCategory, extractMerchant } from "@/lib/domain/taxonomy";

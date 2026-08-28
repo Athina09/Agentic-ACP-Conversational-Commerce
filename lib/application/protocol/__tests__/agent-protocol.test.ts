@@ -60,6 +60,8 @@ describe("purchase confirmation", () => {
     expect(classifyIntent("love it").type).toBe("chat");
     expect(classifyIntent("looks good").type).toBe("chat");
     expect(classifyIntent("wow").type).toBe("chat");
+    expect(classifyIntent("omg yes that's perfect").type).toBe("chat");
+    expect(classifyIntent("that's the one").type).toBe("chat");
   });
 
   it("keeps buy language as pay_now, not silent complete", () => {

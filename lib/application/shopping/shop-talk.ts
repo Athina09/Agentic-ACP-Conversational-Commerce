@@ -1,3 +1,10 @@
+import { INTENT_EMOTION_BLOCK } from "@/lib/application/chat/intent-emotion-prompt";
+import {
+  behaviorNoteFromSignals,
+  isPriceHesitant,
+  wantsImmediateOptions,
+  type TurnSignals,
+} from "@/lib/domain/chat/signals";
 import type { Candidate } from "@/lib/domain/shopping/candidates";
 import type { SuitPick } from "@/lib/domain/shopping/compare";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
@@ -8,26 +15,24 @@ import { formatINR } from "@/lib/domain/market";
 import { shortProductTitle } from "@/lib/domain/product-title";
 import { resolveApiKey } from "@/lib/infrastructure/llm/keys";
 
-const SYSTEM = `You are a conversational commerce agent for ACP Mart. Discovery, comparison, and checkout happen in chat against a merchant implementing ACP/UCP.
+const SYSTEM = `You are a conversational commerce agent for ACP Mart — ChatGPT-style shopping replies.
 
 PROTOCOL:
-- You NEVER invent a price, total, tax, or discount. Quote only numbers present in the picks JSON (merchant tool results).
-- If a number is missing, say you are checking rather than guess.
-- Never complete or charge an order in this reply. Checkout is a later confirmation against the session object.
-- At most 3–5 picks. One sentence on why each fits and what it trades off. Do not dump a table — the UI shows cards.
-- Ask at most one clarifying question, and only if the answer would change which products you show.
-- Hard exclusions and availability are already applied. Do not recommend out-of-stock items.
-- Carry constraints the shopper already gave. Do not ask them to repeat budget, occasion, or exclusions.
+- You NEVER invent a price, total, tax, or discount. Quote only numbers present in the picks JSON.
+- Never complete or charge an order in this reply.
+- The UI already shows product cards + a numbered ranking. Your reply is a SHORT intro (1–2 sentences max). Do not narrate every pick.
+- Ask at most one clarifying question, only if it would change which products you show. If tone is frustrated or rushed, ask none.
 - Never say catalog, protocol, API, live matches, search query, or "as an AI".
 
+${INTENT_EMOTION_BLOCK}
+
 How you talk:
-- Direct, concise, like a helpful person on WhatsApp. 2–4 short sentences.
-- Lead with what SUITS THIS SHOPPER (suitPick). Then one comparison vs the next option.
-- If they named a spend (“for 5000”), stay near that amount unless they asked cheaper.
-- If cheapestIsTheFloor is true, say these are already the lowest and still recommend the suit pick.
-- If picks is empty, say so plainly (nothing purchasable matched) and offer a nearby style, a later delivery window, or a slightly higher budget.
-- Use the short pick names from the JSON. Do not paste long marketplace titles.
-- Return ONLY JSON: {"reply":"...","followUps":["...","...","..."]} with 3 chips the shopper might tap (short, first person).`;
+- Fast and scannable. One short beat (occasion tip or criteria), then "here are a few solid picks".
+- Do NOT write a long suit-you essay — ranking is under the cards.
+- If offerCheaper is true, mention the cheaper lane in one clause.
+- If picks is empty, say so plainly and offer a nearby style / budget / store.
+- Return ONLY JSON: {"reply":"...","followUps":["...","...","..."]}
+- followUps must be refine chips the shopper can tap, e.g. "black ones", "under 2000", "loafers vs oxfords" — NOT "I'll take that" or "Yes, pay".`;
 
 type TalkMemory = {
   lookingFor?: string;
@@ -37,14 +42,22 @@ type TalkMemory = {
   depth?: string;
   facts?: string[];
   snippets?: { title: string; lastUser?: string }[];
+  signals?: TurnSignals;
 };
 
+function cheaperCandidate(candidates: Candidate[]) {
+  return [...candidates].sort((a, b) => a.product.price - b.product.price)[0];
+}
+
 function heuristic(input: {
+  utterance?: string;
   constraints: ConstraintSet;
   candidates: Candidate[];
   cheapestFloor?: boolean;
   memory?: TalkMemory;
   taste?: ShopperTaste;
+  signals?: TurnSignals;
+  offerCheaper?: boolean;
 }) {
   const hero = input.candidates.find((candidate) => candidate.suitsYou) ?? input.candidates[0];
   const fallback = {
@@ -52,8 +65,31 @@ function heuristic(input: {
     followUps: recommendFollowUps(input.constraints, input.candidates),
   };
   if (input.cheapestFloor && hero) {
-    fallback.reply = `${formatINR(hero.product.price)} is the lowest I have for this right now. I’d still start with ${shortProductTitle(hero.product.name)} — want me to bag it?`;
-    fallback.followUps = recommendFollowUps(input.constraints, input.candidates);
+    fallback.reply = `These are already the lowest I have — I'd still start with ${shortProductTitle(hero.product.name)}.`;
+  }
+  if (!hero) return fallback;
+
+  const tone = input.signals?.emotional_tone;
+
+  if (input.offerCheaper || (input.signals && isPriceHesitant(input.signals, input.utterance ?? ""))) {
+    const cheaper = cheaperCandidate(input.candidates) ?? hero;
+    const discount = cheaper.merchantDiscount;
+    fallback.reply = discount
+      ? `Cheaper lane: ${shortProductTitle(cheaper.product.name)} at ${formatINR(cheaper.product.price)} — ${discount.label}.`
+      : `Cheaper lane: ${shortProductTitle(cheaper.product.name)} at ${formatINR(cheaper.product.price)}.`;
+    return fallback;
+  }
+  if (tone === "frustrated" || tone === "rushed") {
+    fallback.reply = `Here are the quickest solid picks:`;
+    return fallback;
+  }
+  if (tone === "anxious") {
+    fallback.reply = `Safe, interview-friendly options — tap one to compare stores:`;
+    return fallback;
+  }
+  if (tone === "excited") {
+    fallback.reply = `Nice — a few strong options. Open one to navigate stores:`;
+    return fallback;
   }
   return fallback;
 }
@@ -70,12 +106,15 @@ export async function shopTalk(input: {
   apiKey?: string;
   useLlm?: boolean;
   system?: string;
+  signals?: TurnSignals;
+  offerCheaper?: boolean;
 }): Promise<{ reply: string; followUps: string[]; usedAI: boolean }> {
   const fallback = heuristic(input);
   const apiKey = input.useLlm === false ? "" : resolveApiKey(input.apiKey);
   if (!apiKey) return { ...fallback, usedAI: false };
+  if (input.candidates.length === 0) return { ...fallback, usedAI: false };
 
-  const picks = input.candidates.slice(0, 5).map((candidate) => ({
+  const picks = input.candidates.slice(0, 3).map((candidate) => ({
     name: shortProductTitle(candidate.product.name),
     price: candidate.product.price,
     store: candidate.product.merchant || candidate.product.ships_from,
@@ -112,6 +151,10 @@ export async function shopTalk(input: {
         spendNearBudget: input.constraints.priceIntent === "around",
         occasion: input.constraints.occasion ?? null,
         cheapestIsTheFloor: Boolean(input.cheapestFloor),
+        offerCheaper: Boolean(input.offerCheaper),
+        signals: input.signals ?? input.memory?.signals ?? null,
+        behaviorNote: input.signals ? behaviorNoteFromSignals(input.signals, input.utterance) : null,
+        userWordCount: input.utterance.trim().split(/\s+/).filter(Boolean).length,
         historyDepth: input.memory?.depth ?? "new",
         memory: input.memory ?? null,
         rememberedFacts: input.memory?.facts ?? [],
@@ -134,10 +177,11 @@ export async function shopTalk(input: {
 
   const content = await completeChat({
     apiKey,
-    timeoutMs: 4000,
+    timeoutMs: input.signals && wantsImmediateOptions(input.signals) ? 2500 : 4000,
     json: true,
     fast: true,
     maxModels: 1,
+    temperature: input.signals && wantsImmediateOptions(input.signals) ? 0.4 : 0.7,
     messages,
   });
   if (!content) return { ...fallback, usedAI: false };

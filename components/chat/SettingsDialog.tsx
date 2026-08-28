@@ -30,7 +30,7 @@ export function SettingsDialog({ open, onOpenChange, hasServerKey }: SettingsDia
         <DialogHeader>
           <DialogTitle>Gemini key</DialogTitle>
           <DialogDescription>
-            Paste your Google Gemini key (AQ. or AIza). Chat uses it; say recommend for live Quick Commerce picks. It stays in this browser only.
+            Paste your Google Gemini key (AQ. or AIza). Used for chat replies. It stays in this browser only.
             {hasServerKey
               ? " A server Gemini key is already set, so chat works without pasting."
               : " No server key yet — paste one for live conversational replies."}

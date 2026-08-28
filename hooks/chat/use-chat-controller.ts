@@ -5,7 +5,7 @@ import type { Product } from "@/lib/domain/product";
 import { comparePicksReply } from "@/lib/domain/chat/copy";
 import { friendlyError } from "@/lib/domain/chat/errors";
 import { classifyIntent } from "@/lib/domain/chat/intent-classify";
-import { transition, type ConversationState } from "@/lib/domain/chat/conversation-state";
+import { transition, type ConversationEvent, type ConversationState } from "@/lib/domain/chat/conversation-state";
 import { postChat } from "@/lib/infrastructure/http/chat";
 import { followUpConstraints, historyWindow, memoryNotes, picksFromCandidates } from "@/lib/application/chat/memory";
 import { activeThread, patchActiveThread } from "@/lib/infrastructure/persistence/shop-store";
@@ -16,6 +16,8 @@ import {
   uniqueProducts,
   withoutPlaceholders,
 } from "@/lib/domain/chat/thread-messages";
+import { pingUcpManifest, publishProtocolTrace } from "@/hooks/protocol/use-protocol-trace";
+import { phaseFromConversation } from "@/lib/infrastructure/protocol/phase";
 import type { useCheckout } from "@/hooks/checkout/use-checkout";
 import type { useProductCompare } from "@/hooks/product/use-product-compare";
 import type { useProductSelection } from "@/hooks/product/use-product-selection";
@@ -34,7 +36,26 @@ export function useChatController({ shop, speech, selection, compare, checkout }
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const queuedRef = useRef<string | null>(null);
-  const [conversation, dispatch] = useReducer(transition, "idle" as ConversationState);
+  const [conversation, dispatchRaw] = useReducer(transition, "idle" as ConversationState);
+  const conversationRef = useRef(conversation);
+  conversationRef.current = conversation;
+
+  function dispatch(event: ConversationEvent) {
+    const from = conversationRef.current;
+    const to = transition(from, event);
+    conversationRef.current = to;
+    dispatchRaw(event);
+    if (from === to) return;
+    const fromPhase = phaseFromConversation(from);
+    const toPhase = phaseFromConversation(to);
+    publishProtocolTrace({
+      channel: "fsm",
+      kind: "state",
+      label: fromPhase === toPhase ? `${from} → ${to}` : `${fromPhase} → ${toPhase}`,
+      phase: toPhase,
+      payload: { event: event.type, from, to, protocol: { from: fromPhase, to: toPhase } },
+    });
+  }
 
   function pickProduct(product: Product) {
     checkout.clear();
@@ -42,17 +63,42 @@ export function useChatController({ shop, speech, selection, compare, checkout }
     dispatch({ type: "PRODUCT_SELECTED", productId: product.id });
   }
 
-  async function checkoutProduct(product: Product) {
-    pickProduct(product);
+  function budgetConstraintFromStore() {
     const live = shop.storeRef.current;
     const thread = live ? activeThread(live) : null;
     const constraintVal = thread?.previous?.maxPrice ?? live?.profile?.lastConstraints?.maxPrice;
-    const budgetConstraint = constraintVal
+    return constraintVal
       ? { type: "budget_max" as const, value: constraintVal, currency: "INR", statedAt: Date.now() }
       : undefined;
-    await checkout.startFor(product, 1, budgetConstraint);
-    dispatch({ type: "CHECKOUT_STARTED", sessionId: product.id });
+  }
+
+  async function checkoutProduct(product: Product) {
+    pickProduct(product);
+    const session = await checkout.startFor(product, 1, budgetConstraintFromStore());
+    dispatch({ type: "CHECKOUT_STARTED", sessionId: session?.id ?? product.id });
     dispatch({ type: "CONFIRMATION_REQUESTED" });
+  }
+
+  async function beginCheckout(budgetConstraint?: ReturnType<typeof budgetConstraintFromStore>) {
+    const chosen = selection.selectedProduct;
+    if (!chosen) return;
+    const session = await checkout.startFor(
+      chosen.product,
+      chosen.quantity,
+      budgetConstraint ?? budgetConstraintFromStore()
+    );
+    if (!session) return;
+    dispatch({ type: "CHECKOUT_STARTED", sessionId: session.id });
+    dispatch({ type: "CONFIRMATION_REQUESTED" });
+  }
+
+  function markPayment(ok: boolean, reason?: string) {
+    dispatch({ type: "PAYMENT_STARTED" });
+    dispatch(ok ? { type: "PAYMENT_SUCCESS" } : { type: "PAYMENT_FAILED", reason: reason ?? "payment failed" });
+  }
+
+  function markCancelled() {
+    dispatch({ type: "ORDER_CANCELLED" });
   }
 
   function appendUser(text: string) {
@@ -137,6 +183,22 @@ export function useChatController({ shop, speech, selection, compare, checkout }
       const lastShop = lastShopCandidates(thread.messages);
       const unique = uniqueProducts(lastShop.map((candidate) => candidate.product));
       if (unique.length > 0) {
+        pingUcpManifest();
+        const sources: Record<string, string[]> = {};
+        for (const product of unique) {
+          const merchant = product.merchant || product.source || "unknown";
+          sources[merchant] = [...(sources[merchant] ?? []), product.name];
+        }
+        publishProtocolTrace({
+          channel: "ucp",
+          kind: "http",
+          method: "POST",
+          path: "/api/ucp/catalog/search",
+          direction: "request",
+          phase: "DISCOVER",
+          label: "POST catalog.search · compare across sources",
+          payload: { query: "compare", sources },
+        });
         compare.openWith(unique);
         dispatch({ type: "COMPARE_OPENED" });
         shop.commit(
@@ -212,6 +274,7 @@ export function useChatController({ shop, speech, selection, compare, checkout }
           ...(data.constraints?.productNoun
             ? { lookingFor: data.constraints.searchQuery || data.constraints.productNoun }
             : {}),
+          ...(data.signals ? { signals: data.signals } : {}),
           messages: activeThread(current).messages.map((message) =>
             message.id === loadingId
               ? {
@@ -261,5 +324,5 @@ export function useChatController({ shop, speech, selection, compare, checkout }
     }
   }
 
-  return { pending, handleSend, pickProduct, checkoutProduct, conversation };
+  return { pending, handleSend, pickProduct, checkoutProduct, beginCheckout, markPayment, markCancelled, conversation };
 }

@@ -17,6 +17,11 @@ const NOUN_ALIASES: Record<string, string[]> = {
   curd: ["curd", "dahi"],
   oil: ["oil", "ghee"],
   kurta: ["kurta", "kurti", "kurtas", "kurtis"],
+  laptop: ["laptop", "notebook", "macbook", "chromebook", "ultrabook"],
+  phone: ["phone", "mobile", "smartphone"],
+  album: ["album", "albums", "vinyl", "lp", "cd"],
+  vinyl: ["vinyl", "lp", "album"],
+  cd: ["cd", "cds", "album"],
   saree: ["saree", "sari", "sarees"],
   jeans: ["jeans", "denim"],
   shirt: ["shirt", "shirts"],
@@ -61,7 +66,9 @@ function matchesNoun(product: Product, noun?: string): boolean {
   if (!noun) return true;
   const hay = `${product.name} ${product.brand ?? ""}`.toLowerCase();
   if (aliasesFor(noun).some((alias) => containsTerm(hay, alias))) return true;
-  return noun === "milk" && looksLikeDailyMilk(product);
+  if (noun === "milk") return looksLikeDailyMilk(product);
+  if (noun === "laptop") return looksLikeLaptop(product);
+  return false;
 }
 
 function matchesSpokenEthnic(product: Product, constraints: ConstraintSet): boolean {
@@ -106,6 +113,20 @@ function looksLikeDailyMilk(product: Product): boolean {
   return false;
 }
 
+function looksLikeLaptop(product: Product): boolean {
+  const nameBrand = `${product.name} ${product.brand ?? ""}`.toLowerCase();
+  if (/\b(sleeve|backpack|daypack|messenger|bag|case|cover|pouch)\b/i.test(nameBrand)) {
+    return false;
+  }
+  if (/\b(laptop|notebook|macbook|chromebook|ultrabook)\b/i.test(nameBrand)) return true;
+  if (product.category !== "electronics") return false;
+  const hay = haystack(product);
+  if (/\b(laptop|notebook|macbook|chromebook|ultrabook|tablet)\b/i.test(hay)) return true;
+  const pcBrand = /\b(hp|dell|lenovo|asus|acer|msi|apple|macbook)\b/i.test(hay);
+  const spec = /\b(\d+(\.\d+)?\s*inch|ram|ssd|hdd|i[3579]|ryzen|core)\b/i.test(hay);
+  return pcBrand && spec;
+}
+
 function hasForbidden(product: Product, constraints: ConstraintSet): boolean {
   const hay = haystack(product);
   const asked = askedText(constraints);
@@ -122,6 +143,7 @@ function hasForbidden(product: Product, constraints: ConstraintSet): boolean {
     if (/\b(boys|girls|kids|kid's|baby|infant)\b/.test(hay)) return true;
   }
   if (isMilkAsk(constraints) && !looksLikeDailyMilk(product)) return true;
+  if (isLaptopAsk(constraints) && !looksLikeLaptop(product)) return true;
   const noun = constraints.productNoun || extractProductNoun(catalogSearchQuery(constraints));
   if (noun === "shoes" || noun === "shoe" || looksLikeFootwear(asked)) {
     if (/\b(kurti|kurta|saree|sari|lehenga|dress|top|blouse)\b/.test(hay)) return true;
@@ -137,6 +159,15 @@ function hasForbidden(product: Product, constraints: ConstraintSet): boolean {
 function isMilkAsk(constraints: ConstraintSet): boolean {
   const noun = constraints.productNoun || extractProductNoun(catalogSearchQuery(constraints));
   return noun === "milk" || containsTerm(askedText(constraints), "milk");
+}
+
+function isLaptopAsk(constraints: ConstraintSet): boolean {
+  const noun = constraints.productNoun || extractProductNoun(catalogSearchQuery(constraints));
+  return (
+    noun === "laptop" ||
+    constraints.category === "electronics" ||
+    containsTerm(askedText(constraints), "laptop")
+  );
 }
 
 function matchesFormal(product: Product): boolean {
@@ -276,6 +307,8 @@ export function keepRelevantProducts(products: Product[], constraints: Constrain
 
   const boundAll = bindProductsToIntent(pool, constraints);
   if (boundAll.length > 0) return preferLiveListings(boundAll);
+
+  if (isLaptopAsk(constraints) || isMilkAsk(constraints)) return [];
 
   const tokens = queryTokens(catalogSearchQuery(constraints)).filter(
     (token) => !["women", "woman", "womens", "men", "mens", "ladies"].includes(token)

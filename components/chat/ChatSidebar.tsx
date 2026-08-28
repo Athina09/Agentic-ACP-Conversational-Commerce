@@ -1,6 +1,7 @@
 "use client";
 
-import { PanelLeft, Settings, SquarePen, Trash2 } from "lucide-react";
+import { PanelLeft, Settings, Shirt, SquarePen, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { PERSONALITIES, personalityById } from "@/lib/domain/chat/personalities";
 import { isSeedId } from "@/lib/infrastructure/persistence/seed-chats";
 import { isEmptyThread, type ShopStore, type ShopThread } from "@/lib/domain/chat/store";
@@ -161,7 +162,15 @@ export function ChatSidebar({
             onDelete={onDelete}
           />
         </nav>
-        <div className="p-2">
+        <div className="space-y-0.5 p-2">
+          <Link
+            href="/fitting-room"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-sm text-foreground hover:bg-[#ececec]"
+            onClick={onClose}
+          >
+            <Shirt className="h-4 w-4" />
+            Fitting room
+          </Link>
           <button
             type="button"
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-sm text-foreground hover:bg-[#ececec]"

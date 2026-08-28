@@ -1,22 +1,9 @@
 import type { Product } from "@/lib/domain/product";
-import {
-  getLocalProducts,
-  rememberProducts,
-} from "@/lib/infrastructure/persistence/catalog";
+import { isPurchasable } from "@/lib/domain/product";
+import { rememberProducts } from "@/lib/infrastructure/persistence/catalog";
 import { keepRelevantProducts } from "@/lib/domain/shopping/bind-intent";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
-import { catalogSearchQuery } from "@/lib/domain/shopping/search-query";
 import { hasServerLlmKey } from "@/lib/infrastructure/llm/keys";
-import {
-  fetchDummyJsonProducts,
-  merchantSearchTerms,
-} from "@/lib/infrastructure/merchants/dummyjson";
-import { searchRemoteUcpMerchants } from "@/lib/infrastructure/ucp/remote-merchants";
-import { searchAmazonCatalog, amazonCreatorsConfigured } from "@/lib/infrastructure/merchants/amazon";
-import {
-  searchBigCommerceCatalog,
-  bigCommerceConfigured,
-} from "@/lib/infrastructure/merchants/bigcommerce";
 import {
   searchQuickCommerceCatalog,
   quickCommerceConfigured,
@@ -30,91 +17,65 @@ export type CatalogSearchMeta = {
   usedBigCommerce: boolean;
   usedQuickCommerce: boolean;
   openaiIntent: boolean;
+  quickCommerceConfigured: boolean;
 };
 
+function emptyMeta(extra?: Partial<CatalogSearchMeta>): CatalogSearchMeta {
+  return {
+    merchants: [],
+    usedDummyJson: false,
+    usedLocal: false,
+    usedAmazon: false,
+    usedBigCommerce: false,
+    usedQuickCommerce: false,
+    openaiIntent: hasServerLlmKey(),
+    quickCommerceConfigured: quickCommerceConfigured(),
+    ...extra,
+  };
+}
+
+/**
+ * All shop / discover / UCP catalog search goes through Quick Commerce API only.
+ * No local JSON, DummyJSON, Amazon Creators, BigCommerce, or remote UCP merge.
+ */
 export async function searchMerchantCatalog(
   constraints: ConstraintSet
 ): Promise<{ products: Product[]; meta: CatalogSearchMeta }> {
-  const query = catalogSearchQuery(constraints);
-  const quickcommerce = await searchQuickCommerceCatalog(constraints);
-  rememberProducts(quickcommerce);
-
-  if (quickCommerceConfigured()) {
-    const bound = keepRelevantProducts(quickcommerce, constraints);
-    if (bound.length > 0) {
-      rememberProducts(bound);
-      return {
-        products: bound,
-        meta: {
-          merchants: [],
-          usedDummyJson: false,
-          usedLocal: false,
-          usedAmazon: false,
-          usedBigCommerce: false,
-          usedQuickCommerce: true,
-          openaiIntent: hasServerLlmKey(),
-        },
-      };
-    }
-
-    const localBound = keepRelevantProducts(getLocalProducts(), constraints);
-    rememberProducts(localBound);
+  if (!quickCommerceConfigured()) {
     return {
-      products: localBound,
-      meta: {
-        merchants: [],
-        usedDummyJson: false,
-        usedLocal: localBound.length > 0,
-        usedAmazon: false,
-        usedBigCommerce: false,
-        usedQuickCommerce: false,
-        openaiIntent: hasServerLlmKey(),
-      },
+      products: [],
+      meta: emptyMeta({
+        merchants: [
+          {
+            origin: "https://api.quickcommerceapi.com",
+            name: "Quick Commerce",
+            ok: false,
+            error: "Set QUICKCOMMERCE_ENABLED=true and QUICKCOMMERCE_API_KEY.",
+          },
+        ],
+      }),
     };
   }
 
-  const allowDummy = process.env.CATALOG_PROVIDER === "dummyjson";
-  const [remote, dummy, amazon, bigcommerce] = await Promise.all([
-    searchRemoteUcpMerchants(query),
-    allowDummy
-      ? fetchDummyJsonProducts(merchantSearchTerms(query, constraints.category))
-      : Promise.resolve([] as Product[]),
-    searchAmazonCatalog({
-      keywords: query,
-      category: constraints.category,
-      maxPrice: constraints.maxPrice,
-    }),
-    searchBigCommerceCatalog({
-      keywords: query,
-      category: constraints.category,
-      maxPrice: constraints.maxPrice,
-    }),
-  ]);
-  rememberProducts([...remote.products, ...dummy, ...amazon, ...bigcommerce]);
+  const quickcommerce = await searchQuickCommerceCatalog(constraints);
+  rememberProducts(quickcommerce);
 
-  const local = getLocalProducts();
-  const merged = new Map<string, Product>();
-  for (const product of [
-    ...quickcommerce,
-    ...bigcommerce,
-    ...amazon,
-    ...remote.products,
-    ...dummy,
-    ...local,
-  ]) {
-    merged.set(product.id, product);
+  const boundLive = keepRelevantProducts(quickcommerce, constraints);
+  if (boundLive.length > 0) {
+    rememberProducts(boundLive);
+    return {
+      products: boundLive,
+      meta: emptyMeta({ usedQuickCommerce: true, quickCommerceConfigured: true }),
+    };
   }
 
+  const live = quickcommerce.filter(isPurchasable);
+  rememberProducts(live);
   return {
-    products: Array.from(merged.values()),
-    meta: {
-      merchants: remote.merchants,
-      usedDummyJson: allowDummy && dummy.length > 0,
-      usedLocal: true,
-      usedAmazon: amazonCreatorsConfigured() && amazon.length > 0,
-      usedBigCommerce: bigCommerceConfigured() && bigcommerce.length > 0,
-      usedQuickCommerce: quickCommerceConfigured() && quickcommerce.length > 0,
-      openaiIntent: hasServerLlmKey(),
-    },
+    products: live,
+    meta: emptyMeta({
+      usedQuickCommerce: live.length > 0,
+      quickCommerceConfigured: true,
+    }),
   };
 }

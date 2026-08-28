@@ -1,7 +1,7 @@
 import type { DiscoverMemory } from "@/lib/domain/shopping/memory";
 import { looksLikeFootwear } from "@/lib/domain/shopping/search-query";
 import { looksLikeDeliveryFollowUp } from "@/lib/domain/shopping/delivery";
-import { MERCHANT_PATTERN } from "@/lib/domain/taxonomy";
+import { MERCHANT_PATTERN, fixMerchantTypos } from "@/lib/domain/taxonomy";
 
 export type HistoryDepth = "new" | "warming" | "growing" | "deep";
 
@@ -33,7 +33,10 @@ export function looksLikeHistoryAsk(utterance: string) {
 }
 
 export function normalizeChat(utterance: string) {
-  return utterance
+  return fixMerchantTypos(utterance)
+    .replace(/\balabum\b/gi, "album")
+    .replace(/\balbumns?\b/gi, "album")
+    .replace(/\bvyni+l\b/gi, "vinyl")
     .replace(/\bgonan\b/gi, "gonna")
     .replace(/\bgona\b/gi, "gonna")
     .replace(/\btomoro+w*\b/gi, "tomorrow")
@@ -78,6 +81,8 @@ export function isShopFollowUp(utterance: string) {
     /\bfrom (amazon|flipkart|myntra|nykaa|zepto|blinkit|swiggy|bigbasket|jiomart|dmart|minutes)\b/.test(
       text
     ) ||
+    /\b(look|search|try|check) on (amazon|flipkart|myntra|nykaa)\b/.test(text) ||
+    /\bshow (vinyl|cds?|albums?)\b/.test(text) ||
     /^(something cheaper|cheaper|sasta|something better|black pair|compare these|same as last time)\b/.test(
       text
     ) ||
@@ -90,6 +95,7 @@ export function isShopFollowUp(utterance: string) {
     /\bsomething cheaper\b/.test(text) ||
     /\bshow any\b/.test(text) ||
     /\bskip the brand\b/.test(text) ||
+    /^recommend(?:\s+me)?$/.test(text) ||
     /\bshow the .+\s+one\b/.test(text)
   );
 }
@@ -99,6 +105,7 @@ export function widensShopSearch(utterance: string) {
   return (
     /\bnearby style\b/.test(text) ||
     /\brecommend again\b/.test(text) ||
+    /^recommend(?:\s+me)?$/.test(text) ||
     /\bshow any\b/.test(text) ||
     /\bskip the brand\b/.test(text)
   );
@@ -116,6 +123,12 @@ export function looksLikeProductAsk(utterance: string) {
   if (wantsRecommend(utterance) || isShopFollowUp(utterance)) return true;
   if (looksLikeStore(utterance)) return true;
   if (
+    /\b(i want|i need|want the|want a|need the|need a)\b/.test(text) &&
+    !/\bi (?:want|need) to (?:talk|chat|hang|say)\b/.test(text)
+  ) {
+    return true;
+  }
+  if (
     /\b(look(?:ing)? for|find|search|get me|order|buy|shop|show me|available|in stock|add to (cart|bag)|quick commerce)\b/.test(
       text
     )
@@ -123,7 +136,7 @@ export function looksLikeProductAsk(utterance: string) {
     return true;
   }
   if (looksLikeShoes(text) || looksLikeMilk(text)) return true;
-  return /\b(pepper|spice|spices|masala|paste|ginger|garlic|chilli|chili|turmeric|salt|sugar|tea|coffee|biscuit|atta|dal|rice|oil|ghee|bread|egg|curd|dahi|paneer|kurti|kurta|saree|jhumka|umbrella|lipstick|serum|jeans|shirt|dress|bodycon|shoes?|oxford|milk|grocery|groceries)\b/.test(
+  return /\b(pepper|spice|spices|masala|paste|ginger|garlic|chilli|chili|turmeric|salt|sugar|tea|coffee|biscuit|atta|dal|rice|oil|ghee|bread|egg|curd|dahi|paneer|kurti|kurta|saree|jhumka|umbrella|lipstick|serum|jeans|shirt|dress|bodycon|shoes?|oxford|milk|grocery|groceries|laptop|macbook|phone|headphones|earbuds|tablet|album|vinyl|\bcd\b|\blp\b)\b/.test(
     text
   );
 }

@@ -20,7 +20,7 @@ export interface Candidate {
   merchantDiscount?: { label: string; amount: number };
 }
 
-export const MAX_SHOP_CANDIDATES = 5;
+export const MAX_SHOP_CANDIDATES = 3;
 
 export function selectCandidates(
   products: Product[],

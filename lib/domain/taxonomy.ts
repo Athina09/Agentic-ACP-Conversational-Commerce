@@ -11,6 +11,9 @@ export const CATEGORY_PATTERNS: Record<string, RegExp> = {
   outerwear: /\b(jacket|blazer|hoodie|outerwear|coat|poncho)\b/i,
   accessories: /\b(watch|sock|daypack|backpack|tie|umbrella|accessory|accessories)\b/i,
   clothing: /\b(tee|t-shirt|shirt|jeans|pant|chino|trouser|clothing|apparel|formals|dress)\b/i,
+  electronics:
+    /\b(laptop|laptops|notebook|macbook|chromebook|ultrabook|tablet|ipad|smartphone|headphones|earbuds|monitor|charger)\b/i,
+  media: /\b(album|albums|vinyl|vinyls|cds?|\blp\b)\b/i,
 };
 
 export const CATEGORY_ALIASES: Record<string, string> = {
@@ -36,6 +39,12 @@ export const CATEGORY_ALIASES: Record<string, string> = {
   clothes: "clothing",
   shopping: "shopping",
   general: "shopping",
+  electronics: "electronics",
+  laptop: "electronics",
+  laptops: "electronics",
+  media: "media",
+  album: "media",
+  vinyl: "media",
 };
 
 export const MERCHANT_NAMES: Record<string, string> = {
@@ -54,6 +63,21 @@ export const MERCHANT_NAMES: Record<string, string> = {
   meesho: "Meesho",
 };
 
+const MERCHANT_TYPOS: [RegExp, string][] = [
+  [/\bamazxon\b/gi, "amazon"],
+  [/\bamazom\b/gi, "amazon"],
+  [/\bamazone\b/gi, "amazon"],
+  [/\bamzon\b/gi, "amazon"],
+  [/\bamzn\b/gi, "amazon"],
+  [/\bflipcart\b/gi, "flipkart"],
+  [/\bflpkart\b/gi, "flipkart"],
+  [/\bflipkartt\b/gi, "flipkart"],
+];
+
+export function fixMerchantTypos(text: string) {
+  return MERCHANT_TYPOS.reduce((next, [pattern, replacement]) => next.replace(pattern, replacement), text);
+}
+
 const MERCHANT_KEYS = Object.keys(MERCHANT_NAMES).join("|");
 
 export const MERCHANT_PATTERN = new RegExp(`\\b(${MERCHANT_KEYS})\\b`, "i");
@@ -71,7 +95,7 @@ export const OCCASION_PATTERNS: [RegExp, string][] = [
   [/(formal|formals|black-tie|black tie)/i, "formal"],
   [/(college|campus|hostel)/i, "college"],
   [/(beach|pool)/i, "beach"],
-  [/(wedding|sangeet|reception)/i, "wedding"],
+  [/(wedding|sangeet|reception|birthday)\b/i, "wedding"],
   [/(casual|weekend)/i, "casual"],
   [/(outdoor)/i, "outdoor"],
 ];
@@ -154,6 +178,23 @@ export const PRODUCT_NOUNS = [
   "paste",
   "ginger",
   "garlic",
+  "laptop",
+  "laptops",
+  "notebook",
+  "macbook",
+  "phone",
+  "mobile",
+  "smartphone",
+  "headphones",
+  "earbuds",
+  "tablet",
+  "album",
+  "albums",
+  "vinyl",
+  "vinyls",
+  "cd",
+  "cds",
+  "lp",
 ] as const;
 
 export const NOUN_NORMALIZE: Record<string, string> = {
@@ -170,6 +211,15 @@ export const NOUN_NORMALIZE: Record<string, string> = {
   spices: "spice",
   chilli: "spice",
   chili: "spice",
+  laptops: "laptop",
+  notebook: "laptop",
+  macbook: "laptop",
+  mobile: "phone",
+  smartphone: "phone",
+  albums: "album",
+  vinyls: "vinyl",
+  cds: "cd",
+  lp: "album",
 };
 
 export const FORMAL_ALIASES = [
@@ -204,6 +254,8 @@ export const PLATFORM_CATEGORY: Record<string, string> = {
 export function inferCategory(text: string): string | undefined {
   if (CATEGORY_PATTERNS.grocery.test(text)) return "grocery";
   if (CATEGORY_PATTERNS.beauty.test(text)) return "beauty";
+  if (CATEGORY_PATTERNS.electronics.test(text)) return "electronics";
+  if (CATEGORY_PATTERNS.media.test(text)) return "media";
   if (looksLikeFootwear(text) || CATEGORY_PATTERNS.footwear.test(text)) return "footwear";
   if (CATEGORY_PATTERNS.ethnic.test(text) && !/\b(bodycon|dress)\b/i.test(text)) return "ethnic";
   if (CATEGORY_PATTERNS.jewellery.test(text)) return "jewellery";
@@ -220,9 +272,10 @@ export function normalizeCategory(raw?: string | null): string | undefined {
 }
 
 export function extractMerchant(text: string): string | undefined {
-  const contextMatch = text.match(MERCHANT_CONTEXT_PATTERN);
+  const normalized = fixMerchantTypos(text);
+  const contextMatch = normalized.match(MERCHANT_CONTEXT_PATTERN);
   if (contextMatch) return MERCHANT_NAMES[contextMatch[1].toLowerCase()];
-  const directMatch = text.match(MERCHANT_PATTERN);
+  const directMatch = normalized.match(MERCHANT_PATTERN);
   if (directMatch) return MERCHANT_NAMES[directMatch[1].toLowerCase()];
   return undefined;
 }

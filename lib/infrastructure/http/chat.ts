@@ -1,6 +1,7 @@
 import type { Candidate } from "@/lib/domain/shopping/candidates";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
 import type { DiscoverMemory } from "@/lib/domain/shopping/memory";
+import type { TurnSignals } from "@/lib/domain/chat/signals";
 import { openaiHeaders } from "@/lib/infrastructure/llm/keys";
 
 export type ChatRequestBody = {
@@ -20,6 +21,7 @@ export type ChatResponseBody = {
   personalityId?: string;
   usedAI?: boolean;
   needsKey?: boolean;
+  signals?: TurnSignals;
 };
 
 export async function fetchServerKeyStatus() {

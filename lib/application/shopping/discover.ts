@@ -9,12 +9,31 @@ import {
   rankForUtterance,
 } from "@/lib/application/shopping/discover-pool";
 import { shopTalk } from "@/lib/application/shopping/shop-talk";
+import { extractTurnSignals } from "@/lib/application/chat/extract-signals";
 import { inferTaste } from "@/lib/domain/shopping/taste";
 import type { DiscoverMemory } from "@/lib/domain/shopping/memory";
 import { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog";
 import { getUcpManifest, hasCapability } from "@/lib/application/protocol/manifest";
 import { getDiscounts } from "@/lib/application/protocol/discounts";
-import { MAX_SHOP_CANDIDATES } from "@/lib/domain/shopping/candidates";
+import { MAX_SHOP_CANDIDATES, type Candidate } from "@/lib/domain/shopping/candidates";
+import { emitProtocolTrace } from "@/lib/infrastructure/protocol/trace";
+import {
+  candidateHitsExclusion,
+  isPriceHesitant,
+  type TurnSignals,
+} from "@/lib/domain/chat/signals";
+
+function applyExclusions(candidates: Candidate[], exclude?: string[]) {
+  if (!exclude?.length) return candidates;
+  const kept = candidates.filter(
+    (candidate) =>
+      !candidateHitsExclusion(
+        `${candidate.product.name} ${candidate.product.description ?? ""}`,
+        exclude
+      )
+  );
+  return kept.length > 0 ? kept : candidates;
+}
 
 export type { DiscoverMemory } from "@/lib/domain/shopping/memory";
 
@@ -28,6 +47,7 @@ export async function discoverProducts(input: {
   memory?: DiscoverMemory;
   apiKey?: string;
   shopSystem?: string;
+  signals?: TurnSignals;
 }) {
   const utterance = input.utterance.trim();
   const previous = input.previous;
@@ -41,6 +61,17 @@ export async function discoverProducts(input: {
   );
 
   const manifest = getUcpManifest(ORIGIN);
+  emitProtocolTrace({
+    channel: "ucp",
+    kind: "http",
+    method: "GET",
+    path: "/.well-known/ucp",
+    status: 200,
+    direction: "response",
+    phase: "DISCOVER",
+    label: "GET /.well-known/ucp",
+    payload: manifest,
+  });
   if (!hasCapability(manifest, "dev.ucp.shopping.catalog.search")) {
     return {
       constraints,
@@ -53,13 +84,43 @@ export async function discoverProducts(input: {
     };
   }
 
-  const catalogStarted = Date.now();
   let products;
   let meta;
+  const signalsPromise = input.signals
+    ? Promise.resolve(input.signals)
+    : extractTurnSignals({
+        utterance,
+        history,
+        previous: memory?.signals,
+        recentPicks: memory?.recentPicks,
+        constraints,
+        apiKey: input.apiKey,
+      });
+  emitProtocolTrace({
+    channel: "ucp",
+    kind: "http",
+    method: "POST",
+    path: "/api/ucp/catalog/search",
+    direction: "request",
+    phase: "DISCOVER",
+    label: "POST catalog.search",
+    payload: {
+      capability: "dev.ucp.shopping.catalog.search",
+      query: constraints.searchQuery,
+      context: { currency: "INR", country: "IN" },
+      filters: {
+        category: constraints.category,
+        maxPrice: constraints.maxPrice,
+        productNoun: constraints.productNoun,
+      },
+    },
+  });
+  let signals: TurnSignals | undefined;
   try {
-    const searched = await searchMerchantCatalog(constraints);
+    const [searched, extracted] = await Promise.all([searchMerchantCatalog(constraints), signalsPromise]);
     products = searched.products;
     meta = searched.meta;
+    signals = extracted;
   } catch (error) {
     const detail = error instanceof Error ? error.message : "network error";
     return {
@@ -71,7 +132,6 @@ export async function discoverProducts(input: {
       candidates: [],
     };
   }
-  const catalogMs = Date.now() - catalogStarted;
   const live = filterByDelivery(pickLivePool(products, constraints), utterance, constraints);
   const discounts = hasCapability(manifest, "dev.ucp.shopping.discounts")
     ? getDiscounts({
@@ -80,8 +140,12 @@ export async function discoverProducts(input: {
       })
     : [];
   const ranked = rankForUtterance(live, constraints, utterance, previous);
-  let candidates = ranked.candidates;
+  let candidates = applyExclusions(ranked.candidates, signals?.hard_constraints.exclude);
   const cheapestFloor = ranked.cheapestFloor;
+  const offerCheaper = Boolean(signals && isPriceHesitant(signals, utterance, history));
+  if (offerCheaper && candidates.length > 1) {
+    candidates = [...candidates].sort((a, b) => a.product.price - b.product.price);
+  }
 
   const taste = mergeTasteFromMemory(
     inferTaste({
@@ -109,18 +173,44 @@ export async function discoverProducts(input: {
       : candidate;
   });
 
+  emitProtocolTrace({
+    channel: "ucp",
+    kind: "http",
+    method: "POST",
+    path: "/api/ucp/catalog/search",
+    status: 200,
+    direction: "response",
+    phase: "DISCOVER",
+    label: "POST catalog.search · 200",
+    payload: {
+      ucp: { version: manifest.ucp?.version, capability: "dev.ucp.shopping.catalog.search" },
+      catalog: meta,
+      hits: candidates.length,
+      products: candidates.map((candidate) => ({
+        id: candidate.product.id,
+        title: candidate.product.name,
+        merchant: candidate.product.merchant,
+        source: candidate.product.source,
+        price: candidate.product.price,
+      })),
+    },
+  });
+
   const { reply, followUps, usedAI } = await shopTalk({
     utterance,
     constraints,
     candidates,
     cheapestFloor: Boolean(cheapestFloor),
     history,
-    memory,
+    memory: memory ? { ...memory, signals } : { signals },
     taste,
     suitPick: compared.suitPick,
     apiKey: input.apiKey,
-    useLlm: catalogMs < 1200,
+    // Instant ChatGPT-style intro from heuristics; cards + ranking render immediately.
+    useLlm: false,
     system: input.shopSystem,
+    signals,
+    offerCheaper,
   });
 
   return {
@@ -131,5 +221,6 @@ export async function discoverProducts(input: {
     suitPick: compared.suitPick,
     catalog: meta,
     candidates,
+    signals,
   };
 }

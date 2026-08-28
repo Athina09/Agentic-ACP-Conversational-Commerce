@@ -2,14 +2,15 @@ import { discoverProducts } from "@/lib/application/shopping/discover";
 import type { DiscoverMemory } from "@/lib/domain/shopping/memory";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
 import { catalogAsk, asHistory } from "@/lib/application/chat/catalog-ask";
+import { extractTurnSignals } from "@/lib/application/chat/extract-signals";
 import {
   fallbackChatReply,
   isShopFollowUp,
-  looksLikeShoes,
   wantsLiveCatalog,
 } from "@/lib/domain/chat/history";
 import { converseWithLlm } from "@/lib/application/chat/converse";
 import { personalityById } from "@/lib/domain/chat/personalities";
+import { extractSignalsHeuristic, isPriceHesitant, wantsImmediateOptions } from "@/lib/domain/chat/signals";
 
 import { isBundleRequest, parseBundleIntent } from "@/lib/agent/bundle-intent";
 import { composeBundle } from "@/lib/agent/compose-bundle";
@@ -124,28 +125,31 @@ export async function orchestrateChat(input: ChatOrchestrateInput) {
     }
   }
 
-
+  const heuristicSignals = extractSignalsHeuristic(utterance, {
+    previous: memory?.signals,
+    history,
+    recentPicks: memory?.recentPicks,
+    constraints: previous,
+  });
   const shouldShop =
     persona.canShop &&
     (wantsLiveCatalog(utterance) ||
       persona.alwaysShop ||
-      Boolean(previous?.searchQuery && isShopFollowUp(utterance)));
-
+      Boolean(previous?.searchQuery && isShopFollowUp(utterance)) ||
+      Boolean(
+        (wantsImmediateOptions(heuristicSignals) ||
+          isPriceHesitant(heuristicSignals, utterance, history)) &&
+          (previous?.searchQuery || memory?.lookingFor)
+      ));
   const catalogQuery = catalogAsk(utterance, memory, history, undefined, previous);
-
-  const llm =
-    !persona.alwaysShop && apiKey && !shouldShop
-      ? await converseWithLlm({
-          apiKey,
-          system: persona.system,
-          utterance,
-          history,
-          memory,
-        })
-      : null;
-  const talked = persona.alwaysShop
-    ? null
-    : llm ?? (shouldShop ? null : fallbackChatReply(persona.name, utterance, memory, !apiKey, history));
+  const extractInput = {
+    utterance,
+    history,
+    previous: memory?.signals,
+    recentPicks: memory?.recentPicks,
+    constraints: previous,
+    apiKey,
+  };
 
   if (shouldShop) {
     const shopped = await discoverProducts({
@@ -157,42 +161,55 @@ export async function orchestrateChat(input: ChatOrchestrateInput) {
       apiKey,
       shopSystem: persona.system,
     });
-    const clash = looksLikeShoes(utterance) && /\b(kurti|kurta|saree)\b/i.test(talked?.reply ?? "");
-    const blendTalk =
-      Boolean(talked?.reply && !clash && (talked.shop || wantsLiveCatalog(utterance))) &&
-      !isShopFollowUp(utterance);
     return {
       ...shopped,
-      reply: blendTalk ? `${talked?.reply}\n\n${shopped.reply}` : shopped.reply,
-      followUps:
-        shopped.candidates.length > 0
-          ? shopped.followUps
-          : talked?.followUps?.length
-            ? talked.followUps
-            : shopped.followUps,
       personalityId: persona.id,
-      usedAI: Boolean(shopped.usedAI || llm),
+      usedAI: Boolean(shopped.usedAI),
     };
   }
 
-  if (talked) {
+  const [llm, signals] = await Promise.all([
+    !persona.alwaysShop && apiKey
+      ? converseWithLlm({
+          apiKey,
+          system: persona.system,
+          utterance,
+          history,
+          memory,
+          signals: heuristicSignals,
+        })
+      : Promise.resolve(null),
+    apiKey ? extractTurnSignals(extractInput) : Promise.resolve(heuristicSignals),
+  ]);
+
+  if (llm?.shop) {
+    const shopped = await discoverProducts({
+      utterance,
+      catalogQuery: catalogAsk(utterance, memory, history, llm.shopQuery, previous),
+      previous,
+      history,
+      memory,
+      apiKey,
+      shopSystem: persona.system,
+      signals,
+    });
     return {
-      reply: talked.reply,
-      followUps: talked.followUps.length > 0 ? talked.followUps : persona.starters.slice(0, 3),
-      candidates: [],
+      ...shopped,
       personalityId: persona.id,
-      usedAI: Boolean(llm),
-      needsKey: !apiKey,
+      usedAI: Boolean(shopped.usedAI),
     };
   }
 
-  const fallback = fallbackChatReply(persona.name, utterance, memory, !apiKey, history);
+  const talked =
+    llm ?? fallbackChatReply(persona.name, utterance, memory, !apiKey, history);
+
   return {
-    reply: fallback.reply,
-    followUps: fallback.followUps,
+    reply: talked.reply,
+    followUps: talked.followUps.length > 0 ? talked.followUps : persona.starters.slice(0, 3),
     candidates: [],
     personalityId: persona.id,
-    usedAI: false,
+    usedAI: Boolean(llm),
     needsKey: !apiKey,
+    signals,
   };
 }

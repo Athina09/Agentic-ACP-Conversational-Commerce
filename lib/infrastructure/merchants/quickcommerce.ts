@@ -1,9 +1,11 @@
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
-import { keepRelevantProducts } from "@/lib/domain/shopping/bind-intent";
-import { catalogSearchQuery } from "@/lib/domain/shopping/search-query";
-import { ttlGet, ttlSet } from "@/lib/infrastructure/cache/ttl";
 import type { Product } from "@/lib/domain/product";
+import { keepRelevantProducts } from "@/lib/domain/shopping/bind-intent";
+import { catalogSearchQuery, extractFabric } from "@/lib/domain/shopping/search-query";
 import { PLATFORM_CATEGORY } from "@/lib/domain/taxonomy";
+import { ttlGet, ttlSet } from "@/lib/infrastructure/cache/ttl";
+import { quickCommerceListingUrl } from "@/lib/domain/shopping/merchant-link";
+import { emitProtocolTrace } from "@/lib/infrastructure/protocol/trace";
 
 const GROUP_SEARCH = "https://api.quickcommerceapi.com/v1/groupsearch";
 
@@ -37,6 +39,7 @@ type QcProduct = {
   rating_count?: number;
   ratingCount?: number;
   platform?: { name?: string; sla?: string };
+  deeplink?: string;
 };
 
 function credentials() {
@@ -122,16 +125,22 @@ function mapProduct(
     source: "quickcommerce",
     merchant,
     brand,
+    deeplink:
+      raw.deeplink?.trim() ||
+      quickCommerceListingUrl(platform, id) ||
+      undefined,
   };
 }
 
 const GROCERY = ["BlinkIt", "Zepto", "Swiggy", "BigBasket", "DMart", "JioMart", "Minutes"];
 const FASHION = ["Myntra", "Flipkart", "Amazon"];
+const ELECTRONICS = ["Flipkart", "Amazon"];
 const BEAUTY = ["Nykaa", "Amazon", "Flipkart"];
-const MAX_GROUP_PLATFORMS = 3;
-const SEARCH_TIMEOUT_MS = 5000;
+const MEDIA = ["Amazon", "Flipkart"];
+const MAX_GROUP_PLATFORMS = 2;
+const SEARCH_TIMEOUT_MS = 3500;
 const CACHE_TTL_MS = 90_000;
-const MAX_QUERIES = 1;
+const MAX_QUERIES = 2;
 
 function spokenNoun(constraints: ConstraintSet): string | undefined {
   const raw = constraints.rawUtterance.toLowerCase();
@@ -153,6 +162,8 @@ function liveQueries(constraints: ConstraintSet): string[] {
     queries.push(next);
   };
   if (brand && noun) push(`${brand} ${noun}`);
+  const fabric = extractFabric(`${constraints.rawUtterance} ${full}`);
+  if (fabric && noun) push(`${fabric} ${noun}`);
   if (noun === "shoes" || noun === "shoe") {
     const blob = `${constraints.rawUtterance} ${constraints.occasion ?? ""} ${full}`.toLowerCase();
     if (/\b(lace|laces|lace[- ]?up)\b/.test(blob)) {
@@ -164,8 +175,8 @@ function liveQueries(constraints: ConstraintSet): string[] {
       push("formal shoes");
     }
   }
+  push(full);
   if (audience && noun && noun !== "shoes" && noun !== "shoe") push(`${audience} ${noun}`);
-  if (noun) push(noun);
   if (constraints.maxPrice && constraints.maxPrice >= 800) {
     if (noun === "saree" && (constraints.priceIntent === "around" || constraints.maxPrice >= 2000)) {
       push("silk saree");
@@ -173,11 +184,11 @@ function liveQueries(constraints: ConstraintSet): string[] {
     }
     if (noun) push(`${noun} under ${constraints.maxPrice}`);
   }
-  push(full);
+  if (noun && full.toLowerCase() !== noun) push(noun);
   return queries;
 }
 
-function pickPlatforms(
+export function pickPlatforms(
   available: string[],
   query: string,
   category?: string,
@@ -187,17 +198,27 @@ function pickPlatforms(
   const haystack = `${cat} ${query}`.toLowerCase();
   const footwear =
     cat === "footwear" || /shoe|oxford|footwear|sneaker|loafer/.test(haystack);
+  const electronics =
+    cat === "electronics" ||
+    /laptop|notebook|macbook|chromebook|tablet|iphone|smartphone|headphones|earbuds|monitor/.test(
+      haystack
+    );
+  const media = cat === "media" || /\b(album|vinyl|cds?|\blp\b)\b/.test(haystack);
   const prefer =
     cat === "beauty" || /lipstick|serum|makeup|perfume|skincare|nykaa/.test(haystack)
       ? BEAUTY
-      : footwear ||
-          ["clothing", "ethnic", "jewellery", "outerwear", "accessories"].includes(cat) ||
-          /kurta|kurti|saree|jeans|shirt|dress|bodycon|chappal|umbrella|fashion|myntra/.test(haystack)
-        ? FASHION
-        : cat === "grocery" ||
-            /milk|atta|rice|oil|bread|egg|grocery|vegetable|fruit|snack|zepto|blinkit/.test(haystack)
-          ? GROCERY
-          : FASHION;
+      : electronics
+        ? ELECTRONICS
+        : media
+          ? MEDIA
+        : footwear ||
+            ["clothing", "ethnic", "jewellery", "outerwear", "accessories"].includes(cat) ||
+            /kurta|kurti|saree|jeans|shirt|dress|bodycon|chappal|umbrella|fashion|myntra/.test(haystack)
+          ? FASHION
+          : cat === "grocery" ||
+              /milk|atta|rice|oil|bread|egg|grocery|vegetable|fruit|snack|zepto|blinkit/.test(haystack)
+            ? GROCERY
+            : FASHION;
 
   const chosen = prefer.filter((name) => available.includes(name)).slice(0, MAX_GROUP_PLATFORMS);
   const base = chosen.length > 0 ? chosen : available.slice(0, MAX_GROUP_PLATFORMS);
@@ -209,7 +230,7 @@ function pickPlatforms(
   );
   if (!want) return base;
   if (footwear && GROCERY.includes(want)) return base;
-  return [want, ...base.filter((name) => name !== want)].slice(0, MAX_GROUP_PLATFORMS);
+  return [want];
 }
 
 export async function searchQuickCommerceCatalog(
@@ -233,9 +254,28 @@ export async function searchQuickCommerceCatalog(
     parsed.preferredMerchant
   );
 
-  const cacheKey = `qc:${creds.pincode}:${platforms.join(",")}:${queries.join("|")}`;
+  const cacheKey = `qc:v2:${creds.pincode}:${platforms.join(",")}:${queries.join("|")}`;
   const cached = ttlGet<Product[]>(cacheKey);
-  if (cached) return cached;
+  if (cached && cached.length > 0) {
+    emitProtocolTrace({
+      channel: "acp",
+      kind: "http",
+      method: "GET",
+      path: "/v1/groupsearch",
+      status: 200,
+      direction: "response",
+      phase: "DISCOVER",
+      label: `catalog.search · ${platforms.join(" + ")}`,
+      payload: {
+        query: queries[0],
+        platforms,
+        cached: true,
+        hits: cached.length,
+        merchants: Array.from(new Set(cached.map((product) => product.merchant).filter(Boolean))),
+      },
+    });
+    return cached;
+  }
 
   const activeCreds: NonNullable<ReturnType<typeof credentials>> = { ...creds, platforms };
 
@@ -247,10 +287,35 @@ export async function searchQuickCommerceCatalog(
     return searchPlatforms(activeCreds, query, parsed.category);
   }
 
-  const fetched = await fetchQuery(queries[0]);
+  let fetched = await fetchQuery(queries[0]);
+  if (fetched.length === 0 && queries[1]) {
+    fetched = await fetchQuery(queries[1]);
+  }
   const relevant = keepRelevantProducts(fetched, parsed);
   const result = relevant.length > 0 ? relevant : fetched;
-  ttlSet(cacheKey, result, CACHE_TTL_MS);
+  if (result.length > 0) ttlSet(cacheKey, result, CACHE_TTL_MS);
+  emitProtocolTrace({
+    channel: "acp",
+    kind: "http",
+    method: "GET",
+    path: "/v1/groupsearch",
+    status: 200,
+    direction: "response",
+    phase: "DISCOVER",
+    label: `catalog.search · ${platforms.join(" + ")}`,
+    payload: {
+      query: queries[0],
+      platforms,
+      hits: result.length,
+      merchants: Array.from(new Set(result.map((product) => product.merchant).filter(Boolean))),
+      products: result.slice(0, 6).map((product) => ({
+        id: product.id,
+        title: product.name,
+        merchant: product.merchant,
+        price: product.price,
+      })),
+    },
+  });
   return result;
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,17 +13,19 @@ import {
   formatINR,
   FREE_DELIVERY_MIN_RUPEES,
 } from "@/lib/domain/market";
-import { Camera, Check, Eye, Minus, Plus, Scale, ShoppingBag, Sparkles, Star, X } from "lucide-react";
-import { TryOnModal } from "@/components/product/TryOnModal";
+import { toFittingProduct } from "@/lib/fitting-room/fitting-product";
+import { pinToFittingRack } from "@/lib/fitting-room/rack-pins";
+import { isFittingRoomWearable } from "@/lib/fitting-room/wearable";
+import { Camera, Check, Eye, Minus, Plus, Scale, Shirt, ShoppingBag, Star, X } from "lucide-react";
 import { LiveOverlayTryOn } from "@/components/tryon/LiveOverlayTryOn";
-import { isTryOnSupportedCategory, isLiveTryOnSupportedCategory } from "@/lib/tryon/classify-category";
-
+import { isLiveTryOnSupportedCategory } from "@/lib/tryon/classify-category";
 
 export type ProductCardProps = {
   product: Product;
   isChosen?: boolean;
   isCompared?: boolean;
   suitsYou?: boolean;
+  blurb?: string;
   selectedVariants?: Record<string, string>;
   quantity?: number;
   onChoose?: () => void;
@@ -39,6 +42,7 @@ export function ProductCard({
   isChosen = false,
   isCompared = false,
   suitsYou = false,
+  blurb,
   selectedVariants = {},
   quantity = 1,
   onChoose,
@@ -49,27 +53,49 @@ export function ProductCard({
   onDeselect,
   onStartCheckout,
 }: ProductCardProps) {
+  const router = useRouter();
   const fallbackSrc = "/product-fallback.svg";
   const [imageSrc, setImageSrc] = useState(product.image_url || fallbackSrc);
-  const [tryOnOpen, setTryOnOpen] = useState(false);
   const [liveTryOnOpen, setLiveTryOnOpen] = useState(false);
+
+  const canFit = isFittingRoomWearable(product.category, product.name);
+  const canLiveTryOn = isLiveTryOnSupportedCategory(product.category, product.name);
 
   useEffect(() => {
     setImageSrc(product.image_url || fallbackSrc);
   }, [product.id, product.image_url]);
+
+  function moveToFittingRoom(event: MouseEvent) {
+    event.stopPropagation();
+    const fitting = toFittingProduct(product);
+    pinToFittingRack(fitting);
+    void fetch("/api/product/remember", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ product }),
+    }).catch(() => undefined);
+    router.push(`/fitting-room?product=${encodeURIComponent(product.id)}`);
+  }
 
   const off = discountPercent(product.price, product.mrp);
   const delivery = product.eta
     ? product.eta.replace(/^in\s+/i, "")
     : deliveryDateLabel(product.delivery_days);
 
-  const canTryOn = isTryOnSupportedCategory(product.category, product.name);
-  const canLiveTryOn = isLiveTryOnSupportedCategory(product.category, product.name);
-
   return (
     <>
       <Card
-        className={`w-[256px] min-w-[256px] shrink-0 overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white shadow-none ${
+        role={onSeeDetail ? "button" : undefined}
+        tabIndex={onSeeDetail ? 0 : undefined}
+        onClick={() => onSeeDetail?.()}
+        onKeyDown={(event) => {
+          if (!onSeeDetail) return;
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onSeeDetail();
+          }
+        }}
+        className={`w-[256px] min-w-[256px] shrink-0 cursor-pointer overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white shadow-none ${
           isChosen
             ? "ring-1 ring-black/20"
             : isCompared
@@ -89,25 +115,14 @@ export function ProductCard({
             }}
           />
 
-          {canTryOn && (
-            <button
-              type="button"
-              onClick={() => setTryOnOpen(true)}
-              className="absolute top-2 left-2 flex items-center gap-1 rounded-full bg-indigo-600/90 hover:bg-indigo-600 text-white px-2 py-0.5 text-[10px] font-bold shadow backdrop-blur-sm transition-transform active:scale-95 z-10"
-              title="Try On Me with AI"
-            >
-              <Sparkles className="h-3 w-3 fill-amber-300 text-amber-300" />
-              Try On
-            </button>
-          )}
-
           {canLiveTryOn && (
             <button
               type="button"
-              onClick={() => setLiveTryOnOpen(true)}
-              className={`absolute left-2 flex items-center gap-1 rounded-full bg-emerald-600/90 hover:bg-emerald-600 text-white px-2 py-0.5 text-[10px] font-bold shadow backdrop-blur-sm transition-transform active:scale-95 z-10 ${
-                canTryOn ? "top-8" : "top-2"
-              }`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setLiveTryOnOpen(true);
+              }}
+              className="absolute top-2 left-2 flex items-center gap-1 rounded-full bg-emerald-600/90 hover:bg-emerald-600 text-white px-2 py-0.5 text-[10px] font-bold shadow backdrop-blur-sm transition-transform active:scale-95 z-10"
               title="Real-Time Live Camera Try-On"
             >
               <Camera className="h-3 w-3" />
@@ -115,9 +130,8 @@ export function ProductCard({
             </button>
           )}
 
-
           {suitsYou ? (
-            <div className="absolute left-2 top-8 rounded-full bg-black px-2 py-0.5 text-[10px] font-medium text-white">
+            <div className={`absolute left-2 rounded-full bg-black px-2 py-0.5 text-[10px] font-medium text-white ${canLiveTryOn ? "top-8" : "top-2"}`}>
               Suits you
             </div>
           ) : null}
@@ -148,6 +162,9 @@ export function ProductCard({
           <h3 className="line-clamp-2 min-h-[40px] text-sm font-semibold leading-5">
             {shortProductTitle(product.name, 52)}
           </h3>
+          {blurb ? (
+            <p className="line-clamp-2 text-[11px] leading-4 text-muted-foreground">{blurb}</p>
+          ) : null}
           <div className="flex items-baseline gap-1.5">
             <span className="ui-price text-lg">{formatINR(product.price)}</span>
             {off > 0 ? (
@@ -179,7 +196,10 @@ export function ProductCard({
 
           <div className="border-t pt-2.5">
             {isChosen ? (
-              <div className="space-y-2.5 rounded-xl bg-[#f4f4f4] p-2">
+              <div
+                className="space-y-2.5 rounded-xl bg-[#f4f4f4] p-2"
+                onClick={(event) => event.stopPropagation()}
+              >
                 {product.variants && product.variants.length > 0 ? (
                   <div className="space-y-2">
                     {product.variants.map((v) => {
@@ -260,17 +280,30 @@ export function ProductCard({
                 ) : null}
               </div>
             ) : (
-              <div className="space-y-1.5">
+              <div className="space-y-1.5" onClick={(event) => event.stopPropagation()}>
                 <Button
                   type="button"
                   size="sm"
                   className="h-8 w-full gap-1.5 text-xs font-medium"
-                  onClick={onChoose}
-                  title="Choose product"
+                  onClick={onSeeDetail}
+                  title="Open product details"
                 >
-                  <Check className="h-3.5 w-3.5" />
-                  Choose
+                  <Eye className="h-3.5 w-3.5" />
+                  Open
                 </Button>
+                {canFit ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-full gap-1.5 text-xs font-medium"
+                    onClick={moveToFittingRoom}
+                    title="Add to Fitting Room rack"
+                  >
+                    <Shirt className="h-3.5 w-3.5" />
+                    Move to fitting room
+                  </Button>
+                ) : null}
                 <div className="grid grid-cols-2 gap-1.5">
                   <Button
                     type="button"
@@ -293,11 +326,11 @@ export function ProductCard({
                     variant="outline"
                     size="sm"
                     className="h-7 gap-1 rounded-full px-2 text-[11px]"
-                    onClick={onSeeDetail}
-                    title="See product details"
+                    onClick={onChoose}
+                    title="Choose product"
                   >
-                    <Eye className="h-3 w-3 shrink-0" />
-                    Detail
+                    <Check className="h-3 w-3 shrink-0" />
+                    Choose
                   </Button>
                 </div>
               </div>
@@ -306,14 +339,6 @@ export function ProductCard({
         </CardContent>
       </Card>
 
-      {canTryOn && (
-        <TryOnModal
-          product={product}
-          open={tryOnOpen}
-          onOpenChange={setTryOnOpen}
-        />
-      )}
-
       {canLiveTryOn && (
         <LiveOverlayTryOn
           product={product}
@@ -321,7 +346,6 @@ export function ProductCard({
           onOpenChange={setLiveTryOnOpen}
         />
       )}
-
     </>
   );
 }
