@@ -76,7 +76,7 @@ export function FittingRoom({ selected }: Props) {
     <div className="flex flex-col gap-3">
       <div
         className={cn(
-          "relative flex aspect-[3/4] w-full max-w-[300px] items-center justify-center overflow-hidden rounded-2xl border bg-[#f7f7f8] transition-colors",
+          "relative flex aspect-[3/4] w-full max-w-[420px] items-center justify-center overflow-hidden rounded-2xl border bg-[#f7f7f8] transition-colors",
           dragOver ? "border-foreground/40 bg-muted" : "border-black/[0.08]",
           displayImage && "bg-black/[0.03]"
         )}
@@ -157,13 +157,13 @@ export function FittingRoom({ selected }: Props) {
       />
 
       {error ? (
-        <div className="flex max-w-[300px] items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+        <div className="flex max-w-[420px] items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       ) : null}
 
-      <div className="flex max-w-[300px] flex-col gap-2">
+      <div className="flex max-w-[420px] flex-col gap-2">
         {personPreview ? (
           <Button
             type="button"
