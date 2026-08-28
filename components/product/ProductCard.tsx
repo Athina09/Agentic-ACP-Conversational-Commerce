@@ -12,9 +12,11 @@ import {
   formatINR,
   FREE_DELIVERY_MIN_RUPEES,
 } from "@/lib/domain/market";
-import { Check, Eye, Minus, Plus, Scale, ShoppingBag, Sparkles, Star, X } from "lucide-react";
+import { Camera, Check, Eye, Minus, Plus, Scale, ShoppingBag, Sparkles, Star, X } from "lucide-react";
 import { TryOnModal } from "@/components/product/TryOnModal";
-import { isTryOnSupportedCategory } from "@/lib/tryon/classify-category";
+import { LiveOverlayTryOn } from "@/components/tryon/LiveOverlayTryOn";
+import { isTryOnSupportedCategory, isLiveTryOnSupportedCategory } from "@/lib/tryon/classify-category";
+
 
 export type ProductCardProps = {
   product: Product;
@@ -50,6 +52,7 @@ export function ProductCard({
   const fallbackSrc = "/product-fallback.svg";
   const [imageSrc, setImageSrc] = useState(product.image_url || fallbackSrc);
   const [tryOnOpen, setTryOnOpen] = useState(false);
+  const [liveTryOnOpen, setLiveTryOnOpen] = useState(false);
 
   useEffect(() => {
     setImageSrc(product.image_url || fallbackSrc);
@@ -61,6 +64,7 @@ export function ProductCard({
     : deliveryDateLabel(product.delivery_days);
 
   const canTryOn = isTryOnSupportedCategory(product.category, product.name);
+  const canLiveTryOn = isLiveTryOnSupportedCategory(product.category, product.name);
 
   return (
     <>
@@ -96,6 +100,21 @@ export function ProductCard({
               Try On
             </button>
           )}
+
+          {canLiveTryOn && (
+            <button
+              type="button"
+              onClick={() => setLiveTryOnOpen(true)}
+              className={`absolute left-2 flex items-center gap-1 rounded-full bg-emerald-600/90 hover:bg-emerald-600 text-white px-2 py-0.5 text-[10px] font-bold shadow backdrop-blur-sm transition-transform active:scale-95 z-10 ${
+                canTryOn ? "top-8" : "top-2"
+              }`}
+              title="Real-Time Live Camera Try-On"
+            >
+              <Camera className="h-3 w-3" />
+              Live Try-On 📷
+            </button>
+          )}
+
 
           {suitsYou ? (
             <div className="absolute left-2 top-8 rounded-full bg-black px-2 py-0.5 text-[10px] font-medium text-white">
@@ -294,6 +313,15 @@ export function ProductCard({
           onOpenChange={setTryOnOpen}
         />
       )}
+
+      {canLiveTryOn && (
+        <LiveOverlayTryOn
+          product={product}
+          open={liveTryOnOpen}
+          onOpenChange={setLiveTryOnOpen}
+        />
+      )}
+
     </>
   );
 }

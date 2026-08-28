@@ -41,3 +41,29 @@ export function isTryOnSupportedCategory(category: string, name: string): boolea
   const classified = classifyProductCategory(category, name);
   return classified !== "other";
 }
+
+/**
+ * Helper to determine if a product category/name supports Real-Time Live AR Camera Overlay (jewellery & cosmetics).
+ */
+export function isLiveTryOnSupportedCategory(category: string, name: string): boolean {
+  const text = `${category || ""} ${name || ""}`.toLowerCase();
+  const classified = classifyProductCategory(category, name);
+
+  if (classified === "lipstick" || classified === "makeup") {
+    return true;
+  }
+
+  if (
+    category.toLowerCase().includes("jewel") ||
+    text.includes("jhumka") ||
+    text.includes("earring") ||
+    text.includes("necklace") ||
+    text.includes("pendant") ||
+    text.includes("jewel")
+  ) {
+    return true;
+  }
+
+  return false;
+}
+

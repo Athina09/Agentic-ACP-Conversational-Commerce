@@ -245,6 +245,48 @@
     ]
   },
   {
+    "id": "p-ruby-lipstick",
+    "name": "Matte Velvet Ruby Red Lipstick",
+    "category": "cosmetics",
+    "price": 899,
+    "mrp": 1499,
+    "occasion_tags": ["festive", "party", "wedding", "casual"],
+    "description": "Richly pigmented matte lipstick with a comfortable velvety texture. Long-lasting ruby red shade for evening events and daily wear.",
+    "image_url": "https://cdn.dummyjson.com/product-images/beauty/red-lipstick/1.webp",
+    "stock": 50,
+    "delivery_days": 2,
+    "rating": 4.6,
+    "review_count": 1420,
+    "cod": true,
+    "ships_from": "Mumbai",
+    "brand": "ACP Beauty",
+    "merchant": "ACP Mart India",
+    "variants": [
+      { "type": "color", "options": ["Ruby Red", "Berry Plum", "Nude Rose"] }
+    ]
+  },
+  {
+    "id": "p-pearl-necklace",
+    "name": "Pearl Choker Necklace",
+    "category": "jewellery",
+    "price": 1499,
+    "mrp": 2999,
+    "occasion_tags": ["festive", "wedding", "party", "puja"],
+    "description": "Elegant pearl choker necklace with gold pendant detailing. Lightweight and adjustable, ideal for festive sarees and ethnic wear.",
+    "image_url": "https://cdn.dummyjson.com/product-images/womens-jewellery/green-crystal-earring/1.webp",
+    "stock": 35,
+    "delivery_days": 3,
+    "rating": 4.5,
+    "review_count": 890,
+    "cod": true,
+    "ships_from": "Jaipur",
+    "brand": "ACP Mart",
+    "merchant": "ACP Mart India",
+    "variants": [
+      { "type": "color", "options": ["Ivory Pearl", "Gold Pearl"] }
+    ]
+  },
+  {
     "id": "p-kolhapuri",
     "name": "Handcrafted Kolhapuri Chappals",
     "category": "footwear",

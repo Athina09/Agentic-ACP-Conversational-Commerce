@@ -18,9 +18,10 @@ import {
   formatINR,
   FREE_DELIVERY_MIN_RUPEES,
 } from "@/lib/domain/market";
-import { Check, Star, Truck, MapPin, Sparkles } from "lucide-react";
+import { Camera, Check, Star, Truck, MapPin, Sparkles } from "lucide-react";
 import { TryOnModal } from "@/components/product/TryOnModal";
-import { isTryOnSupportedCategory } from "@/lib/tryon/classify-category";
+import { LiveOverlayTryOn } from "@/components/tryon/LiveOverlayTryOn";
+import { isTryOnSupportedCategory, isLiveTryOnSupportedCategory } from "@/lib/tryon/classify-category";
 
 type ProductDetailModalProps = {
   product: Product | null;
@@ -38,6 +39,7 @@ export function ProductDetailModal({
   onChoose,
 }: ProductDetailModalProps) {
   const [tryOnOpen, setTryOnOpen] = useState(false);
+  const [liveTryOnOpen, setLiveTryOnOpen] = useState(false);
 
   if (!product) return null;
 
@@ -47,6 +49,7 @@ export function ProductDetailModal({
     : deliveryDateLabel(product.delivery_days);
 
   const canTryOn = isTryOnSupportedCategory(product.category, product.name);
+  const canLiveTryOn = isLiveTryOnSupportedCategory(product.category, product.name);
 
   return (
     <>
@@ -188,7 +191,7 @@ export function ProductDetailModal({
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               Close
             </Button>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap justify-end">
               {canTryOn && (
                 <Button
                   variant="secondary"
@@ -197,6 +200,17 @@ export function ProductDetailModal({
                 >
                   <Sparkles className="h-4 w-4 fill-amber-400 text-amber-500" />
                   Try On Me
+                </Button>
+              )}
+
+              {canLiveTryOn && (
+                <Button
+                  variant="secondary"
+                  onClick={() => setLiveTryOnOpen(true)}
+                  className="gap-1.5 border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 font-semibold"
+                >
+                  <Camera className="h-4 w-4 text-emerald-600" />
+                  Live Try-On 📷
                 </Button>
               )}
 
@@ -231,6 +245,15 @@ export function ProductDetailModal({
           onOpenChange={setTryOnOpen}
         />
       )}
+
+      {canLiveTryOn && (
+        <LiveOverlayTryOn
+          product={product}
+          open={liveTryOnOpen}
+          onOpenChange={setLiveTryOnOpen}
+        />
+      )}
     </>
   );
 }
+
