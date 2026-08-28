@@ -96,4 +96,39 @@ describe("applyCatalogQueryOverride", () => {
     expect(merged.searchQuery).toBe("milk");
     expect(merged.brand).toBeUndefined();
   });
+
+  it("reduces a raw store phrase to keywords for the upstream query", () => {
+    // catalogAsk hands back the whole sentence for a first-turn store ask; it
+    // must not become the upstream `q=` verbatim (the API times out on it).
+    const next: ConstraintSet = {
+      rawUtterance: "milk from blinkit show me",
+      searchQuery: "milk",
+      productNoun: "milk",
+      category: "grocery",
+      preferredMerchant: "BlinkIt",
+    };
+    const merged = applyCatalogQueryOverride(
+      next,
+      "milk from blinkit show me",
+      "milk from blinkit show me",
+      undefined
+    );
+    expect(merged.searchQuery).toBe("milk");
+  });
+
+  it("falls back to the raw phrase when cleaning would empty it", () => {
+    const next: ConstraintSet = {
+      rawUtterance: "faster from blinkit",
+      searchQuery: "",
+      category: "grocery",
+    };
+    const merged = applyCatalogQueryOverride(
+      next,
+      "faster from blinkit",
+      "milk",
+      milkAsk
+    );
+    // previous.searchQuery wins for a genuine follow-up.
+    expect(merged.searchQuery).toBe("amul milk");
+  });
 });

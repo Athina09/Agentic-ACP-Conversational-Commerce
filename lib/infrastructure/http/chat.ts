@@ -24,10 +24,33 @@ export type ChatResponseBody = {
   signals?: TurnSignals;
 };
 
+/**
+ * Read a response body as JSON without letting a non-JSON payload (an HTML
+ * error page from a gateway timeout, proxy interstitial, or a crashed route)
+ * surface as a raw `Unexpected token '<'` SyntaxError in the chat UI.
+ */
+async function readJsonSafe<T>(response: Response): Promise<T | null> {
+  const text = await response.text().catch(() => "");
+  if (!text) return null;
+  const looksJson =
+    (response.headers.get("content-type") || "").includes("json") ||
+    /^\s*[[{]/.test(text);
+  if (!looksJson) return null;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchServerKeyStatus() {
-  const response = await fetch("/api/chat");
-  const data = (await response.json()) as { hasServerKey?: boolean };
-  return Boolean(data.hasServerKey);
+  try {
+    const response = await fetch("/api/chat");
+    const data = await readJsonSafe<{ hasServerKey?: boolean }>(response);
+    return Boolean(data?.hasServerKey);
+  } catch {
+    return false;
+  }
 }
 
 export async function postChat(body: ChatRequestBody): Promise<ChatResponseBody> {
@@ -40,9 +63,17 @@ export async function postChat(body: ChatRequestBody): Promise<ChatResponseBody>
       body: JSON.stringify(body),
       signal: controller.signal,
     });
-    const data = (await response.json()) as ChatResponseBody;
+    const data = await readJsonSafe<ChatResponseBody>(response);
     if (!response.ok) {
-      throw new Error(data.error || "Could not shop that just now.");
+      throw new Error(
+        data?.error ||
+          (response.status >= 500
+            ? "The shop hiccuped on that one. Try again in a moment."
+            : "Could not shop that just now.")
+      );
+    }
+    if (!data) {
+      throw new Error("The shop sent back something I couldn’t read. Try again?");
     }
     return data;
   } catch (error) {

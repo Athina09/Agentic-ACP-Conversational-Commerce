@@ -6,6 +6,7 @@ import type { ShopperTaste } from "@/lib/domain/shopping/taste";
 import type { DiscoverMemory } from "@/lib/domain/shopping/memory";
 import type { Product } from "@/lib/domain/product";
 import { isPurchasable } from "@/lib/domain/product";
+import { extractSearchQuery } from "@/lib/domain/shopping/search-query";
 import { isShopFollowUp, widensShopSearch } from "@/lib/domain/chat/history";
 
 export function applyCatalogQueryOverride(
@@ -21,9 +22,15 @@ export function applyCatalogQueryOverride(
       constraints.searchQuery.trim().length < 3 ||
       /recommend|something/i.test(constraints.searchQuery))
   ) {
+    // catalogAsk hands back a raw human phrase ("milk from blinkit show me").
+    // Reduce it to catalog keywords before it becomes the upstream `q=` — the
+    // Quick Commerce search is keyword-based and chokes (6s+ → timeout) on the
+    // full sentence, where "milk" answers in ~3s. Keep the raw form only if
+    // cleaning empties it (e.g. "faster from blinkit").
+    const cleanCatalogQuery = extractSearchQuery(catalogQuery).trim() || catalogQuery.trim();
     constraints.searchQuery = widensShopSearch(utterance)
-      ? catalogQuery.trim()
-      : (previous?.searchQuery || catalogQuery).trim();
+      ? cleanCatalogQuery
+      : (previous?.searchQuery?.trim() || cleanCatalogQuery);
     if (previous?.productNoun && !constraints.productNoun) constraints.productNoun = previous.productNoun;
     if (previous?.category && !constraints.category) constraints.category = previous.category;
     if (previous?.audience && !constraints.audience) constraints.audience = previous.audience;
