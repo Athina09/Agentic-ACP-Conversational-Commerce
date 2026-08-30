@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Loader2, Search } from "lucide-react";
@@ -9,14 +9,26 @@ import { ProductRail } from "@/components/fitting-room/ProductRail";
 import type { FittingProduct } from "@/lib/fitting-room/products";
 import { toFittingProduct } from "@/lib/fitting-room/fitting-product";
 import { readRackPins } from "@/lib/fitting-room/rack-pins";
+import { garmentSection } from "@/lib/fitting-room/garment-section";
 import type { Product } from "@/lib/domain/product";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import "./fitting-room.css";
 
-function mergeRack(pins: FittingProduct[], rows: FittingProduct[]): FittingProduct[] {
-  const seen = new Set(pins.map((p) => p.id));
-  return [...pins, ...rows.filter((p) => !seen.has(p.id))];
+function addPin(pins: FittingProduct[], product: FittingProduct): FittingProduct[] {
+  return [product, ...pins.filter((p) => p.id !== product.id)];
+}
+
+/** Group moved-in items into their own garment sections (Jackets, Sarees, …). */
+function groupByCategory(items: FittingProduct[]): Array<[string, FittingProduct[]]> {
+  const map = new Map<string, FittingProduct[]>();
+  for (const it of items) {
+    const label = garmentSection(it);
+    const arr = map.get(label);
+    if (arr) arr.push(it);
+    else map.set(label, [it]);
+  }
+  return Array.from(map.entries());
 }
 
 const SUGGESTIONS = [
@@ -37,11 +49,16 @@ export function FittingRoomApp() {
   const productParam = searchParams.get("product");
   const [selected, setSelected] = useState<FittingProduct | null>(null);
   const [products, setProducts] = useState<FittingProduct[]>([]);
+  const [pins, setPins] = useState<FittingProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [queryInput, setQueryInput] = useState("jackets");
   const [activeQuery, setActiveQuery] = useState("jackets");
   const [merchant, setMerchant] = useState<MerchantFilter>("all");
+
+  useEffect(() => {
+    setPins(readRackPins());
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,16 +75,15 @@ export function FittingRoomApp() {
         const res = await fetch(`/api/fitting-room/products?${params}`, {
           signal: ac.signal,
         });
-        const json = (await res.json()) as {
+        const json = (await res.json().catch(() => ({}))) as {
           products?: FittingProduct[];
           error?: string;
         };
         if (cancelled) return;
         if (!res.ok) throw new Error(json.error || "Could not load products.");
         const rows = json.products ?? [];
-        const pins = readRackPins();
-        setProducts(mergeRack(pins, rows));
-        if (rows.length === 0 && pins.length === 0) {
+        setProducts(rows);
+        if (rows.length === 0) {
           setError(
             `No results for “${activeQuery}” on ${merchant === "all" ? "Amazon & Flipkart" : merchant}.`
           );
@@ -92,14 +108,10 @@ export function FittingRoomApp() {
   useEffect(() => {
     if (!productParam) return;
 
-    const pins = readRackPins();
-    const fromPin = pins.find((p) => p.id === productParam);
-    const inList = products.find((p) => p.id === productParam) || fromPin;
-    if (inList) {
-      setSelected(inList);
-      if (fromPin && !products.some((p) => p.id === fromPin.id)) {
-        setProducts((prev) => mergeRack([fromPin], prev));
-      }
+    const fromPin = readRackPins().find((p) => p.id === productParam);
+    if (fromPin) {
+      setSelected(fromPin);
+      setPins((prev) => addPin(prev, fromPin));
       return;
     }
 
@@ -107,11 +119,11 @@ export function FittingRoomApp() {
     void (async () => {
       try {
         const res = await fetch(`/api/product/${encodeURIComponent(productParam)}`);
-        const json = (await res.json()) as { product?: Product };
+        const json = (await res.json().catch(() => ({}))) as { product?: Product };
         if (cancelled || !json.product) return;
         const fitting = toFittingProduct(json.product);
         setSelected(fitting);
-        setProducts((prev) => mergeRack([fitting], prev));
+        setPins((prev) => addPin(prev, fitting));
       } catch {
         /* ignore */
       }
@@ -120,13 +132,18 @@ export function FittingRoomApp() {
     return () => {
       cancelled = true;
     };
-  }, [productParam, products]);
+  }, [productParam]);
 
   useEffect(() => {
-    if (!productParam && selected && !products.some((p) => p.id === selected.id)) {
+    if (
+      !productParam &&
+      selected &&
+      !products.some((p) => p.id === selected.id) &&
+      !pins.some((p) => p.id === selected.id)
+    ) {
       setSelected(null);
     }
-  }, [products, selected, productParam]);
+  }, [products, pins, selected, productParam]);
 
   function submitSearch(next?: string) {
     const q = (next ?? queryInput).trim() || "jackets";
@@ -136,6 +153,7 @@ export function FittingRoomApp() {
 
   const merchantLabel = merchant === "all" ? "Amazon & Flipkart" : merchant;
   const showInitialSpinner = loading && products.length === 0;
+  const pinnedSections = useMemo(() => groupByCategory(pins), [pins]);
 
   return (
     <div className="fitting-room flex min-h-dvh flex-col bg-white text-foreground">
@@ -169,6 +187,37 @@ export function FittingRoomApp() {
         </aside>
 
         <section className="min-w-0">
+          {pins.length > 0 ? (
+            <div className="mb-8 space-y-5">
+              <div>
+                <h2 className="text-sm font-medium tracking-tight">Moved to Fitting Room</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Tap a piece to try it on
+                </p>
+              </div>
+              {pinnedSections.length > 1 ? (
+                pinnedSections.map(([label, items]) => (
+                  <div key={label} className="space-y-2.5">
+                    <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {label}
+                    </h3>
+                    <ProductRail
+                      products={items}
+                      selectedId={selected?.id ?? null}
+                      onSelect={setSelected}
+                    />
+                  </div>
+                ))
+              ) : (
+                <ProductRail
+                  products={pins}
+                  selectedId={selected?.id ?? null}
+                  onSelect={setSelected}
+                />
+              )}
+            </div>
+          ) : null}
+
           <div className="mb-4 space-y-3">
             <div>
               <h2 className="text-sm font-medium tracking-tight">The rack</h2>

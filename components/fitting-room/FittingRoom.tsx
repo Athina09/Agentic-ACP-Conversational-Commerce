@@ -59,8 +59,15 @@ export function FittingRoom({ selected }: Props) {
       body.set("productName", selected.name);
       body.set("productCategory", selected.category);
       const res = await fetch("/api/tryon", { method: "POST", body });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Generation failed.");
+      const json = await res
+        .json()
+        .catch(() => ({}) as { url?: string; error?: string });
+      if (!res.ok) {
+        throw new Error(
+          json.error || `Generation failed (${res.status}). Please try again.`
+        );
+      }
+      if (!json.url) throw new Error("Generation returned no image. Please try again.");
       setResultUrl(json.url);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
