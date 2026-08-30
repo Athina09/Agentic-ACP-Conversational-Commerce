@@ -1,5 +1,13 @@
-import { TryOnCategory } from "./types";
+export type TryOnCategory =
+  | "clothing"
+  | "shoes"
+  | "accessories"
+  | "makeup"
+  | "lipstick"
+  | "other";
+
 import { CATEGORY_PATTERNS } from "@/lib/taxonomy";
+
 
 /**
  * Classifies product category and product name strings into a structured TryOnCategory.

@@ -24,7 +24,6 @@ export const QUICKCOMMERCE_PLATFORMS = [
   "BigBasket",
   "DMart",
   "JioMart",
-  "Minutes",
   "Amazon",
   "Nykaa",
   "Myntra",

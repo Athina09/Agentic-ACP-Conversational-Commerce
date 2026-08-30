@@ -78,9 +78,12 @@ export function selectCandidates(
       reasoningParts.push(constraints.occasion);
     }
 
+    const platformName = product.merchant || product.ships_from;
     if (product.source === "quickcommerce") {
       score += cfg.quickCommerceBonus;
-      reasoningParts.push(product.merchant ? `Live on ${product.merchant}` : "Live listing");
+      reasoningParts.push(platformName ? `Available on ${platformName}` : "Live listing");
+    } else if (platformName) {
+      reasoningParts.push(`Available on ${platformName}`);
     }
 
     if (constraints.preferredMerchant) {

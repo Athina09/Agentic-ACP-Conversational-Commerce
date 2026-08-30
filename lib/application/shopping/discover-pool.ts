@@ -15,6 +15,21 @@ export function applyCatalogQueryOverride(
   catalogQuery?: string,
   previous?: ConstraintSet
 ) {
+  const isNewProduct = Boolean(
+    (constraints.productNoun && previous?.productNoun && constraints.productNoun !== previous.productNoun) ||
+      (constraints.category && previous?.category && constraints.category !== previous.category) ||
+      (constraints.searchQuery &&
+        constraints.searchQuery.trim().length >= 3 &&
+        !/recommend|something|style/i.test(constraints.searchQuery) &&
+        !widensShopSearch(utterance) &&
+        previous?.searchQuery &&
+        !constraints.searchQuery.toLowerCase().includes(previous.searchQuery.toLowerCase()))
+  );
+
+  if (isNewProduct) {
+    return constraints;
+  }
+
   if (
     catalogQuery?.trim() &&
     (isShopFollowUp(utterance) ||

@@ -4,6 +4,7 @@ import { selectCandidates } from "@/lib/domain/shopping/candidates";
 import { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
 import type { BundleConstraintSet } from "@/lib/agent/bundle-intent";
+import { getLocalProducts } from "@/lib/infrastructure/persistence/catalog";
 
 export interface BundleItemResult {
   category: string;
@@ -41,7 +42,8 @@ export async function composeBundle(
 
     try {
       const catalogResult = await searchMerchantCatalog(searchConstraints);
-      const candidates = selectCandidates(catalogResult.products, searchConstraints, 10);
+      const pool = catalogResult.products.length > 0 ? catalogResult.products : getLocalProducts();
+      const candidates = selectCandidates(pool, searchConstraints, 10);
       categoryCandidatesMap[category] = candidates;
     } catch {
       categoryCandidatesMap[category] = [];

@@ -98,8 +98,6 @@ describe("applyCatalogQueryOverride", () => {
   });
 
   it("reduces a raw store phrase to keywords for the upstream query", () => {
-    // catalogAsk hands back the whole sentence for a first-turn store ask; it
-    // must not become the upstream `q=` verbatim (the API times out on it).
     const next: ConstraintSet = {
       rawUtterance: "milk from blinkit show me",
       searchQuery: "milk",
@@ -128,7 +126,31 @@ describe("applyCatalogQueryOverride", () => {
       "milk",
       milkAsk
     );
-    // previous.searchQuery wins for a genuine follow-up.
     expect(merged.searchQuery).toBe("amul milk");
+  });
+
+  it("does not overwrite search query with previous thread context when user asks for a new product category", () => {
+    const previousKurti: ConstraintSet = {
+      rawUtterance: "women cotton kurti",
+      searchQuery: "women cotton kurti",
+      productNoun: "kurta",
+      category: "ethnic",
+    };
+    const necklaceAsk: ConstraintSet = {
+      rawUtterance: "recommend me a necklace under 3000",
+      searchQuery: "necklace",
+      productNoun: "necklace",
+      category: "jewellery",
+      maxPrice: 3000,
+    };
+    const merged = applyCatalogQueryOverride(
+      necklaceAsk,
+      "recommend me a necklace under 3000",
+      "necklace under 3000",
+      previousKurti
+    );
+    expect(merged.searchQuery).toBe("necklace");
+    expect(merged.productNoun).toBe("necklace");
+    expect(merged.category).toBe("jewellery");
   });
 });

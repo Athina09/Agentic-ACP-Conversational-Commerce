@@ -63,19 +63,31 @@ describe("searchMerchantCatalog Quick Commerce only", () => {
     expect(meta.usedBigCommerce).toBe(false);
   });
 
-  it("returns empty when live fashion search misses — no local saree fallback", async () => {
+  it("falls back to local catalog when live fashion search misses", async () => {
     vi.mocked(searchQuickCommerceCatalog).mockResolvedValue([]);
     const { products, meta } = await searchMerchantCatalog(sareeAsk);
-    expect(products).toEqual([]);
-    expect(meta.usedLocal).toBe(false);
-    expect(meta.usedQuickCommerce).toBe(false);
+    expect(products.length).toBeGreaterThan(0);
+    expect(meta.usedLocal).toBe(true);
   });
 
-  it("returns empty when QC is not configured", async () => {
+  it("falls back to local catalog when QC is not configured", async () => {
     vi.mocked(quickCommerceConfigured).mockReturnValue(false);
     const { products, meta } = await searchMerchantCatalog(sareeAsk);
-    expect(products).toEqual([]);
+    expect(products.length).toBeGreaterThan(0);
+    expect(meta.usedLocal).toBe(true);
     expect(meta.quickCommerceConfigured).toBe(false);
     expect(searchQuickCommerceCatalog).not.toHaveBeenCalled();
+  });
+
+  it("filters out products from non-top-10 platforms when valid top-10 matches exist", async () => {
+    const unknownSaree: Product = {
+      ...liveSaree,
+      id: "qc-unknown-1",
+      merchant: "UnapprovedShop",
+    };
+    vi.mocked(searchQuickCommerceCatalog).mockResolvedValue([liveSaree, unknownSaree]);
+    const { products, meta } = await searchMerchantCatalog(sareeAsk);
+    expect(products).toEqual([liveSaree]);
+    expect(meta.platformRestricted).toBe(true);
   });
 });

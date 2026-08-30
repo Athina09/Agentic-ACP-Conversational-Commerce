@@ -11,11 +11,13 @@ const root = path.resolve(__dirname, "..");
 const children = [];
 
 function run(cmd, args, opts = {}) {
-  const child = spawn(cmd, args, {
+  const isWin = process.platform === "win32";
+  const executable = isWin && cmd === "npx" ? "npx.cmd" : cmd;
+  const child = spawn(executable, args, {
     stdio: "inherit",
     cwd: opts.cwd || root,
     env: { ...process.env, ...(opts.env || {}) },
-    shell: false,
+    shell: isWin,
   });
   children.push(child);
   child.on("exit", (code, signal) => {

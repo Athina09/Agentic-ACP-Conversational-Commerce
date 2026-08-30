@@ -111,7 +111,7 @@ describe("purchasable hard filter", () => {
     ).toBe(false);
   });
 
-  it("caps the shop set at 5", () => {
-    expect(MAX_SHOP_CANDIDATES).toBe(5);
+  it("caps the shop set at 3", () => {
+    expect(MAX_SHOP_CANDIDATES).toBe(3);
   });
 });
