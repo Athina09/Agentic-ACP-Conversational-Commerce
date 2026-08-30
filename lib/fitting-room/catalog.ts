@@ -3,7 +3,7 @@ import { toFittingProduct } from "@/lib/fitting-room/fitting-product";
 import type { Product } from "@/lib/domain/product";
 import { quickCommerceListingUrl } from "@/lib/domain/shopping/merchant-link";
 import { rememberProducts } from "@/lib/infrastructure/persistence/catalog";
-import { ttlGet, ttlSet } from "@/lib/infrastructure/cache/ttl";
+import { ttlEntry, ttlGet, ttlSet } from "@/lib/infrastructure/cache/ttl";
 
 const SEARCH_URL = "https://api.quickcommerceapi.com/v1/search";
 const CACHE_TTL_MS = 15 * 60_000;
@@ -100,7 +100,7 @@ function mapRow(raw: QcProduct, platform: string, categoryHint: string): Product
     brand,
     deeplink:
       raw.deeplink?.trim() ||
-      quickCommerceListingUrl(platform, rawId) ||
+      quickCommerceListingUrl(platform, rawId, titled) ||
       undefined,
   };
 }
@@ -160,6 +160,7 @@ async function searchPlatform(
     const res = await fetch(url, {
       headers: { Accept: "application/json", "X-API-Key": apiKey },
       cache: "no-store",
+      keepalive: true,
       signal: controller.signal,
     });
     if (!res.ok) return [];
@@ -287,6 +288,20 @@ export async function fetchFittingCatalog(input: {
     if (products.length > 0) {
       rememberProducts(products);
       ttlSet(cacheKey, products, partial ? 45_000 : CACHE_TTL_MS);
+    } else {
+      // Live call came back empty (slow/aborted) — serve the last good rack
+      // instead of an empty grid.
+      const stale = ttlEntry<Product[]>(cacheKey);
+      if (stale?.value.length) {
+        rememberProducts(stale.value);
+        return {
+          products: stale.value.map(toFittingProduct).slice(0, limit),
+          query,
+          merchants: platforms,
+          cached: true,
+          partial: true,
+        };
+      }
     }
 
     return {
