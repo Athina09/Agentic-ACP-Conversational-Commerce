@@ -1,6 +1,6 @@
 "use client";
 
-import { PanelLeft, Settings, Shirt, SquarePen, Trash2 } from "lucide-react";
+import { Package, PanelLeft, Settings, Shirt, SquarePen, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { PERSONALITIES, personalityById } from "@/lib/domain/chat/personalities";
 import { isSeedId } from "@/lib/infrastructure/persistence/seed-chats";
@@ -163,6 +163,14 @@ export function ChatSidebar({
           />
         </nav>
         <div className="space-y-0.5 p-2">
+          <Link
+            href="/orders"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-sm text-foreground hover:bg-[#ececec]"
+            onClick={onClose}
+          >
+            <Package className="h-4 w-4" />
+            My Orders
+          </Link>
           <Link
             href="/fitting-room"
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-sm text-foreground hover:bg-[#ececec]"

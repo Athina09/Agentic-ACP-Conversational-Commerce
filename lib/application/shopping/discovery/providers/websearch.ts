@@ -142,7 +142,7 @@ async function searchSearchApi(query: string, category?: string): Promise<Produc
   const shopping = Array.isArray(body?.shopping_results) ? body.shopping_results : [];
   const products = shopping
     .map((item, index) => mapShoppingItem(asRecord(item) ?? {}, index, category))
-    .filter((product): product is Product => Boolean(product) && product.price > 0);
+    .filter((product): product is Product => product != null && product.price > 0);
 
   if (products.length >= 8) return products;
 
