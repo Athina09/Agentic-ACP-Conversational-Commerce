@@ -4,7 +4,6 @@ import {
   warmFittingCatalog,
   type FittingMerchant,
 } from "@/lib/fitting-room/catalog";
-import { quickCommerceConfigured } from "@/lib/infrastructure/merchants/quickcommerce";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,17 +17,6 @@ function parseMerchant(raw: string | null): FittingMerchant {
 
 /** GET /api/fitting-room/products?q=sarees&merchant=all|Amazon|Flipkart */
 export async function GET(req: NextRequest) {
-  if (!quickCommerceConfigured()) {
-    return NextResponse.json(
-      {
-        products: [],
-        error:
-          "Quick Commerce is not configured. Set QUICKCOMMERCE_ENABLED=true and QUICKCOMMERCE_API_KEY.",
-      },
-      { status: 503 }
-    );
-  }
-
   const q = req.nextUrl.searchParams.get("q") || "jackets";
   const merchant = parseMerchant(req.nextUrl.searchParams.get("merchant"));
   const result = await fetchFittingCatalog({

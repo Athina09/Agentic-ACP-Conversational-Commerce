@@ -100,6 +100,9 @@ export function ChatInput({
       return;
     }
     const recognition = new SpeechRecognition();
+    // Default to "en-IN" (Indian English): handles Indian accents and transcribes
+    // Latin-script Hinglish/Tanglish code-mixed spoken requests accurately across Chrome/Safari.
+    // For pure Devanagari or Tamil speech transcription, "hi-IN" or "ta-IN" can be configured.
     recognition.lang = "en-IN";
     recognition.continuous = false;
     recognition.interimResults = false;

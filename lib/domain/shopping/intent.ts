@@ -32,6 +32,8 @@ import {
   parseExcludedBrands,
   parseRequestedCount,
 } from "@/lib/domain/shopping/intent-extras";
+import { detectNeedsLLM } from "@/lib/agent/language-detect";
+import { parseIntentWithGemini } from "@/lib/agent/multilingual-intent";
 
 export type PriceIntent = "cap" | "around";
 
@@ -173,6 +175,12 @@ export async function parseIntent(
   utterance: string,
   previous?: ConstraintSet
 ): Promise<ConstraintSet> {
+  // Cost-conscious routing: Only call Gemini for Indic scripts & Hinglish/Tanglish code-mixed messages.
+  // Clean English queries continue to use the instant, free rule-based parser below.
+  if (detectNeedsLLM(utterance)) {
+    return parseIntentWithGemini(utterance, previous);
+  }
+
   const next = parseIntentHeuristic(sanitizeUtterance(utterance));
   if (!previous) {
     if (next.preferredMerchant && !next.searchQuery.trim()) {

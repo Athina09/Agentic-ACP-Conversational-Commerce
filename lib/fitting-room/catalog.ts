@@ -2,7 +2,7 @@ import type { FittingProduct } from "@/lib/fitting-room/products";
 import { toFittingProduct } from "@/lib/fitting-room/fitting-product";
 import type { Product } from "@/lib/domain/product";
 import { quickCommerceListingUrl } from "@/lib/domain/shopping/merchant-link";
-import { rememberProducts } from "@/lib/infrastructure/persistence/catalog";
+import { rememberProducts, getLocalProducts } from "@/lib/infrastructure/persistence/catalog";
 import { ttlEntry, ttlGet, ttlSet } from "@/lib/infrastructure/cache/ttl";
 
 const SEARCH_URL = "https://api.quickcommerceapi.com/v1/search";
@@ -262,8 +262,32 @@ export async function fetchFittingCatalog(input: {
 
   const apiKey = process.env.QUICKCOMMERCE_API_KEY?.trim();
   const enabled = process.env.QUICKCOMMERCE_ENABLED?.trim().toLowerCase();
+
+  const getFallbackProducts = () => {
+    const local = getLocalProducts();
+    const queryLower = query.toLowerCase();
+    const matches = local.filter((p) => {
+      if (
+        merchant !== "all" &&
+        p.merchant &&
+        !p.merchant.toLowerCase().includes(merchant.toLowerCase()) &&
+        !p.ships_from?.toLowerCase().includes(merchant.toLowerCase())
+      ) {
+        return false;
+      }
+      return (
+        p.name.toLowerCase().includes(queryLower) ||
+        p.category.toLowerCase().includes(queryLower) ||
+        (p.description && p.description.toLowerCase().includes(queryLower)) ||
+        (p.occasion_tags && p.occasion_tags.some((t) => t.toLowerCase().includes(queryLower)))
+      );
+    });
+    const fallback = (matches.length > 0 ? matches : local).slice(0, limit);
+    return fallback.map(toFittingProduct);
+  };
+
   if (!apiKey || (enabled !== "true" && enabled !== "1" && enabled !== "yes")) {
-    return { products: [], query, merchants: platforms };
+    return { products: getFallbackProducts(), query, merchants: platforms };
   }
 
   const lat = process.env.QUICKCOMMERCE_LAT?.trim() || "12.90";
@@ -288,24 +312,29 @@ export async function fetchFittingCatalog(input: {
     if (products.length > 0) {
       rememberProducts(products);
       ttlSet(cacheKey, products, partial ? 45_000 : CACHE_TTL_MS);
-    } else {
-      // Live call came back empty (slow/aborted) — serve the last good rack
-      // instead of an empty grid.
-      const stale = ttlEntry<Product[]>(cacheKey);
-      if (stale?.value.length) {
-        rememberProducts(stale.value);
-        return {
-          products: stale.value.map(toFittingProduct).slice(0, limit),
-          query,
-          merchants: platforms,
-          cached: true,
-          partial: true,
-        };
-      }
+      return {
+        products: products.map(toFittingProduct),
+        query,
+        merchants: platforms,
+        partial,
+      };
+    }
+
+    // Live call came back empty — check cache first then fall back to local products
+    const stale = ttlEntry<Product[]>(cacheKey);
+    if (stale?.value.length) {
+      rememberProducts(stale.value);
+      return {
+        products: stale.value.map(toFittingProduct).slice(0, limit),
+        query,
+        merchants: platforms,
+        cached: true,
+        partial: true,
+      };
     }
 
     return {
-      products: products.map(toFittingProduct),
+      products: getFallbackProducts(),
       query,
       merchants: platforms,
       partial,
