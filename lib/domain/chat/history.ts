@@ -1,5 +1,5 @@
 import type { DiscoverMemory } from "@/lib/domain/shopping/memory";
-import { looksLikeFootwear } from "@/lib/domain/shopping/search-query";
+import { looksLikeFootwear, looksLikePhoneAsk } from "@/lib/domain/shopping/search-query";
 import { looksLikeDeliveryFollowUp } from "@/lib/domain/shopping/delivery";
 import { MERCHANT_PATTERN, fixMerchantTypos } from "@/lib/domain/taxonomy";
 
@@ -47,6 +47,7 @@ export function normalizeChat(utterance: string) {
     .replace(/\breccomend\b/gi, "recommend")
     .replace(/\brecomend\b/gi, "recommend")
     .replace(/\b(shos|shose|showes)\b/gi, "shoes")
+    .replace(/\b(iohones|iohone|iphones|iphon|ipohne|i[\s-]?phones?)\b/gi, "iphone")
     .replace(/\bda\b/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -135,8 +136,8 @@ export function looksLikeProductAsk(utterance: string) {
   ) {
     return true;
   }
-  if (looksLikeShoes(text) || looksLikeMilk(text)) return true;
-  return /\b(pepper|spice|spices|masala|paste|ginger|garlic|chilli|chili|turmeric|salt|sugar|tea|coffee|biscuit|atta|dal|rice|oil|ghee|bread|egg|curd|dahi|paneer|kurti|kurta|saree|jhumka|umbrella|lipstick|serum|jeans|shirt|dress|bodycon|shoes?|oxford|milk|grocery|groceries|laptop|macbook|phone|headphones|earbuds|tablet|album|vinyl|\bcd\b|\blp\b)\b/.test(
+  if (looksLikeShoes(text) || looksLikeMilk(text) || looksLikePhoneAsk(text)) return true;
+  return /\b(pepper|spice|spices|masala|paste|ginger|garlic|chilli|chili|turmeric|salt|sugar|tea|coffee|biscuit|atta|dal|rice|oil|ghee|bread|egg|curd|dahi|paneer|kurti|kurta|saree|jhumka|umbrella|lipstick|serum|jeans|shirt|dress|bodycon|shoes?|oxford|milk|grocery|groceries|laptop|macbook|phone|iphone|headphones|earbuds|tablet|album|vinyl|\bcd\b|\blp\b)\b/.test(
     text
   );
 }
@@ -181,6 +182,10 @@ export function stripRecommend(utterance: string) {
 
 export function looksLikeShoes(utterance: string) {
   return looksLikeFootwear(utterance) || looksLikeFootwear(applyShoeTypos(utterance));
+}
+
+export function looksLikePhone(utterance: string) {
+  return looksLikePhoneAsk(utterance);
 }
 
 export function looksLikeMilk(utterance: string) {

@@ -33,9 +33,9 @@ const localMilk: Product = {
 };
 
 describe("pickLivePool", () => {
-  it("does not fall back to local grocery when quick commerce is empty", () => {
+  it("uses local grocery when that is the only relevant match", () => {
     const pool = pickLivePool([localMilk], milkAsk);
-    expect(pool).toEqual([]);
+    expect(pool.map((row) => row.id)).toEqual(["p-amul-taaza"]);
   });
 
   it("keeps quick commerce milk when present", () => {

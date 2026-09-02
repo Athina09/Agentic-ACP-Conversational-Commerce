@@ -147,7 +147,7 @@ describe("daily milk matching", () => {
       merchant: "Blinkit",
     });
     const result = keepRelevantProducts([local, live], milkAsk);
-    expect(result.every((row) => row.source === "quickcommerce")).toBe(true);
+    expect(result.every((row) => row.source && row.source !== "local")).toBe(true);
     expect(result.map((row) => row.id)).toEqual(["p-live"]);
   });
 });
@@ -181,6 +181,38 @@ describe("laptop matching", () => {
     };
     const result = keepRelevantProducts([shirt, laptop], constraints);
     expect(result.map((row) => row.id)).toEqual(["qc-flipkart-hp"]);
+  });
+
+  it("keeps iPhones when the shopper asked for a phone, not only laptops", () => {
+    const phone: Product = {
+      ...mockShoe,
+      id: "qc-flipkart-iphone",
+      name: "Apple iPhone 16 Pro Max 256GB",
+      category: "electronics",
+      price: 149900,
+      source: "quickcommerce",
+      merchant: "Flipkart",
+      brand: "Apple",
+    };
+    const laptop: Product = {
+      ...mockShoe,
+      id: "qc-flipkart-hp",
+      name: "HP 15s Intel Core i5 8GB RAM",
+      category: "electronics",
+      price: 42990,
+      source: "quickcommerce",
+      merchant: "Flipkart",
+      brand: "HP",
+    };
+    const constraints: ConstraintSet = {
+      rawUtterance: "iphone",
+      searchQuery: "iphone phone",
+      productNoun: "phone",
+      category: "electronics",
+    };
+    const result = keepRelevantProducts([phone, laptop], constraints);
+    expect(result.map((row) => row.id)).toContain("qc-flipkart-iphone");
+    expect(result.map((row) => row.id)).not.toContain("qc-flipkart-hp");
   });
 
   it("does not treat a bag with a laptop sleeve as a laptop", () => {

@@ -24,5 +24,8 @@ export type DiscoverMemory = {
   }[];
   conversations?: { personality?: string; title: string; lookingFor?: string }[];
   recentPicks?: { id: string; name: string; price: number }[];
+  excludedBrands?: string[];
+  colors?: string[];
+  sizes?: string[];
   signals?: TurnSignals;
 };

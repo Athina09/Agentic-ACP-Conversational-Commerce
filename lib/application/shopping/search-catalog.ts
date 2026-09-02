@@ -4,11 +4,10 @@ import { rememberProducts, getLocalProducts } from "@/lib/infrastructure/persist
 import { keepRelevantProducts } from "@/lib/domain/shopping/bind-intent";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
 import { hasServerLlmKey } from "@/lib/infrastructure/llm/keys";
-import {
-  searchQuickCommerceCatalog,
-  quickCommerceConfigured,
-} from "@/lib/infrastructure/merchants/quickcommerce";
+import { quickCommerceConfigured } from "@/lib/infrastructure/merchants/quickcommerce";
 import { isTopPlatform } from "@/lib/merchants/top-platforms";
+import { searchProducts } from "@/lib/application/shopping/discovery/search-products";
+import type { DiscoveryMeta } from "@/lib/application/shopping/discovery/types";
 
 export type CatalogSearchMeta = {
   merchants: { origin: string; name: string; ok: boolean; error?: string }[];
@@ -21,19 +20,22 @@ export type CatalogSearchMeta = {
   quickCommerceConfigured: boolean;
   platformRestricted?: boolean;
   platformNote?: string;
+  usedWebSearch?: boolean;
 };
 
-function emptyMeta(extra?: Partial<CatalogSearchMeta>): CatalogSearchMeta {
+function toCatalogMeta(meta: DiscoveryMeta): CatalogSearchMeta {
   return {
-    merchants: [],
-    usedDummyJson: false,
-    usedLocal: false,
-    usedAmazon: false,
-    usedBigCommerce: false,
-    usedQuickCommerce: false,
-    openaiIntent: hasServerLlmKey(),
-    quickCommerceConfigured: quickCommerceConfigured(),
-    ...extra,
+    merchants: meta.merchants,
+    usedDummyJson: meta.usedDummyJson,
+    usedLocal: meta.usedLocal,
+    usedAmazon: meta.usedAmazon,
+    usedBigCommerce: meta.usedBigCommerce,
+    usedQuickCommerce: meta.usedQuickCommerce,
+    openaiIntent: meta.openaiIntent || hasServerLlmKey(),
+    quickCommerceConfigured: meta.quickCommerceConfigured,
+    platformRestricted: meta.platformRestricted,
+    platformNote: meta.platformNote,
+    usedWebSearch: meta.usedWebSearch,
   };
 }
 
@@ -50,7 +52,12 @@ export function filterToTopPlatforms(products: Product[]): {
     (product) =>
       isTopPlatform(product.merchant) ||
       isTopPlatform(product.ships_from) ||
-      product.source === "local"
+      product.source === "local" ||
+      product.source === "dummyjson" ||
+      product.source === "amazon" ||
+      product.source === "bigcommerce" ||
+      product.source === "websearch" ||
+      product.source === "ucp"
   );
 
   if (restricted.length > 0) {
@@ -59,7 +66,7 @@ export function filterToTopPlatforms(products: Product[]): {
       products: restricted,
       platformRestricted: droppedAny,
       platformNote: droppedAny
-        ? "Results were restricted to the top 10 QuickCommerce platforms."
+        ? "Results were restricted to trusted merchants and product APIs."
         : undefined,
     };
   }
@@ -68,50 +75,29 @@ export function filterToTopPlatforms(products: Product[]): {
     products,
     platformRestricted: true,
     platformNote:
-      "Fewer results available within top 10 platforms; showing available matches with standard platform notice.",
+      "Fewer results available within top platforms; showing available matches with standard platform notice.",
   };
 }
 
 export async function searchMerchantCatalog(
   constraints: ConstraintSet
 ): Promise<{ products: Product[]; meta: CatalogSearchMeta }> {
-  if (quickCommerceConfigured()) {
-    try {
-      const quickcommerce = await searchQuickCommerceCatalog(constraints);
-      rememberProducts(quickcommerce);
-
-      const boundLive = keepRelevantProducts(quickcommerce, constraints);
-      if (boundLive.length > 0) {
-        const { products, platformRestricted, platformNote } = filterToTopPlatforms(boundLive);
-        rememberProducts(products);
-        return {
-          products,
-          meta: emptyMeta({
-            usedQuickCommerce: true,
-            quickCommerceConfigured: true,
-            platformRestricted,
-            platformNote,
-          }),
-        };
-      }
-
-      const live = quickcommerce.filter(isPurchasable);
-      if (live.length > 0) {
-        const { products, platformRestricted, platformNote } = filterToTopPlatforms(live);
-        rememberProducts(products);
-        return {
-          products,
-          meta: emptyMeta({
-            usedQuickCommerce: true,
-            quickCommerceConfigured: true,
-            platformRestricted,
-            platformNote,
-          }),
-        };
-      }
-    } catch {
-      /* fall through to local products */
+  try {
+    const searched = await searchProducts({ constraints });
+    const { products, platformRestricted, platformNote } = filterToTopPlatforms(searched.products);
+    if (products.length > 0) {
+      rememberProducts(products);
+      return {
+        products,
+        meta: toCatalogMeta({
+          ...searched.meta,
+          platformRestricted,
+          platformNote,
+        }),
+      };
     }
+  } catch {
+    /* fall through to local products */
   }
 
   const local = keepRelevantProducts(getLocalProducts(), constraints);
@@ -119,11 +105,7 @@ export async function searchMerchantCatalog(
   const { products, platformRestricted, platformNote } = filterToTopPlatforms(fallback);
   return {
     products,
-    meta: emptyMeta({
-      usedLocal: true,
-      quickCommerceConfigured: quickCommerceConfigured(),
-      platformRestricted,
-      platformNote,
+    meta: {
       merchants: [
         {
           origin: "local",
@@ -131,6 +113,15 @@ export async function searchMerchantCatalog(
           ok: true,
         },
       ],
-    }),
+      usedDummyJson: false,
+      usedLocal: true,
+      usedAmazon: false,
+      usedBigCommerce: false,
+      usedQuickCommerce: false,
+      openaiIntent: hasServerLlmKey(),
+      quickCommerceConfigured: quickCommerceConfigured(),
+      platformRestricted,
+      platformNote,
+    },
   };
 }

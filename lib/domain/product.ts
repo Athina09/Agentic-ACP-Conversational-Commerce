@@ -20,11 +20,18 @@ export type Product = {
   cod: boolean;
   ships_from: string;
   variants: ProductVariant[];
-  source?: "local" | "dummyjson" | "ucp" | "amazon" | "bigcommerce" | "quickcommerce";
+  source?: "local" | "dummyjson" | "ucp" | "amazon" | "bigcommerce" | "quickcommerce" | "websearch";
   merchant?: string;
   brand?: string;
   /** Direct store listing URL when available (Quick Commerce deeplink). */
   deeplink?: string;
+  /** Alias of deeplink for multi-source discovery. */
+  productUrl?: string;
+  availability?: string;
+  color?: string;
+  size?: string;
+  variant?: string;
+  attributes?: Record<string, string>;
 };
 
 export type ProductFilters = {

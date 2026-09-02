@@ -1,6 +1,6 @@
 import { getUcpManifest, hasCapability } from "@/lib/application/protocol/manifest";
 import { getDiscounts } from "@/lib/application/protocol/discounts";
-import { searchCatalog } from "@/lib/application/checkout/ucp-catalog";
+import { searchProducts } from "@/lib/application/shopping/discovery/search-products";
 import {
   cancelCheckout,
   completeCheckout,
@@ -23,18 +23,35 @@ export async function get_ucp_manifest(origin = ORIGIN) {
 
 export async function search_products(
   query: string,
-  filters?: { categories?: string[]; price?: { min?: number; max?: number } }
+  filters?: { categories?: string[]; price?: { min?: number; max?: number }; requestedCount?: number }
 ) {
   const manifest = getUcpManifest(ORIGIN);
   if (!hasCapability(manifest, "dev.ucp.shopping.catalog.search")) {
     throw new Error("This merchant has not published catalog search.");
   }
-  return searchCatalog({
+  const requestedCount = filters?.requestedCount ?? 8;
+  const result = await searchProducts({
     query,
-    context: { currency: "INR", country: "IN" },
-    filters,
-    pagination: { limit: 5 },
+    requestedCount,
+    filters: {
+      category: filters?.categories?.[0],
+      minPrice: filters?.price?.min,
+      maxPrice: filters?.price?.max,
+      requestedCount,
+    },
+    constraints: {
+      rawUtterance: query,
+      searchQuery: query,
+      category: filters?.categories?.[0],
+      maxPrice: filters?.price?.max,
+      minPrice: filters?.price?.min,
+      requestedCount,
+    },
   });
+  return {
+    products: result.products.slice(0, Math.min(requestedCount, 12)),
+    meta: result.meta,
+  };
 }
 
 export async function create_checkout_session(line_items: UcpLineItemInput[], buyer?: UcpBuyer) {

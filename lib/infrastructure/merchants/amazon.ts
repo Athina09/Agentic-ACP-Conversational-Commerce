@@ -150,6 +150,8 @@ function mapItem(item: unknown, category?: string): Product | null {
     variants: [],
     source: "amazon",
     merchant: "Amazon.in",
+    deeplink: `https://www.amazon.in/dp/${asin}`,
+    productUrl: `https://www.amazon.in/dp/${asin}`,
   };
 }
 

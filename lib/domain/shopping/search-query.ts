@@ -77,6 +77,18 @@ const STOPWORDS = new Set([
   "something",
   "nearby",
   "instead",
+  "kulla",
+  "venum",
+  "enakku",
+  "kudu",
+  "panna",
+  "mujhe",
+  "chahiye",
+  "best",
+  "top",
+  "college",
+  "ku",
+  "use",
   "da",
   "recommend",
   "good",
@@ -120,6 +132,7 @@ export function fixShopTypos(utterance: string) {
     .replace(/\brup+e*s+\b/gi, "rupees")
     .replace(/\bchi+ffon\b/gi, "chiffon")
     .replace(/\bch[ie]ffon\b/gi, "chiffon")
+    .replace(/\b(iohones|iohone|iphones|iphon|ipohne|i[\s-]?phones?)\b/gi, "iphone")
     .replace(/\bgeorget+e\b/gi, "georgette");
   if (
     /\bhoe\b/i.test(q) &&
@@ -132,6 +145,13 @@ export function fixShopTypos(utterance: string) {
 
 export function looksLikeFootwear(utterance: string) {
   return FOOTWEAR_PATTERN.test(fixShopTypos(utterance).toLowerCase());
+}
+
+const PHONE_PATTERN =
+  /\b(iphones?|phones?|smartphones?|mobiles?|pixel|galaxy|oneplus|redmi|airpods|ipads?)\b/i;
+
+export function looksLikePhoneAsk(utterance: string) {
+  return PHONE_PATTERN.test(fixShopTypos(utterance).toLowerCase());
 }
 
 export function extractFabric(text: string): string | undefined {

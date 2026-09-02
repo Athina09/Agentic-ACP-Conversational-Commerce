@@ -2,10 +2,12 @@ import { describe, it, expect } from "vitest";
 import { parseIntentHeuristic, parseBudget, mergeFollowUp } from "@/lib/domain/shopping/intent";
 
 describe("parseIntentHeuristic", () => {
-  it("extracts INR budget with 'under' keyword", () => {
-    const result = parseIntentHeuristic("formal shoes under 4000");
-    expect(result.maxPrice).toBe(4000);
-    expect(result.priceIntent).toBe("cap");
+  it("asks for a broader set on 'best sarees' without inventing a budget", () => {
+    const result = parseIntentHeuristic("best sarees");
+    expect(result.productNoun).toBe("saree");
+    expect(result.requestedCount).toBe(8);
+    expect(result.maxPrice).toBeUndefined();
+    expect(result.sortBy).toBe("best");
   });
 
   it("extracts 'around' budget intent", () => {
@@ -17,6 +19,12 @@ describe("parseIntentHeuristic", () => {
   it("extracts 'k' shorthand (5k = 5000)", () => {
     const result = parseIntentHeuristic("shoes under 5k");
     expect(result.maxPrice).toBe(5000);
+  });
+
+  it("parses tanglish 3k kulla as a ₹3000 cap", () => {
+    const result = parseIntentHeuristic("college ku black shoes venum 3k kulla");
+    expect(result.maxPrice).toBe(3000);
+    expect(result.colors).toContain("black");
   });
 
   it("detects footwear category", () => {
@@ -125,6 +133,20 @@ describe("mergeFollowUp", () => {
     );
     expect(merged.productNoun).toBe("laptop");
     expect(merged.category).toBe("electronics");
+  });
+
+  it("treats a misspelled iPhone ask as a new electronics search, not a kurti follow-up", () => {
+    const kurtis = parseIntentHeuristic("women cotton kurti under 500");
+    const merged = mergeFollowUp(
+      kurtis,
+      parseIntentHeuristic("iohones 17 pro max"),
+      "iohones 17 pro max"
+    );
+    expect(merged.productNoun).toBe("phone");
+    expect(merged.category).toBe("electronics");
+    expect(merged.searchQuery.toLowerCase()).toMatch(/iphone/);
+    expect(merged.searchQuery.toLowerCase()).not.toMatch(/kurti|kurta/);
+    expect(merged.maxPrice).toBeUndefined();
   });
 
   it("drops the brand on nearby-style and recommend-again", () => {

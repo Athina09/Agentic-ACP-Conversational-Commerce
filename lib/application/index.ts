@@ -1,6 +1,7 @@
 export { orchestrateChat } from "@/lib/application/chat/orchestrate";
 export { discoverProducts } from "@/lib/application/shopping/discover";
 export { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog";
+export { searchProducts } from "@/lib/application/shopping/discovery/search-products";
 export {
   lookupCatalog,
   searchCatalog,

@@ -180,7 +180,7 @@ export function AssistantShopTurn({
             <div className="max-w-xl space-y-2 pt-1">
               <p className="text-sm font-semibold text-foreground">My ranking</p>
               <ol className="space-y-1.5">
-                {shop.slice(0, 3).map((candidate, index) => (
+                {shop.slice(0, Math.max(shop.length, 3)).map((candidate, index) => (
                   <li key={candidate.product.id}>
                     <button
                       type="button"

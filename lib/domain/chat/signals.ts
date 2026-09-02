@@ -180,11 +180,16 @@ function extractExclusions(text: string) {
   );
   for (const match of noMatch) {
     const noun = match[1]?.toLowerCase();
-    if (noun && (EXCLUDE_NOUNS.includes(noun) || STYLE_WORDS.includes(noun) || noun.length > 4)) {
+  if (noun && (EXCLUDE_NOUNS.includes(noun) || STYLE_WORDS.includes(noun) || noun.length >= 4)) {
       if (!/^(idea|clue|sure|really|too|that|this|it|one|ones)$/.test(noun)) found.push(noun);
     }
   }
   if (/\bnot flashy\b/i.test(text)) found.push("flashy");
+  for (const brand of ["nike", "adidas", "puma", "bata", "woodland", "lenovo", "hp", "dell", "asus"]) {
+    if (new RegExp(`\\b(?:no|not|never|avoid|hate|don't like|dont like)\\s+${brand}\\b`, "i").test(text)) {
+      found.push(brand);
+    }
+  }
   return unique(found);
 }
 

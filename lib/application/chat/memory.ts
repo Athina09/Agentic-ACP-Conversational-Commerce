@@ -5,6 +5,7 @@ import {
   historyWindowFor,
   isNoiseFact,
   looksLikeMilk,
+  looksLikePhone,
   looksLikeShoes,
   type HistoryDepth,
 } from "@/lib/domain/chat/history";
@@ -105,12 +106,14 @@ export function memoryNotes(store: ShopStore | null) {
       name: pick.name,
       price: pick.price,
     })),
+    excludedBrands: current?.signals?.hard_constraints.exclude,
+    colors: current?.signals?.soft_signals.style_words,
     signals: current?.signals,
   };
 }
 
 export function picksFromCandidates(candidates: Candidate[]) {
-  return candidates.slice(0, 4).map((candidate) => ({
+  return candidates.slice(0, 12).map((candidate) => ({
     id: candidate.product.id,
     name: candidate.product.name,
     price: candidate.product.price,
@@ -125,7 +128,7 @@ export function looksLikeContinuing(utterance: string) {
 }
 
 export function followUpConstraints(store: ShopStore, utterance: string) {
-  if (looksLikeShoes(utterance) || looksLikeMilk(utterance)) return undefined;
+  if (looksLikeShoes(utterance) || looksLikeMilk(utterance) || looksLikePhone(utterance)) return undefined;
   if (/\b(bodycon|dress)\b/i.test(utterance) && !/\bkurtis?\b/i.test(utterance)) return undefined;
   const current = activeThread(store);
   if (current?.previous) return current.previous;

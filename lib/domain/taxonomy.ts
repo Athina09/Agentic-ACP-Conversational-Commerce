@@ -4,7 +4,7 @@ export const CATEGORY_PATTERNS: Record<string, RegExp> = {
   beauty:
     /\b(lipstick|serum|makeup|perfume|sunscreen|skincare|moisturizer|shampoo|beauty|nykaa)\b/i,
   ethnic:
-    /\b(kurta|kurti|kurtis|saree|sari|lehenga|sherwani|ethnic|dupatta|salwar)\b/i,
+    /\b(kurta|kurti|kurtis|saree|sarees|sari|saris|lehenga|sherwani|ethnic|dupatta|salwar)\b/i,
   jewellery: /\b(jhumka|earring|jewellery|jewelry|necklace)\b/i,
   footwear:
     /\b(shoe|footwear|boot|oxford|derby|sneaker|loafer|flip-flop|flipflop|hiker|slipper|chappal|kolhapuri|mojari|sandal|bellies|belly|lace[\s-]?up)\b/i,
@@ -12,7 +12,7 @@ export const CATEGORY_PATTERNS: Record<string, RegExp> = {
   accessories: /\b(watch|sock|daypack|backpack|tie|umbrella|accessory|accessories)\b/i,
   clothing: /\b(tee|t-shirt|shirt|jeans|pant|chino|trouser|clothing|apparel|formals|dress)\b/i,
   electronics:
-    /\b(laptop|laptops|notebook|macbook|chromebook|ultrabook|tablet|ipad|smartphone|headphones|earbuds|monitor|charger)\b/i,
+    /\b(laptop|laptops|notebook|macbook|chromebook|ultrabook|tablet|ipad|iphone|iphones|phone|phones|mobile|smartphone|pixel|galaxy|oneplus|headphones|earbuds|monitor|charger)\b/i,
   media: /\b(album|albums|vinyl|vinyls|cds?|\blp\b)\b/i,
 };
 
@@ -156,6 +156,11 @@ export const BRANDS = [
   "samsung",
   "oneplus",
   "woodland",
+  "lenovo",
+  "hp",
+  "dell",
+  "asus",
+  "apple",
 ] as const;
 
 export const FOOTWEAR_PATTERN =
@@ -171,6 +176,7 @@ export const PRODUCT_NOUNS = [
   "kurtis",
   "kurta",
   "saree",
+  "sarees",
   "jeans",
   "shirt",
   "shoes",
@@ -204,7 +210,11 @@ export const PRODUCT_NOUNS = [
   "laptops",
   "notebook",
   "macbook",
+  "sneakers",
+  "sneaker",
   "phone",
+  "iphone",
+  "iphones",
   "mobile",
   "smartphone",
   "headphones",
@@ -242,6 +252,8 @@ export const NOUN_NORMALIZE: Record<string, string> = {
   laptops: "laptop",
   notebook: "laptop",
   macbook: "laptop",
+  iphone: "phone",
+  iphones: "phone",
   mobile: "phone",
   smartphone: "phone",
   albums: "album",

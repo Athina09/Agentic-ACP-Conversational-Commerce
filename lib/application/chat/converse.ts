@@ -78,7 +78,7 @@ export async function converseWithLlm(input: {
     : chatting
     ? "They are hanging out, not shopping. Answer THIS message like a close friend. If it's Tamil / a movie / oii / deii / how was your day, actually talk about that. Do not mention kurtis, parties, milk, last orders, or products unless they asked."
     : shopNow
-    ? `They asked to find a product or named a store. After a short friendly line, shop the item they named this turn via live catalog. ${
+    ? `They asked to find a product or named a store. After a short friendly line, shop the item they named this turn via the searchProducts tool across multiple sources. ${
         input.memory?.lookingFor ? `Last shop thread was ${input.memory.lookingFor}.` : ""
       }`
     : "No extra memory.";

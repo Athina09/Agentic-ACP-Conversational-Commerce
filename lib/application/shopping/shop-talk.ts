@@ -17,8 +17,9 @@ import { resolveApiKey } from "@/lib/infrastructure/llm/keys";
 
 const SYSTEM = `You are a conversational commerce agent for ACP Mart — ChatGPT-style shopping replies.
 
-PROTOCOL:
-- You NEVER invent a price, total, tax, or discount. Quote only numbers present in the picks JSON.
+- PROTOCOL:
+- You NEVER invent a price, total, tax, rating, review count, discount, or availability. Quote only numbers present in the picks JSON.
+- For each mentioned pick, you may add one short "why" grounded in those facts (budget, color, rating, use case).
 - Never complete or charge an order in this reply.
 - The UI already shows product cards + a numbered ranking. Your reply is a SHORT intro (1–2 sentences max). Do not narrate every pick.
 - Ask at most one clarifying question, only if it would change which products you show. If tone is frustrated or rushed, ask none.
@@ -114,12 +115,18 @@ export async function shopTalk(input: {
   if (!apiKey) return { ...fallback, usedAI: false };
   if (input.candidates.length === 0) return { ...fallback, usedAI: false };
 
-  const picks = input.candidates.slice(0, 3).map((candidate) => ({
+  const picks = input.candidates.slice(0, 12).map((candidate) => ({
     name: shortProductTitle(candidate.product.name),
     price: candidate.product.price,
+    mrp: candidate.product.mrp,
+    rating: candidate.product.rating,
+    reviewCount: candidate.product.review_count,
     store: candidate.product.merchant || candidate.product.ships_from,
+    source: candidate.product.source ?? null,
+    brand: candidate.product.brand ?? null,
     eta: candidate.product.eta ?? null,
     stock: candidate.product.stock,
+    url: candidate.product.deeplink || candidate.product.productUrl || null,
     tradeoff: candidate.tradeoff ?? null,
     why: candidate.reasoning,
     merchantDiscount: candidate.merchantDiscount ?? null,

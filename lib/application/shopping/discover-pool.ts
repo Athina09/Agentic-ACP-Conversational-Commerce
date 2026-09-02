@@ -1,5 +1,5 @@
 import { keepRelevantProducts } from "@/lib/domain/shopping/bind-intent";
-import { selectCandidates, MAX_SHOP_CANDIDATES, type Candidate } from "@/lib/domain/shopping/candidates";
+import { selectCandidates, shopCandidateLimit, type Candidate } from "@/lib/domain/shopping/candidates";
 import { arrivesBy, parseDeliverByDate } from "@/lib/domain/shopping/delivery";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
 import type { ShopperTaste } from "@/lib/domain/shopping/taste";
@@ -55,18 +55,17 @@ export function applyCatalogQueryOverride(
 }
 
 export function pickLivePool(products: Product[], constraints: ConstraintSet) {
-  const live = products.filter((product) => product.source === "quickcommerce" && isPurchasable(product));
-  const bound = keepRelevantProducts(live, constraints);
+  const purchasable = products.filter(isPurchasable);
+  const bound = keepRelevantProducts(purchasable, constraints);
   const storeHits = constraints.preferredMerchant
-    ? (bound.length > 0 ? bound : live).filter((product) =>
+    ? (bound.length > 0 ? bound : purchasable).filter((product) =>
         `${product.merchant ?? ""} ${product.ships_from ?? ""}`
           .toLowerCase()
           .includes(constraints.preferredMerchant!.toLowerCase())
       )
     : [];
   if (storeHits.length > 0) return storeHits;
-  if (bound.length > 0) return bound;
-  return live;
+  return bound;
 }
 
 export function filterByDelivery(live: Product[], utterance: string, constraints: ConstraintSet) {
@@ -88,7 +87,9 @@ export function rankForUtterance(
   previous?: ConstraintSet
 ): { candidates: Candidate[]; cheapestFloor: boolean | 0 | undefined } {
   const cheaperAsk = /\b(cheaper|sasta|lower)\b/i.test(utterance);
-  let candidates = selectCandidates(live, constraints, live.length > 0 ? Math.min(MAX_SHOP_CANDIDATES, live.length) : 4);
+  const limit = shopCandidateLimit(constraints);
+  const poolLimit = live.length > 0 ? Math.min(Math.max(limit * 4, 8), live.length) : limit;
+  let candidates = selectCandidates(live, constraints, poolLimit);
   const cheapestFloor =
     cheaperAsk &&
     candidates.length > 0 &&

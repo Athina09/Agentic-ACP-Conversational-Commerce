@@ -18,7 +18,7 @@ const NOUN_ALIASES: Record<string, string[]> = {
   oil: ["oil", "ghee"],
   kurta: ["kurta", "kurti", "kurtas", "kurtis"],
   laptop: ["laptop", "notebook", "macbook", "chromebook", "ultrabook"],
-  phone: ["phone", "mobile", "smartphone"],
+  phone: ["phone", "mobile", "smartphone", "iphone"],
   album: ["album", "albums", "vinyl", "lp", "cd"],
   vinyl: ["vinyl", "lp", "album"],
   cd: ["cd", "cds", "album"],
@@ -164,11 +164,11 @@ function isMilkAsk(constraints: ConstraintSet): boolean {
 
 function isLaptopAsk(constraints: ConstraintSet): boolean {
   const noun = constraints.productNoun || extractProductNoun(catalogSearchQuery(constraints));
-  return (
-    noun === "laptop" ||
-    constraints.category === "electronics" ||
-    containsTerm(askedText(constraints), "laptop")
-  );
+  const asked = askedText(constraints);
+  if (noun === "phone" || containsTerm(asked, "iphone") || containsTerm(asked, "phone")) {
+    return false;
+  }
+  return noun === "laptop" || containsTerm(asked, "laptop") || containsTerm(asked, "macbook");
 }
 
 function matchesFormal(product: Product): boolean {
@@ -296,13 +296,15 @@ function purchasablePool(products: Product[]): Product[] {
 }
 
 function preferLiveListings(products: Product[]): Product[] {
-  const live = products.filter((product) => product.source === "quickcommerce");
+  const live = products.filter(
+    (product) => product.source && product.source !== "local"
+  );
   return live.length > 0 ? live : products;
 }
 
 export function keepRelevantProducts(products: Product[], constraints: ConstraintSet): Product[] {
   const pool = purchasablePool(products);
-  const live = pool.filter((product) => product.source === "quickcommerce");
+  const live = pool.filter((product) => product.source && product.source !== "local");
   const boundLive = bindProductsToIntent(live, constraints);
   if (boundLive.length > 0) return boundLive;
 

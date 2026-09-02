@@ -22,4 +22,16 @@ describe("catalogAsk", () => {
     expect(catalogAsk("Recommend again", undefined, [], undefined, previous)).toBe("milk");
     expect(catalogAsk("recommend me da", undefined, [], undefined, previous)).toBe("milk");
   });
+
+  it("does not reuse kurtis when the shopper types a new phone query", () => {
+    const kurtis: ConstraintSet = {
+      rawUtterance: "women cotton kurti",
+      searchQuery: "women cotton kurti",
+      productNoun: "kurta",
+      category: "ethnic",
+    };
+    expect(catalogAsk("iohones 17 pro max", undefined, [], undefined, kurtis).toLowerCase()).toMatch(
+      /iphone|iohone/
+    );
+  });
 });

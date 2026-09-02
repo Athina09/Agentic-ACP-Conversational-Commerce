@@ -38,6 +38,7 @@ function toINR(usd: number): number {
 }
 
 function mapCategory(raw: string): string {
+  if (/(laptop|phone|smartphone|tablet|iphone|electronics)/i.test(raw)) return "electronics";
   if (/(shoe|slipper)/i.test(raw)) return "footwear";
   if (/(jewellery|jewelry)/i.test(raw)) return "jewellery";
   if (/(dress|gown)/i.test(raw)) return "ethnic";
@@ -121,6 +122,15 @@ export function merchantSearchTerms(utterance: string, category?: string): {
   const text = utterance.toLowerCase();
   const categories: string[] = [];
 
+  if (
+    /(laptop|notebook|macbook|chromebook|coding)/i.test(text) ||
+    (category === "electronics" && !/(iphone|phone|smartphone|mobile|pixel|galaxy)/i.test(text))
+  ) {
+    categories.push("laptops");
+  }
+  if (/(iphone|phone|smartphone|mobile|pixel|galaxy)/i.test(text)) {
+    categories.push("smartphones");
+  }
   if (/(kurta|shirt|formal shirt|formals)/i.test(text) || category === "clothing") {
     categories.push("mens-shirts");
   }

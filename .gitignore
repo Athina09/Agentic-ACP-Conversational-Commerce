@@ -35,6 +35,11 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# FastAPI shopping assistant
+shopping-assistant/.venv/
+shopping-assistant/.env
+shopping-assistant/**/__pycache__/
+
 # ACP Commerce virtual try-on engine
 services/tryon/.venv/
 services/tryon/data/

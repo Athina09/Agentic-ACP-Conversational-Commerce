@@ -16,7 +16,7 @@ import {
 import { toFittingProduct } from "@/lib/fitting-room/fitting-product";
 import { pinToFittingRack } from "@/lib/fitting-room/rack-pins";
 import { isFittingRoomWearable } from "@/lib/fitting-room/wearable";
-import { Camera, Check, Eye, Minus, Plus, Scale, Shirt, ShoppingBag, Star, X } from "lucide-react";
+import { Camera, Check, Eye, ExternalLink, Minus, Plus, Scale, Shirt, ShoppingBag, Star, X } from "lucide-react";
 import { LiveOverlayTryOn } from "@/components/tryon/LiveOverlayTryOn";
 import { isLiveTryOnSupportedCategory } from "@/lib/tryon/classify-category";
 
@@ -159,6 +159,9 @@ export function ProductCard({
               {product.merchant}
             </p>
           ) : null}
+          {product.brand ? (
+            <p className="text-[11px] text-muted-foreground">{product.brand}</p>
+          ) : null}
           <h3 className="line-clamp-2 min-h-[40px] text-sm font-semibold leading-5">
             {shortProductTitle(product.name, 52)}
           </h3>
@@ -181,6 +184,11 @@ export function ProductCard({
             </span>
           </div>
           <div className="flex flex-wrap gap-1">
+            {product.source ? (
+              <Badge variant="outline" className="rounded-full text-[10px] capitalize">
+                {product.source}
+              </Badge>
+            ) : null}
             {product.cod ? <Badge variant="outline" className="rounded-full text-[10px]">COD</Badge> : null}
             {product.price >= FREE_DELIVERY_MIN_RUPEES ? (
               <Badge variant="outline" className="rounded-full text-[10px]">
@@ -191,7 +199,11 @@ export function ProductCard({
               <Badge variant="outline" className="rounded-full text-[10px]">
                 Out of stock
               </Badge>
-            ) : null}
+            ) : (
+              <Badge variant="outline" className="rounded-full text-[10px]">
+                In stock
+              </Badge>
+            )}
           </div>
 
           <div className="border-t pt-2.5">
@@ -291,6 +303,22 @@ export function ProductCard({
                   <Eye className="h-3.5 w-3.5" />
                   Open
                 </Button>
+                {product.deeplink || product.productUrl ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-full gap-1.5 text-xs font-medium"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      window.open(product.deeplink || product.productUrl, "_blank", "noopener,noreferrer");
+                    }}
+                    title="Open product listing"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Product link
+                  </Button>
+                ) : null}
                 {canFit ? (
                   <Button
                     type="button"

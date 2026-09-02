@@ -6,6 +6,7 @@ export default defineConfig({
     globals: true,
     environment: "node",
     include: ["**/*.test.ts"],
+    exclude: ["**/node_modules/**", "**/acp-shopping-agent/**"],
     coverage: {
       provider: "v8",
       include: ["lib/**"],

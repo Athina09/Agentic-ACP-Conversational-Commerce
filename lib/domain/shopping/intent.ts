@@ -4,6 +4,7 @@ import {
   extractSearchQuery,
   fixShopTypos,
   looksLikeFootwear,
+  looksLikePhoneAsk,
   queryTokens,
 } from "@/lib/domain/shopping/search-query";
 import {
@@ -23,8 +24,20 @@ import {
 import { getLocale } from "@/lib/domain/locale";
 import { sanitizeUtterance } from "@/lib/domain/sanitize";
 import { widensShopSearch } from "@/lib/domain/chat/history";
+import {
+  inferLanguageHint,
+  inferShopPersona,
+  inferSortBy,
+  parseColors,
+  parseExcludedBrands,
+  parseRequestedCount,
+} from "@/lib/domain/shopping/intent-extras";
 
 export type PriceIntent = "cap" | "around";
+
+export type ShopSortBy = "relevance" | "price_low" | "price_high" | "rating" | "best";
+
+export type ShopPersona = "college" | "work" | "casual" | "gifting" | "budget" | "premium";
 
 export interface ConstraintSet {
   searchQuery: string;
@@ -32,7 +45,10 @@ export interface ConstraintSet {
   audience?: "women" | "men";
   category?: string;
   brand?: string;
+  brands?: string[];
+  excludedBrands?: string[];
   maxPrice?: number;
+  minPrice?: number;
   /** cap = under/max; around = "for 5000" / around — spend near that amount, not cheapest. */
   priceIntent?: PriceIntent;
   occasion?: string;
@@ -41,6 +57,14 @@ export interface ConstraintSet {
   deliverBy?: string;
   preferredMerchant?: string;
   compatibility?: string[];
+  requestedCount?: number;
+  colors?: string[];
+  sizes?: string[];
+  styles?: string[];
+  sortBy?: ShopSortBy;
+  language?: string;
+  persona?: ShopPersona;
+  similarTo?: { id?: string; name?: string; price?: number };
   rawUtterance: string;
 }
 
@@ -80,13 +104,22 @@ export function parseBudget(utterance: string): { maxPrice: number; priceIntent:
   const text = utterance
     .toLowerCase()
     .replace(/rup+e*s+/g, "rupees")
-    .replace(/₹/g, " rs ");
+    .replace(/₹/g, " rs ")
+    .replace(/\bkulla\b/g, " under ")
+    .replace(/\bke\s+andar\b/g, " under ")
+    .replace(/\bke\s+niche\b/g, " under ");
 
   const asRupees = (n: number, isK: boolean) => {
     const rupees = Math.round(isK ? n * 1000 : n);
     if (rupees < 50 || rupees > 10_000_000) return undefined;
     return rupees;
   };
+
+  const trailingK = text.match(/(\d+(?:\.\d+)?)\s*k\b/i);
+  if (trailingK && /(?:under|below|less|max|budget|within|tak)/i.test(text)) {
+    const rupees = asRupees(parseSpokenNumber(trailingK[1]) ?? 0, true);
+    if (rupees) return { maxPrice: rupees, priceIntent: "cap" };
+  }
 
   const kCap = text.match(
     /(?:under|below|less than|max|budget of|within)\s*(?:rs\.?|inr)?\s*(\d+(?:\.\d+)?)\s*k\b/i
@@ -161,14 +194,24 @@ function isFollowUp(utterance: string, next: ConstraintSet, previous: Constraint
   }
   if (
     looksLikeFootwear(utterance) ||
-    /\b(shoes?|oxfords?|footwear|milk|kurti|kurta|saree|laptop|laptops|macbook|phone|headphones)\b/.test(
+    looksLikePhoneAsk(utterance) ||
+    /\b(shoes?|oxfords?|footwear|milk|kurti|kurta|saree|laptop|laptops|macbook|phone|iphone|headphones)\b/.test(
       text
     )
   ) {
     return false;
   }
+
+  const previousTokens = new Set(queryTokens(previous.searchQuery));
+  const novelTokens = queryTokens(next.searchQuery).filter(
+    (token) => !previousTokens.has(token) && token.length >= 3 && !/^\d+$/.test(token)
+  );
+  if (novelTokens.length >= 2) {
+    return false;
+  }
+
   if (
-    /\b(cheaper|sasta|lower|another|more|instead|cod|first|same|again|that one|this one|those|the other|compare|pros|cons|suits me|suit me|better|faster|fastest|delivery|deliver|arrive)\b/.test(
+    /\b(cheaper|sasta|lower|another|more|instead|cod|first|same|again|that one|this one|those|the other|compare|pros|cons|suits me|suit me|better|faster|fastest|delivery|deliver|arrive|only|not |top \d+|give me \d+|nearby style|recommend again)\b/.test(
       text
     )
   ) {
@@ -183,7 +226,10 @@ function isFollowUp(utterance: string, next: ConstraintSet, previous: Constraint
   if (next.brand && previous.brand && next.brand !== previous.brand) {
     return false;
   }
-  return !next.productNoun || utterance.trim().split(/\s+/).length <= 5;
+  if (next.colors?.length || next.requestedCount || next.maxPrice) {
+    return !next.productNoun || utterance.trim().split(/\s+/).length <= 6;
+  }
+  return false;
 }
 
 export function mergeFollowUp(
@@ -247,18 +293,44 @@ export function mergeFollowUp(
     ...previous,
     audience,
     brand,
+    brands: uniqueStrings([...(next.brands ?? []), ...(previous.brands ?? []), brand].filter(Boolean) as string[]),
+    excludedBrands: uniqueStrings([
+      ...(previous.excludedBrands ?? []),
+      ...(next.excludedBrands ?? []),
+    ]),
     productNoun,
     category: next.category ?? previous.category,
     occasion: next.occasion ?? previous.occasion,
     maxPrice,
+    minPrice: next.minPrice ?? previous.minPrice,
     priceIntent,
     maxDeliveryDays: next.maxDeliveryDays ?? previous.maxDeliveryDays,
     deliverBy: next.deliverBy ?? previous.deliverBy,
     preferredMerchant: next.preferredMerchant ?? previous.preferredMerchant,
     compatibility: next.compatibility ?? previous.compatibility,
+    requestedCount: next.requestedCount ?? previous.requestedCount,
+    colors: uniqueStrings([...(next.colors ?? []), ...(previous.colors ?? [])]),
+    sizes: next.sizes ?? previous.sizes,
+    styles: uniqueStrings([...(next.styles ?? []), ...(previous.styles ?? [])]),
+    sortBy: next.sortBy ?? previous.sortBy,
+    language: next.language ?? previous.language,
+    persona: next.persona ?? previous.persona,
+    similarTo: next.similarTo ?? previous.similarTo,
     rawUtterance: `${previous.rawUtterance}; ${utterance}`,
     searchQuery,
   };
+}
+
+function uniqueStrings(values: string[]): string[] | undefined {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of values) {
+    const next = value.trim().toLowerCase();
+    if (!next || seen.has(next)) continue;
+    seen.add(next);
+    out.push(next);
+  }
+  return out.length ? out : undefined;
 }
 
 export function parseIntentHeuristic(utterance: string): ConstraintSet {
@@ -288,6 +360,14 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
     constraints.productNoun = "shoes";
     if (!/\bshoes?\b/i.test(constraints.searchQuery)) {
       constraints.searchQuery = `shoes ${constraints.searchQuery}`.trim();
+    }
+  }
+  if (looksLikePhoneAsk(utterance)) {
+    constraints.category = "electronics";
+    constraints.productNoun = "phone";
+    constraints.audience = undefined;
+    if (!/\b(iphone|phone|pixel|galaxy)\b/i.test(constraints.searchQuery)) {
+      constraints.searchQuery = `iphone ${constraints.searchQuery}`.trim();
     }
   }
 
@@ -343,6 +423,36 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
     constraints.compatibility = Array.from(new Set(compatibilities));
   }
 
+  const requestedCount = parseRequestedCount(utterance);
+  if (requestedCount) constraints.requestedCount = requestedCount;
+  else if (inferSortBy(utterance) === "best") constraints.requestedCount = 8;
+
+  const colors = parseColors(utterance);
+  if (colors.length) {
+    constraints.colors = colors;
+    if (!colors.some((color) => constraints.searchQuery.toLowerCase().includes(color))) {
+      constraints.searchQuery = `${colors.join(" ")} ${constraints.searchQuery}`.trim();
+    }
+  }
+
+  const excluded = parseExcludedBrands(utterance);
+  if (excluded.length) constraints.excludedBrands = excluded;
+
+  if (constraints.brand) {
+    constraints.brands = [constraints.brand];
+  }
+
+  constraints.sortBy = inferSortBy(utterance);
+  constraints.persona = inferShopPersona(utterance);
+  constraints.language = inferLanguageHint(utterance);
+
+  if (/\b(coding|programmer|development|college)\b/i.test(text) && constraints.productNoun === "laptop") {
+    constraints.useCase = constraints.useCase || "coding";
+    if (!/\bcoding\b/i.test(constraints.searchQuery)) {
+      constraints.searchQuery = `${constraints.searchQuery} coding`.trim();
+    }
+  }
+
   return constraints;
 }
 
@@ -352,15 +462,25 @@ export function mergeIntent(heuristic: ConstraintSet, llm: ConstraintSet): Const
     rawUtterance: heuristic.rawUtterance,
     searchQuery,
     productNoun: extractProductNoun(searchQuery) || heuristic.productNoun || llm.productNoun,
+    audience: heuristic.audience ?? llm.audience,
     category: normalizeCategory(heuristic.category ?? llm.category),
     brand: heuristic.brand || llm.brand,
-    maxPrice: heuristic.maxPrice ?? llm.maxPrice,
-    priceIntent: heuristic.priceIntent ?? llm.priceIntent,
+    maxPrice: heuristic.maxPrice ?? (parseBudget(heuristic.rawUtterance) ? llm.maxPrice : undefined),
+    priceIntent: heuristic.priceIntent ?? (heuristic.maxPrice || parseBudget(heuristic.rawUtterance) ? llm.priceIntent : undefined),
     occasion: heuristic.occasion ?? llm.occasion,
     useCase: llm.useCase || heuristic.useCase,
     maxDeliveryDays: heuristic.maxDeliveryDays ?? llm.maxDeliveryDays,
     deliverBy: heuristic.deliverBy ?? llm.deliverBy,
     preferredMerchant: heuristic.preferredMerchant ?? llm.preferredMerchant,
     compatibility: heuristic.compatibility ?? llm.compatibility,
+    requestedCount: heuristic.requestedCount ?? llm.requestedCount,
+    colors: heuristic.colors?.length ? heuristic.colors : llm.colors,
+    excludedBrands: uniqueStrings([...(heuristic.excludedBrands ?? []), ...(llm.excludedBrands ?? [])]),
+    brands: uniqueStrings([...(heuristic.brands ?? []), ...(llm.brands ?? []), heuristic.brand, llm.brand].filter(Boolean) as string[]),
+    sortBy: heuristic.sortBy ?? llm.sortBy,
+    persona: heuristic.persona ?? llm.persona,
+    language: heuristic.language ?? llm.language,
+    minPrice: heuristic.minPrice ?? llm.minPrice,
+    similarTo: heuristic.similarTo ?? llm.similarTo,
   };
 }

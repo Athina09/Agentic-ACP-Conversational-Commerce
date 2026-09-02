@@ -21,6 +21,18 @@ export interface Candidate {
 }
 
 export const MAX_SHOP_CANDIDATES = 3;
+export const HARD_CAP_SHOP_CANDIDATES = 12;
+
+export function shopCandidateLimit(constraints?: { requestedCount?: number; sortBy?: string }): number {
+  const requested = constraints?.requestedCount;
+  if (typeof requested === "number" && Number.isFinite(requested) && requested > 0) {
+    return Math.min(HARD_CAP_SHOP_CANDIDATES, Math.max(1, Math.round(requested)));
+  }
+  if (constraints?.sortBy === "best" || constraints?.sortBy === "rating") {
+    return 8;
+  }
+  return MAX_SHOP_CANDIDATES;
+}
 
 export function selectCandidates(
   products: Product[],
@@ -47,6 +59,13 @@ export function selectCandidates(
 
     if (constraints.brand) reasoningParts.push(constraints.brand);
     if (constraints.productNoun) reasoningParts.push(constraints.productNoun);
+    if (constraints.colors?.length) {
+      const blob = `${product.name} ${product.description}`.toLowerCase();
+      if (constraints.colors.some((color) => blob.includes(color))) {
+        score += 10;
+        reasoningParts.push(constraints.colors.join("/"));
+      }
+    }
 
     if (constraints.maxPrice !== undefined && constraints.maxPrice > 0) {
       const fit = priceFitScore(product.price, constraints);
@@ -80,8 +99,11 @@ export function selectCandidates(
 
     const platformName = product.merchant || product.ships_from;
     if (product.source === "quickcommerce") {
-      score += cfg.quickCommerceBonus;
+      score += Math.round(cfg.quickCommerceBonus / 4);
       reasoningParts.push(platformName ? `Available on ${platformName}` : "Live listing");
+    } else if (product.source && product.source !== "local") {
+      score += 4;
+      reasoningParts.push(platformName ? `Available on ${platformName}` : `From ${product.source}`);
     } else if (platformName) {
       reasoningParts.push(`Available on ${platformName}`);
     }

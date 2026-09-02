@@ -13,9 +13,12 @@ import { extractTurnSignals } from "@/lib/application/chat/extract-signals";
 import { inferTaste } from "@/lib/domain/shopping/taste";
 import type { DiscoverMemory } from "@/lib/domain/shopping/memory";
 import { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog";
+import { extractSearchIntentWithGemini } from "@/lib/application/shopping/discovery/gemini-intent";
+import { mergeIntent } from "@/lib/domain/shopping/intent";
+import { parseSimilarOrdinal } from "@/lib/domain/shopping/intent-extras";
 import { getUcpManifest, hasCapability } from "@/lib/application/protocol/manifest";
 import { getDiscounts } from "@/lib/application/protocol/discounts";
-import { MAX_SHOP_CANDIDATES, type Candidate } from "@/lib/domain/shopping/candidates";
+import { shopCandidateLimit, type Candidate } from "@/lib/domain/shopping/candidates";
 import { emitProtocolTrace } from "@/lib/infrastructure/protocol/trace";
 import {
   candidateHitsExclusion,
@@ -53,12 +56,35 @@ export async function discoverProducts(input: {
   const previous = input.previous;
   const history = input.history ?? [];
   const memory = input.memory;
-  const constraints = applyCatalogQueryOverride(
+  const heuristic = applyCatalogQueryOverride(
     await parseIntent(utterance, previous),
     utterance,
     input.catalogQuery,
     previous
   );
+  const llmIntent = await extractSearchIntentWithGemini({
+    apiKey: input.apiKey,
+    utterance,
+    history,
+    previous,
+  });
+  let constraints = llmIntent ? mergeIntent(heuristic, llmIntent) : heuristic;
+  if (previous && !constraints.searchQuery.trim() && previous.searchQuery) {
+    constraints = { ...previous, ...constraints, searchQuery: previous.searchQuery };
+  }
+
+  const similarIndex = parseSimilarOrdinal(utterance);
+  if (similarIndex && memory?.recentPicks?.[similarIndex - 1]) {
+    constraints.similarTo = memory.recentPicks[similarIndex - 1];
+  }
+  if (memory?.brands?.length) {
+    constraints.brands = Array.from(new Set([...(constraints.brands ?? []), ...memory.brands]));
+  }
+  if (memory?.excludedBrands?.length) {
+    constraints.excludedBrands = Array.from(
+      new Set([...(constraints.excludedBrands ?? []), ...memory.excludedBrands])
+    );
+  }
 
   const manifest = getUcpManifest(ORIGIN);
   emitProtocolTrace({
@@ -140,7 +166,10 @@ export async function discoverProducts(input: {
       })
     : [];
   const ranked = rankForUtterance(live, constraints, utterance, previous);
-  let candidates = applyExclusions(ranked.candidates, signals?.hard_constraints.exclude);
+  let candidates = applyExclusions(ranked.candidates, [
+    ...(signals?.hard_constraints.exclude ?? []),
+    ...(constraints.excludedBrands ?? []),
+  ]);
   const cheapestFloor = ranked.cheapestFloor;
   const offerCheaper = Boolean(signals && isPriceHesitant(signals, utterance, history));
   if (offerCheaper && candidates.length > 1) {
@@ -163,7 +192,8 @@ export async function discoverProducts(input: {
   );
 
   const compared = compareCandidates(candidates, constraints, taste);
-  candidates = compared.candidates.slice(0, MAX_SHOP_CANDIDATES).map((candidate) => {
+  const displayLimit = shopCandidateLimit(constraints);
+  candidates = compared.candidates.slice(0, displayLimit).map((candidate) => {
     const discount = discounts.find((row) => row.productId === candidate.product.id);
     return discount
       ? {
@@ -206,8 +236,7 @@ export async function discoverProducts(input: {
     taste,
     suitPick: compared.suitPick,
     apiKey: input.apiKey,
-    // Instant ChatGPT-style intro from heuristics; cards + ranking render immediately.
-    useLlm: false,
+    useLlm: Boolean(input.apiKey),
     system: input.shopSystem,
     signals,
     offerCheaper,
