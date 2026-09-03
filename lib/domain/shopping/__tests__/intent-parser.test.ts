@@ -164,4 +164,18 @@ describe("mergeFollowUp", () => {
     expect(again.brand).toBeUndefined();
     expect(again.searchQuery.toLowerCase()).toBe("milk");
   });
+
+  it("keeps converse shoes on only-blue and cheaper without inventing a tiny budget", () => {
+    const converse = parseIntentHeuristic("converse shoes");
+    const blue = mergeFollowUp(converse, parseIntentHeuristic("only blue"), "only blue");
+    expect(blue.brand).toBe("converse");
+    expect(blue.productNoun).toBe("shoes");
+    expect(blue.colors).toContain("blue");
+    expect(blue.searchQuery.toLowerCase()).toMatch(/converse/);
+
+    const cheaper = mergeFollowUp(converse, parseIntentHeuristic("cheaper"), "cheaper");
+    expect(cheaper.maxPrice).toBeUndefined();
+    expect(cheaper.sortBy).toBe("price_low");
+    expect(cheaper.searchQuery.toLowerCase()).toMatch(/converse/);
+  });
 });

@@ -2,11 +2,29 @@
 
 from __future__ import annotations
 
+import re
+
 from models import Product, RankedSearchResult, RawProduct
 from quick_commerce_client import search_products as qc_search
 
-# Extra sources: append callables with the same (query, limit) -> list[RawProduct] signature.
 PRODUCT_SOURCES = [qc_search]
+
+_STOP = {
+    "the",
+    "and",
+    "for",
+    "with",
+    "under",
+    "top",
+    "best",
+    "from",
+}
+
+_ALIASES = {
+    "earphone": ("earphone", "earphones", "earbud", "earbuds", "headphone", "buds", "tws"),
+    "earphones": ("earphone", "earphones", "earbud", "earbuds", "headphone", "buds", "tws"),
+    "earbuds": ("earphone", "earphones", "earbud", "earbuds", "headphone", "buds", "tws"),
+}
 
 
 def fetch_products(query: str, requested_count: int) -> list[RawProduct]:
@@ -29,12 +47,30 @@ def fetch_products(query: str, requested_count: int) -> list[RawProduct]:
     return collected
 
 
+def _query_tokens(query: str) -> list[str]:
+    return [token for token in re.findall(r"[a-z0-9]+", query.lower()) if len(token) >= 3 and token not in _STOP]
+
+
+def _title_matches(title: str, tokens: list[str]) -> bool:
+    if not tokens:
+        return True
+    hay = title.lower()
+    hits = 0
+    for token in tokens:
+        needles = _ALIASES.get(token, (token,))
+        if any(needle in hay for needle in needles):
+            hits += 1
+    return hits >= max(1, (len(tokens) + 1) // 2)
+
+
 def rank_and_trim(
     raw_results: list[RawProduct],
     count: int,
     max_price: float | None = None,
+    query: str = "",
 ) -> list[Product]:
-    """In-stock only, rating desc then price asc, then cut to `count`."""
+    """In-stock only, prefer titles that match the ask, rating desc then price asc."""
+    tokens = _query_tokens(query)
     eligible: list[RawProduct] = []
     for item in raw_results:
         if not item.in_stock:
@@ -42,6 +78,8 @@ def rank_and_trim(
         if max_price is not None and item.price > max_price:
             continue
         if item.price <= 0:
+            continue
+        if not _title_matches(item.title, tokens):
             continue
         eligible.append(item)
 
@@ -61,7 +99,7 @@ def search_ranked(
     max_price: float | None = None,
 ) -> RankedSearchResult:
     raw = fetch_products(query, requested_count)
-    products = rank_and_trim(raw, requested_count, max_price=max_price)
+    products = rank_and_trim(raw, requested_count, max_price=max_price, query=query)
     return RankedSearchResult(
         requested=requested_count,
         found=len(products),

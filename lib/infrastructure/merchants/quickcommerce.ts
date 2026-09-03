@@ -144,7 +144,10 @@ const FASHION = ["Myntra", "Flipkart", "Amazon"];
 const ELECTRONICS = ["Flipkart", "Amazon"];
 const BEAUTY = ["Nykaa", "Amazon", "Flipkart"];
 const MEDIA = ["Amazon", "Flipkart"];
-const MAX_GROUP_PLATFORMS = 2;
+/** Fashion/electronics need Amazon too — capping at 2 dropped it and left only Myntra+Flipkart. */
+const MAX_FASHION_PLATFORMS = 3;
+const MAX_GROCERY_PLATFORMS = 2;
+const MAX_GROUP_PLATFORMS = MAX_FASHION_PLATFORMS;
 // The Quick Commerce API answers in ~3–4s for a clean keyword query but
 // regularly needs 7–8s for a multi-word query or a two-platform group search.
 // The old 6.5s ceiling aborted those mid-flight and returned nothing; the client
@@ -152,7 +155,7 @@ const MAX_GROUP_PLATFORMS = 2;
 const SEARCH_TIMEOUT_MS = 9000;
 // Once one platform has come back with results, wait only this long for the
 // slower one before returning what we have (it keeps filling the cache).
-const PARTIAL_DEADLINE_MS = 1200;
+const PARTIAL_DEADLINE_MS = 4500;
 // Fresh window. Stale entries keep serving instantly (see ttlEntry) while a
 // background refresh runs, so a longer window here is invisible to users.
 const CACHE_TTL_MS = 10 * 60_000;
@@ -199,30 +202,24 @@ function liveQueries(constraints: ConstraintSet): string[] {
     if (queries.some((item) => item.toLowerCase() === next.toLowerCase())) return;
     queries.push(next);
   };
+  // Send marketplace keywords QC can match. Extra details (blue, star) rank later.
   if (brand && noun) push(`${brand} ${noun}`);
-  const fabric = extractFabric(`${constraints.rawUtterance} ${full}`);
-  if (fabric && noun) push(`${fabric} ${noun}`);
+  else push(full);
   if (noun === "shoes" || noun === "shoe") {
     const blob = `${constraints.rawUtterance} ${constraints.occasion ?? ""} ${full}`.toLowerCase();
+    if (brand) {
+      push(`${brand} sneakers`);
+      if (/\bstar\b/.test(blob) || /converse/i.test(brand)) push(`${brand} all star`);
+    }
     if (/\b(lace|laces|lace[- ]?up)\b/.test(blob)) {
       push("lace-up shoes");
-      push("formal lace shoes");
     }
     if (/\b(office|meeting|formal|interview|panel)\b/.test(blob)) {
       push("formal office shoes");
-      push("formal shoes");
     }
   }
-  push(full);
-  if (audience && noun && noun !== "shoes" && noun !== "shoe") push(`${audience} ${noun}`);
-  if (constraints.maxPrice && constraints.maxPrice >= 800) {
-    if (noun === "saree" && (constraints.priceIntent === "around" || constraints.maxPrice >= 2000)) {
-      push("silk saree");
-      push("banarasi silk saree");
-    }
-    if (noun) push(`${noun} under ${constraints.maxPrice}`);
-  }
-  if (noun && full.toLowerCase() !== noun) push(noun);
+  if (queries.length === 0) push(full);
+  if (queries.length === 0 && noun) push(noun);
   return queries;
 }
 
@@ -238,7 +235,7 @@ export function pickPlatforms(
     cat === "footwear" || /shoe|oxford|footwear|sneaker|loafer/.test(haystack);
   const electronics =
     cat === "electronics" ||
-    /laptop|notebook|macbook|chromebook|tablet|iphone|smartphone|headphones|earbuds|monitor/.test(
+    /laptop|notebook|macbook|chromebook|tablet|iphone|smartphone|headphones|earphones|earbuds|airpods|monitor/.test(
       haystack
     );
   const media = cat === "media" || /\b(album|vinyl|cds?|\blp\b)\b/.test(haystack);
@@ -258,8 +255,9 @@ export function pickPlatforms(
             ? GROCERY
             : FASHION;
 
-  const chosen = prefer.filter((name) => available.includes(name)).slice(0, MAX_GROUP_PLATFORMS);
-  const base = chosen.length > 0 ? chosen : available.slice(0, MAX_GROUP_PLATFORMS);
+  const cap = prefer === GROCERY ? MAX_GROCERY_PLATFORMS : MAX_FASHION_PLATFORMS;
+  const chosen = prefer.filter((name) => available.includes(name)).slice(0, cap);
+  const base = chosen.length > 0 ? chosen : available.slice(0, cap);
   if (!preferredMerchant) return base;
   const want = available.find(
     (name) =>
@@ -296,10 +294,10 @@ export async function searchQuickCommerceCatalog(
   // fallback — that doubled (or quadrupled) latency and tripped the 25s client
   // timeout. The asked store's platforms go first; the ranker soft-prefers it.
   const searchSet = parsed.preferredMerchant
-    ? Array.from(new Set([...narrowPlatforms, ...widePlatforms])).slice(0, MAX_GROUP_PLATFORMS)
+    ? Array.from(new Set([...narrowPlatforms, ...widePlatforms])).slice(0, MAX_FASHION_PLATFORMS)
     : narrowPlatforms;
 
-  const cacheKey = `qc:v3:${creds.pincode}:${searchSet.join(",")}:${queries.join("|")}`;
+  const cacheKey = `qc:v6:${creds.pincode}:${searchSet.join(",")}:${queries.join("|")}`;
   const activeCreds: NonNullable<ReturnType<typeof credentials>> = {
     ...creds,
     platforms: searchSet,
@@ -337,7 +335,15 @@ export async function searchQuickCommerceCatalog(
       fetched.push(product);
     }
     const relevant = keepRelevantProducts(fetched, parsed);
-    const result = relevant.length > 0 ? relevant : fetched;
+    const relaxed =
+      relevant.length > 0
+        ? relevant
+        : keepRelevantProducts(fetched, {
+            ...parsed,
+            colors: undefined,
+            searchQuery: [parsed.brand, parsed.productNoun].filter(Boolean).join(" ") || parsed.searchQuery,
+          });
+    const result = relaxed;
     if (result.length > 0) {
       ttlSet(cacheKey, result, CACHE_TTL_MS);
     } else if (anySucceeded && !anyFailed) {
@@ -449,7 +455,7 @@ async function searchPlatforms(
   q: string,
   category?: string
 ): Promise<Product[]> {
-  const platforms = creds.platforms.slice(0, MAX_GROUP_PLATFORMS);
+  const platforms = creds.platforms.slice(0, Math.max(creds.platforms.length, 1));
   if (platforms.length <= 1) {
     return platforms.length === 1
       ? singleSearch({ ...creds, platforms: [platforms[0]] }, q, category)
@@ -469,7 +475,8 @@ async function searchPlatforms(
     // If one platform hangs, return what the other gave us once the deadline
     // passes instead of blocking on the slow one for the full timeout.
     const deadline = setTimeout(() => {
-      if (collected.some((rows) => rows.length > 0)) finish();
+      const hits = collected.flat().length;
+      if (hits >= 8) finish();
     }, PARTIAL_DEADLINE_MS);
 
     platforms.forEach((platform, i) => {

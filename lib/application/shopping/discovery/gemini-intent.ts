@@ -100,18 +100,23 @@ export async function extractSearchIntentWithGemini(input: {
     json: true,
     fast: true,
     maxModels: 1,
-    timeoutMs: 2500,
+    timeoutMs: 6000,
     temperature: 0.1,
     messages: [
       {
         role: "system",
-        content: `Extract shopping search intent for an Indian shopper. Understand English, Hindi, Hinglish, Tamil, Tanglish, and mixed language.
-Return ONLY JSON matching:
+        content: `You turn a shopper's chat message into catalog search keywords for India (Amazon, Flipkart, Myntra, Blinkit, Zepto).
+Understand English, Hindi, Hinglish, Tamil, Tanglish, and mixed language.
+Return ONLY JSON:
 {"query":"english keywords","category":"","requestedCount":null,"minPrice":null,"maxPrice":null,"brands":[],"excludedBrands":[],"colors":[],"sizes":[],"styles":[],"useCase":"","sortBy":"best","language":"","persona":""}
-Use conversation context for follow-ups like "only black", "not Nike", "top 10", "cheaper".
-Do not copy a previous budget, brand, or category unless the latest message restates it.
-If this is not a product search, return {"query":""}.
-Do not invent products.`,
+query rules:
+- 2 to 8 marketplace keywords a buyer would type, e.g. "bluetooth earphones", "iphone 16 pro max", "banarasi silk saree"
+- Keep brand, model, color, and product type from THIS message
+- Translate to English product terms (earphones not "bluetooth device")
+Use conversation context for follow-ups like "only black", "not Nike", "top 10", "cheaper", "nearby style".
+Keep the same product type from the previous turn unless the user names a new item.
+Do not copy a previous budget unless the latest message restates it or says cheaper/under.
+Never invent a product name. If this is not a product search, return {"query":""}.`,
       },
       {
         role: "user",

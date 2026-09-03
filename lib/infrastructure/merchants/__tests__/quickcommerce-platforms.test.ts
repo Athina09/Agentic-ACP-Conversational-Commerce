@@ -11,4 +11,8 @@ describe("pickPlatforms", () => {
   it("uses Amazon and Flipkart for albums when no store was named", () => {
     expect(pickPlatforms(ALL, "smiths album", "media")).toEqual(["Amazon", "Flipkart"]);
   });
+
+  it("searches Myntra, Flipkart, and Amazon for shoes — not only two fashion stores", () => {
+    expect(pickPlatforms(ALL, "converse shoes", "footwear")).toEqual(["Myntra", "Flipkart", "Amazon"]);
+  });
 });

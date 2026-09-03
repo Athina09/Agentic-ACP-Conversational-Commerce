@@ -32,12 +32,19 @@ describe("looksLikeAffection", () => {
 });
 
 describe("isShopFollowUp", () => {
-  it.each(["something cheaper", "need it faster", "from Amazon", "under 3000"])(
-    "detects '%s' as follow-up",
-    (u) => {
-      expect(isShopFollowUp(u)).toBe(true);
-    }
-  );
+  it.each([
+    "something cheaper",
+    "need it faster",
+    "from Amazon",
+    "under 3000",
+    "only blue",
+    "cheaper",
+    "Nearby style",
+    "Show any shoes",
+    "high tops",
+  ])("detects '%s' as follow-up", (u) => {
+    expect(isShopFollowUp(u)).toBe(true);
+  });
 });
 
 describe("widensShopSearch", () => {

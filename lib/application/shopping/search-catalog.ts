@@ -52,6 +52,7 @@ export function filterToTopPlatforms(products: Product[]): {
     (product) =>
       isTopPlatform(product.merchant) ||
       isTopPlatform(product.ships_from) ||
+      product.source === "quickcommerce" ||
       product.source === "local" ||
       product.source === "dummyjson" ||
       product.source === "amazon" ||
@@ -96,12 +97,50 @@ export async function searchMerchantCatalog(
         }),
       };
     }
+    if (quickCommerceConfigured()) {
+      return {
+        products: [],
+        meta: toCatalogMeta({
+          ...searched.meta,
+          platformRestricted,
+          platformNote,
+        }),
+      };
+    }
   } catch {
-    /* fall through to local products */
+    if (quickCommerceConfigured()) {
+      return {
+        products: [],
+        meta: {
+          merchants: [],
+          usedDummyJson: false,
+          usedLocal: false,
+          usedAmazon: false,
+          usedBigCommerce: false,
+          usedQuickCommerce: false,
+          openaiIntent: hasServerLlmKey(),
+          quickCommerceConfigured: true,
+        },
+      };
+    }
   }
 
-  const local = keepRelevantProducts(getLocalProducts(), constraints);
-  const fallback = local.length > 0 ? local : getLocalProducts().filter(isPurchasable);
+  const fallback = keepRelevantProducts(getLocalProducts(), constraints);
+  if (fallback.length === 0) {
+    return {
+      products: [],
+      meta: {
+        merchants: [],
+        usedDummyJson: false,
+        usedLocal: false,
+        usedAmazon: false,
+        usedBigCommerce: false,
+        usedQuickCommerce: false,
+        openaiIntent: hasServerLlmKey(),
+        quickCommerceConfigured: false,
+      },
+    };
+  }
   const { products, platformRestricted, platformNote } = filterToTopPlatforms(fallback);
   return {
     products,

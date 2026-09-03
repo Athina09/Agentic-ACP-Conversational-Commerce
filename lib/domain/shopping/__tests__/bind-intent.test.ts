@@ -233,4 +233,65 @@ describe("laptop matching", () => {
     });
     expect(result).toEqual([]);
   });
+
+  it("keeps QC earbuds for an earphones ask and drops unrelated fashion", () => {
+    const buds: Product = {
+      ...mockShoe,
+      id: "qc-buds",
+      name: "boAt Airdopes 131 Bluetooth Earbuds",
+      category: "electronics",
+      price: 899,
+      source: "quickcommerce",
+      merchant: "Amazon",
+    };
+    const result = keepRelevantProducts([buds, mockKurti], {
+      rawUtterance: "top 10 bluetooth earphones under 2000",
+      searchQuery: "bluetooth earphones",
+      productNoun: "earbuds",
+      category: "electronics",
+      maxPrice: 2000,
+      priceIntent: "cap",
+    });
+    expect(result.map((row) => row.id)).toEqual(["qc-buds"]);
+  });
+
+  it("does not substitute a local hiking shoe for a Converse ask", () => {
+    const localHike: Product = {
+      ...mockShoe,
+      id: "local-trailgrip",
+      name: "TrailGrip Hiking Shoes",
+      source: "local",
+      merchant: "ACP Mart India",
+    };
+    const result = keepRelevantProducts([localHike], {
+      rawUtterance: "converse shoes with blue color with star",
+      searchQuery: "converse blue star shoes",
+      productNoun: "shoes",
+      brand: "converse",
+      category: "footwear",
+      colors: ["blue"],
+    });
+    expect(result).toEqual([]);
+  });
+
+  it("treats Chuck Taylor All Star as Converse", () => {
+    const chuck: Product = {
+      ...mockShoe,
+      id: "qc-amazon-chuck",
+      name: "Unisex Chuck Taylor All Star Malden Street Black Mid Top Sneaker",
+      category: "footwear",
+      price: 4499,
+      source: "quickcommerce",
+      merchant: "Amazon",
+      brand: "",
+    };
+    const result = keepRelevantProducts([chuck], {
+      rawUtterance: "converse shoes",
+      searchQuery: "converse shoes",
+      productNoun: "shoes",
+      brand: "converse",
+      category: "footwear",
+    });
+    expect(result.map((row) => row.id)).toEqual(["qc-amazon-chuck"]);
+  });
 });

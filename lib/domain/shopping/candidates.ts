@@ -20,7 +20,7 @@ export interface Candidate {
   merchantDiscount?: { label: string; amount: number };
 }
 
-export const MAX_SHOP_CANDIDATES = 3;
+export const MAX_SHOP_CANDIDATES = 8;
 export const HARD_CAP_SHOP_CANDIDATES = 12;
 
 export function shopCandidateLimit(constraints?: { requestedCount?: number; sortBy?: string }): number {

@@ -16,6 +16,8 @@ import { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog
 import { extractSearchIntentWithGemini } from "@/lib/application/shopping/discovery/gemini-intent";
 import { mergeIntent } from "@/lib/domain/shopping/intent";
 import { parseSimilarOrdinal } from "@/lib/domain/shopping/intent-extras";
+import { extractProductNoun } from "@/lib/domain/shopping/search-query";
+import { isShopFollowUp, widensShopSearch } from "@/lib/domain/chat/history";
 import { getUcpManifest, hasCapability } from "@/lib/application/protocol/manifest";
 import { getDiscounts } from "@/lib/application/protocol/discounts";
 import { shopCandidateLimit, type Candidate } from "@/lib/domain/shopping/candidates";
@@ -69,6 +71,24 @@ export async function discoverProducts(input: {
     previous,
   });
   let constraints = llmIntent ? mergeIntent(heuristic, llmIntent) : heuristic;
+  const refining = Boolean(previous && (isShopFollowUp(utterance) || widensShopSearch(utterance)));
+  if (llmIntent?.searchQuery?.trim() && !refining) {
+    const query = llmIntent.searchQuery.trim();
+    constraints = {
+      ...constraints,
+      searchQuery: query,
+      productNoun: extractProductNoun(query) || constraints.productNoun,
+    };
+  }
+  if (refining && previous) {
+    constraints = {
+      ...constraints,
+      searchQuery: heuristic.searchQuery || previous.searchQuery,
+      productNoun: heuristic.productNoun || previous.productNoun,
+      category: heuristic.category || previous.category,
+      brand: heuristic.brand,
+    };
+  }
   if (previous && !constraints.searchQuery.trim() && previous.searchQuery) {
     constraints = { ...previous, ...constraints, searchQuery: previous.searchQuery };
   }

@@ -24,17 +24,24 @@ import type {
   ProviderResult,
 } from "@/lib/application/shopping/discovery/types";
 
+const SECONDARY: ProductProvider[] = [localCatalogProvider, scrapeProvider];
+
 const DEFAULT_PROVIDER_TIMEOUT_MS = 8_000;
 
-const PRIMARY: ProductProvider[] = [
-  dummyJsonProvider,
-  amazonProvider,
-  bigCommerceProvider,
-  webSearchProvider,
-  quickCommerceProvider,
-];
+function liveProviders(qcOn: boolean): ProductProvider[] {
+  if (qcOn) return [quickCommerceProvider];
+  return [dummyJsonProvider, amazonProvider, bigCommerceProvider, webSearchProvider];
+}
 
-const SECONDARY: ProductProvider[] = [localCatalogProvider, scrapeProvider];
+function fillProviders(qcOn: boolean): ProductProvider[] {
+  if (qcOn) return [amazonProvider, bigCommerceProvider, webSearchProvider];
+  return SECONDARY;
+}
+
+function lastResortProviders(qcOn: boolean): ProductProvider[] {
+  if (qcOn) return [webSearchProvider];
+  return SECONDARY;
+}
 
 function emptyMeta(extra?: Partial<DiscoveryMeta>): DiscoveryMeta {
   return {
@@ -136,6 +143,9 @@ export async function searchProductsFromProviders(input: {
     constraints.colors,
     constraints.excludedBrands,
     needed,
+    constraints.sortBy,
+    constraints.rawUtterance,
+    "qc-followup-v1",
     quickCommerceConfigured(),
     dummyJsonProvider.enabled(),
     amazonProvider.enabled(),
@@ -152,18 +162,24 @@ export async function searchProductsFromProviders(input: {
   };
 
   const meta = emptyMeta();
-  const primary = await Promise.all(PRIMARY.map((provider) => runProvider(provider, query)));
+  const qcOn = quickCommerceConfigured();
+  const primary = await Promise.all(liveProviders(qcOn).map((provider) => runProvider(provider, query)));
   let collected = applyResults(primary, meta);
   let products = pipeline(collected, constraints, extraExclude);
 
   if (products.length < needed) {
     meta.extraRounds += 1;
-    const widened: ProductSearchQuery = {
-      ...query,
-      query: [constraints.productNoun, constraints.category, queryText].filter(Boolean).join(" "),
-    };
-    const secondary = await Promise.all(SECONDARY.map((provider) => runProvider(provider, widened)));
-    collected = [...collected, ...applyResults(secondary, meta)];
+    const fillers = await Promise.all(fillProviders(qcOn).map((provider) => runProvider(provider, query)));
+    collected = [...collected, ...applyResults(fillers, meta)];
+    products = pipeline(collected, constraints, extraExclude);
+  }
+
+  if (products.length < needed) {
+    meta.extraRounds += 1;
+    const lastResort = await Promise.all(
+      lastResortProviders(qcOn).map((provider) => runProvider(provider, query))
+    );
+    collected = [...collected, ...applyResults(lastResort, meta)];
     products = pipeline(collected, constraints, extraExclude);
   }
 

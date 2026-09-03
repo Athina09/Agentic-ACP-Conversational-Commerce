@@ -23,18 +23,18 @@ export function filterDiscoveredProducts(
   const ceiling = budgetCeiling(constraints);
   const floor = budgetFloor(constraints) ?? constraints.minPrice ?? 0;
 
-  return products.filter((product) => {
+  const priced = products.filter((product) => {
     if (!isPurchasable(product)) return false;
     if (ceiling && product.price > ceiling) return false;
     if (floor && product.price < floor) return false;
     if (exclude.length && candidateHitsExclusion(hay(product), exclude)) return false;
-    if (constraints.brands?.length && constraints.brand) {
-      /* brand hard-filter happens in bind-intent */
-    }
-    const colorHay = `${hay(product)} ${(product.variants ?? []).flatMap((row) => row.options).join(" ")}`;
-    if (constraints.colors?.length && !productMatchesColor(colorHay, constraints.colors)) {
-      return false;
-    }
     return true;
   });
+
+  if (!constraints.colors?.length) return priced;
+  const colored = priced.filter((product) => {
+    const colorHay = `${hay(product)} ${(product.variants ?? []).flatMap((row) => row.options).join(" ")}`;
+    return productMatchesColor(colorHay, constraints.colors!);
+  });
+  return colored.length > 0 ? colored : priced;
 }

@@ -97,7 +97,16 @@ export function isShopFollowUp(utterance: string) {
     /\bshow any\b/.test(text) ||
     /\bskip the brand\b/.test(text) ||
     /^recommend(?:\s+me)?$/.test(text) ||
-    /\bshow the .+\s+one\b/.test(text)
+    /\bshow the .+\s+one\b/.test(text) ||
+    /\b(cheaper|sasta|lower)\b/.test(text) ||
+    /\b(show more|more options|any other|another one|different (ones?|color|colour|pair|style))\b/.test(
+      text
+    ) ||
+    /\b(high|mid|low)[\s-]?tops?\b/.test(text) ||
+    /\bwith star\b/.test(text) ||
+    /\bonly\s+(the\s+)?(blue|black|white|red|green|pink|navy|brown|grey|gray|star)\b/.test(text) ||
+    /\b(blue|black|white|red|green|pink|navy|brown)\s+(ones?|pair|please|shoes?)?\s*$/.test(text) ||
+    /^(this|that|it|those|these|the other)(\s+one)?$/.test(text)
   );
 }
 

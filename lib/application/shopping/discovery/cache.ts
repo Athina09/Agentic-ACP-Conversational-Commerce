@@ -17,6 +17,10 @@ export function cacheSet<T>(key: string, value: T, ttlMs = DEFAULT_TTL_MS) {
   store.set(key, { value, expiresAt: Date.now() + ttlMs });
 }
 
+export function cacheClear() {
+  store.clear();
+}
+
 export function cacheKey(parts: unknown[]) {
   return JSON.stringify(parts);
 }

@@ -43,10 +43,9 @@ export async function searchProducts(input: SearchProductsInput): Promise<{
     extraExclude: input.extraExclude,
   });
   rememberProducts(products);
-  const bound = keepRelevantProducts(products, constraints);
-  const purchasable = (bound.length > 0 ? bound : products).filter(isPurchasable);
-  rememberProducts(purchasable);
-  return { products: purchasable, meta };
+  const bound = keepRelevantProducts(products, constraints).filter(isPurchasable);
+  rememberProducts(bound);
+  return { products: bound, meta };
 }
 
 export { SEARCH_PRODUCTS_TOOL } from "@/lib/application/shopping/discovery/gemini-intent";

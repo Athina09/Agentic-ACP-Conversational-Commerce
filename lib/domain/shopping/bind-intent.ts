@@ -19,14 +19,15 @@ const NOUN_ALIASES: Record<string, string[]> = {
   kurta: ["kurta", "kurti", "kurtas", "kurtis"],
   laptop: ["laptop", "notebook", "macbook", "chromebook", "ultrabook"],
   phone: ["phone", "mobile", "smartphone", "iphone"],
+  earbuds: ["earbud", "earbuds", "earphone", "earphones", "headphone", "headphones", "airpods", "tws", "buds"],
   album: ["album", "albums", "vinyl", "lp", "cd"],
   vinyl: ["vinyl", "lp", "album"],
   cd: ["cd", "cds", "album"],
   saree: ["saree", "sari", "sarees"],
   jeans: ["jeans", "denim"],
   shirt: ["shirt", "shirts"],
-  shoes: ["shoe", "shoes", "oxford", "derby", "loafer", "brogue", "lace-up", "lace"],
-  shoe: ["shoe", "shoes", "oxford", "derby", "loafer", "brogue", "lace-up", "lace"],
+  shoes: ["shoe", "shoes", "oxford", "derby", "loafer", "brogue", "lace-up", "lace", "sneaker", "sneakers", "chuck", "chucks"],
+  shoe: ["shoe", "shoes", "oxford", "derby", "loafer", "brogue", "lace-up", "lace", "sneaker", "sneakers", "chuck", "chucks"],
   chappal: ["chappal", "chappals", "slipper", "slippers", "kolhapuri"],
   sandal: ["sandal", "sandals"],
   umbrella: ["umbrella"],
@@ -47,6 +48,14 @@ function aliasesFor(noun?: string): string[] {
   return NOUN_ALIASES[noun] ?? [noun];
 }
 
+const BRAND_ALIASES: Record<string, string[]> = {
+  converse: ["converse", "chuck taylor", "chuck", "all star", "all-star"],
+  nike: ["nike"],
+  adidas: ["adidas"],
+  puma: ["puma"],
+  boat: ["boat", "boAt"],
+};
+
 function haystack(product: Product): string {
   return `${product.name} ${product.description} ${product.brand ?? ""} ${product.occasion_tags.join(" ")}`.toLowerCase();
 }
@@ -64,7 +73,7 @@ function saidKurta(constraints: ConstraintSet): boolean {
 }
 
 function matchesNoun(product: Product, noun?: string): boolean {
-  if (!noun) return true;
+  if (!noun) return false;
   const hay = `${product.name} ${product.brand ?? ""}`.toLowerCase();
   if (aliasesFor(noun).some((alias) => containsTerm(hay, alias))) return true;
   if (noun === "milk") return looksLikeDailyMilk(product);
@@ -87,7 +96,9 @@ function matchesSpokenEthnic(product: Product, constraints: ConstraintSet): bool
 
 function matchesBrand(product: Product, brand?: string): boolean {
   if (!brand) return true;
-  return containsTerm(haystack(product), brand);
+  const hay = haystack(product);
+  const aliases = BRAND_ALIASES[brand.toLowerCase()] ?? [brand];
+  return aliases.some((alias) => containsTerm(hay, alias) || hay.includes(alias.toLowerCase()));
 }
 
 function isFormalIntent(constraints: ConstraintSet): boolean {
@@ -147,7 +158,8 @@ function hasForbidden(product: Product, constraints: ConstraintSet): boolean {
   if (isLaptopAsk(constraints) && !looksLikeLaptop(product)) return true;
   const noun = constraints.productNoun || extractProductNoun(catalogSearchQuery(constraints));
   if (noun === "shoes" || noun === "shoe" || looksLikeFootwear(asked)) {
-    if (/\b(kurti|kurta|saree|sari|lehenga|dress|top|blouse)\b/.test(hay)) return true;
+    // Do not treat "mid top" / "high top" sneakers as clothing tops.
+    if (/\b(kurti|kurta|saree|sari|lehenga|dress|blouse)\b/.test(hay)) return true;
   }
   if (/\b(bodycon|dress)\b/.test(asked) && !looksLikeFootwear(asked)) {
     if (/\b(kurti|kurta|saree|sari|oxford|shoe)\b/.test(hay) && !/\b(bodycon|dress)\b/.test(hay)) {
@@ -190,6 +202,17 @@ function requiredModifiers(constraints: ConstraintSet): string[] {
       "mens",
       "ladies",
       "cotton",
+      "blue",
+      "black",
+      "white",
+      "green",
+      "pink",
+      "navy",
+      "brown",
+      "grey",
+      "gray",
+      "star",
+      ...(constraints.colors ?? []),
       ...(aliasesFor(constraints.productNoun)),
     ]
       .filter(Boolean)
@@ -239,13 +262,24 @@ function matchesOccasion(product: Product, occasion?: string): boolean {
   });
 }
 
+function matchesAskedTokens(product: Product, constraints: ConstraintSet): boolean {
+  const tokens = queryTokens(catalogSearchQuery(constraints)).filter(
+    (token) => !["women", "woman", "womens", "men", "mens", "ladies"].includes(token)
+  );
+  if (tokens.length === 0) return true;
+  const name = `${product.name} ${product.brand ?? ""}`.toLowerCase();
+  const hits = tokens.filter((token) => containsTerm(name, token) || aliasesFor(token).some((alias) => containsTerm(name, alias)));
+  if (tokens.length === 1) return hits.length === 1;
+  return hits.length >= Math.max(1, Math.ceil(tokens.length * 0.5));
+}
+
 export function bindProductsToIntent(products: Product[], constraints: ConstraintSet): Product[] {
   const noun = constraints.productNoun || extractProductNoun(catalogSearchQuery(constraints));
   const brand = constraints.brand;
 
   const typed = products.filter(
     (product) =>
-      matchesNoun(product, noun) &&
+      (noun ? matchesNoun(product, noun) : matchesAskedTokens(product, constraints)) &&
       matchesSpokenEthnic(product, constraints) &&
       !hasForbidden(product, constraints)
   );
@@ -312,6 +346,7 @@ export function keepRelevantProducts(products: Product[], constraints: Constrain
   if (boundAll.length > 0) return preferLiveListings(boundAll);
 
   if (isLaptopAsk(constraints) || isMilkAsk(constraints)) return [];
+  if (constraints.brand) return [];
 
   const tokens = queryTokens(catalogSearchQuery(constraints)).filter(
     (token) => !["women", "woman", "womens", "men", "mens", "ladies"].includes(token)
@@ -319,7 +354,12 @@ export function keepRelevantProducts(products: Product[], constraints: Constrain
   const head = tokens[tokens.length - 1];
   if (!head || head.length < 3) return [];
   return preferLiveListings(
-    pool.filter((product) => containsTerm(product.name, head) && !hasForbidden(product, constraints))
+    pool.filter(
+      (product) =>
+        product.source !== "local" &&
+        containsTerm(product.name, head) &&
+        !hasForbidden(product, constraints)
+    )
   );
 }
 

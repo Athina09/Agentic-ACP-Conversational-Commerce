@@ -34,6 +34,9 @@ Rules:
 - Never invent a product, price, rating, URL, or stock status.
 - Only mention products present in the tool result.
 - If found < requested, say how many you actually found. Do not pad the list.
+- Call get_top_products with short English marketplace keywords from THIS message
+  (example: "bluetooth earphones"), not a leftover item from earlier in the chat
+  unless the user is clearly refining the same search.
 - Reply in the user's language. Keep it short, then the API will attach cards.
 """
 

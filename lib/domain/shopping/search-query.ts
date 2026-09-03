@@ -128,7 +128,7 @@ export function fixShopTypos(utterance: string) {
     .replace(/\bvyni+l\b/gi, "vinyl")
     .replace(/\bloace\b/gi, "lace")
     .replace(/\breco+[aeo]*m+e*n*d\b/gi, "recommend")
-    .replace(/\b(shos|shose|showes|shoee)\b/gi, "shoes")
+    .replace(/\b(shos|shose|showes|shoee|hsoes|sohes|shoes|shoess)\b/gi, "shoes")
     .replace(/\brup+e*s+\b/gi, "rupees")
     .replace(/\bchi+ffon\b/gi, "chiffon")
     .replace(/\bch[ie]ffon\b/gi, "chiffon")
@@ -148,7 +148,7 @@ export function looksLikeFootwear(utterance: string) {
 }
 
 const PHONE_PATTERN =
-  /\b(iphones?|phones?|smartphones?|mobiles?|pixel|galaxy|oneplus|redmi|airpods|ipads?)\b/i;
+  /\b(iphones?|phones?|smartphones?|mobiles?|pixel|galaxy|oneplus|redmi|ipads?)\b/i;
 
 export function looksLikePhoneAsk(utterance: string) {
   return PHONE_PATTERN.test(fixShopTypos(utterance).toLowerCase());

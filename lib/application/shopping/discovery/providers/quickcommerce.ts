@@ -7,8 +7,11 @@ import type { ProductProvider, ProductSearchQuery } from "@/lib/application/shop
 export const quickCommerceProvider: ProductProvider = {
   id: "quickcommerce",
   enabled: () => quickCommerceConfigured(),
-  timeoutMs: 12_000,
+  timeoutMs: 20_000,
   async search(input: ProductSearchQuery) {
-    return searchQuickCommerceCatalog(input.constraints);
+    return searchQuickCommerceCatalog({
+      ...input.constraints,
+      searchQuery: input.query?.trim() || input.constraints.searchQuery,
+    });
   },
 };

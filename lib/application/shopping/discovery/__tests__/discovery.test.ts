@@ -31,6 +31,24 @@ function shoe(partial: Partial<Product>): Product {
 }
 
 describe("top-N intent", () => {
+  it("reads converse hsoes as converse shoes", () => {
+    const intent = parseIntentHeuristic("i wanna buy good converse hsoes");
+    expect(intent.productNoun).toBe("shoes");
+    expect(intent.brand).toBe("converse");
+    expect(intent.searchQuery.toLowerCase()).toMatch(/converse/);
+    expect(intent.searchQuery.toLowerCase()).toMatch(/shoe/);
+    expect(intent.category).toBe("footwear");
+  });
+
+  it("reads bluetooth earphones as earbuds, not leftover fashion", () => {
+    const intent = parseIntentHeuristic("top 10 bluetooth earphones under 2000");
+    expect(intent.productNoun).toBe("earbuds");
+    expect(intent.searchQuery).toMatch(/bluetooth/);
+    expect(intent.searchQuery).toMatch(/earphone|earbud/);
+    expect(intent.maxPrice).toBe(2000);
+    expect(intent.category).toBe("electronics");
+  });
+
   it("reads top 10 and a budget cap", () => {
     const intent = parseIntentHeuristic("Top 10 black shoes under ₹3000");
     expect(intent.requestedCount).toBe(10);

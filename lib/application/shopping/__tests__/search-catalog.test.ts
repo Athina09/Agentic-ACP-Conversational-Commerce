@@ -27,6 +27,7 @@ vi.mock("@/lib/infrastructure/llm/keys", () => ({
 }));
 
 import { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog";
+import { cacheClear } from "@/lib/application/shopping/discovery/cache";
 import {
   quickCommerceConfigured,
   searchQuickCommerceCatalog,
@@ -64,6 +65,7 @@ const liveSaree: Product = {
 
 describe("searchMerchantCatalog multi-source", () => {
   beforeEach(() => {
+    cacheClear();
     vi.mocked(quickCommerceConfigured).mockReturnValue(true);
     vi.mocked(searchQuickCommerceCatalog).mockReset();
     vi.mocked(fetchDummyJsonProducts).mockReset();
@@ -78,11 +80,11 @@ describe("searchMerchantCatalog multi-source", () => {
     expect(meta.usedAmazon).toBe(false);
   });
 
-  it("falls back to local catalog when live providers miss", async () => {
+  it("does not fill ACP Mart when Quick Commerce is configured but empty", async () => {
     vi.mocked(searchQuickCommerceCatalog).mockResolvedValue([]);
     const { products, meta } = await searchMerchantCatalog(sareeAsk);
-    expect(products.length).toBeGreaterThan(0);
-    expect(meta.usedLocal).toBe(true);
+    expect(products).toEqual([]);
+    expect(meta.usedLocal).toBe(false);
   });
 
   it("falls back to local catalog when QC is not configured and others miss", async () => {

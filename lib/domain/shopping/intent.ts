@@ -23,7 +23,7 @@ import {
 } from "@/lib/domain/taxonomy";
 import { getLocale } from "@/lib/domain/locale";
 import { sanitizeUtterance } from "@/lib/domain/sanitize";
-import { widensShopSearch } from "@/lib/domain/chat/history";
+import { widensShopSearch, isShopFollowUp } from "@/lib/domain/chat/history";
 import {
   inferLanguageHint,
   inferShopPersona,
@@ -201,13 +201,18 @@ function isFollowUp(utterance: string, next: ConstraintSet, previous: Constraint
     return false;
   }
   if (
-    looksLikeFootwear(utterance) ||
-    looksLikePhoneAsk(utterance) ||
-    /\b(shoes?|oxfords?|footwear|milk|kurti|kurta|saree|laptop|laptops|macbook|phone|iphone|headphones)\b/.test(
-      text
-    )
+    (looksLikeFootwear(utterance) && previous.productNoun !== "shoes" && previous.productNoun !== "shoe") ||
+    (looksLikePhoneAsk(utterance) && previous.productNoun !== "phone") ||
+    (/\b(milk)\b/.test(text) && previous.productNoun !== "milk") ||
+    (/\b(kurti|kurta)\b/.test(text) && previous.productNoun !== "kurta") ||
+    (/\b(saree|sari)\b/.test(text) && previous.productNoun !== "saree") ||
+    (/\b(laptop|macbook)\b/.test(text) && previous.productNoun !== "laptop")
   ) {
     return false;
+  }
+
+  if (isShopFollowUp(utterance) || widensShopSearch(utterance)) {
+    return true;
   }
 
   const previousTokens = new Set(queryTokens(previous.searchQuery));
@@ -248,17 +253,21 @@ export function mergeFollowUp(
   if (!isFollowUp(utterance, next, previous)) return next;
 
   const text = utterance.toLowerCase();
-  let maxPrice = next.maxPrice ?? previous.maxPrice;
-  let priceIntent = next.maxPrice ? next.priceIntent : previous.priceIntent;
-  if (/\b(cheaper|sasta|lower)\b/.test(text)) {
-    const base = previous.maxPrice ?? next.maxPrice ?? 800;
-    maxPrice = Math.max(99, Math.round(base * 0.7));
-    priceIntent = "cap";
-  }
-
   const productNoun = next.productNoun ?? previous.productNoun;
   const audience = next.audience ?? previous.audience;
   const brand = widensShopSearch(utterance) ? undefined : (next.brand ?? previous.brand);
+  let sortBy = next.sortBy ?? previous.sortBy;
+  let maxPrice = next.maxPrice ?? previous.maxPrice;
+  let priceIntent = next.maxPrice ? next.priceIntent : previous.priceIntent;
+  if (/\b(cheaper|sasta|lower)\b/.test(text)) {
+    if (previous.maxPrice || next.maxPrice) {
+      const base = (previous.maxPrice ?? next.maxPrice)!;
+      maxPrice = Math.max(99, Math.round(base * 0.7));
+      priceIntent = "cap";
+    } else {
+      sortBy = "price_low";
+    }
+  }
   const seen = new Set(queryTokens(previous.searchQuery));
   if (productNoun) seen.add(productNoun);
   if (audience) seen.add(audience);
@@ -320,7 +329,7 @@ export function mergeFollowUp(
     colors: uniqueStrings([...(next.colors ?? []), ...(previous.colors ?? [])]),
     sizes: next.sizes ?? previous.sizes,
     styles: uniqueStrings([...(next.styles ?? []), ...(previous.styles ?? [])]),
-    sortBy: next.sortBy ?? previous.sortBy,
+    sortBy,
     language: next.language ?? previous.language,
     persona: next.persona ?? previous.persona,
     similarTo: next.similarTo ?? previous.similarTo,
