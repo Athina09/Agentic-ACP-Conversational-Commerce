@@ -30,7 +30,7 @@ export type DiscoveryMeta = {
   usedAmazon: boolean;
   usedBigCommerce: boolean;
   usedQuickCommerce: boolean;
-  usedWebSearch: boolean;
+  usedWebSearch?: boolean;
   openaiIntent: boolean;
   quickCommerceConfigured: boolean;
   platformRestricted?: boolean;

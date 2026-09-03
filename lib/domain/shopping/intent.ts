@@ -255,7 +255,8 @@ export function mergeFollowUp(
   const text = utterance.toLowerCase();
   const productNoun = next.productNoun ?? previous.productNoun;
   const audience = next.audience ?? previous.audience;
-  const brand = widensShopSearch(utterance) ? undefined : (next.brand ?? previous.brand);
+  const isWiden = widensShopSearch(utterance);
+  const brand = isWiden ? undefined : (next.brand ?? previous.brand);
   let sortBy = next.sortBy ?? previous.sortBy;
   let maxPrice = next.maxPrice ?? previous.maxPrice;
   let priceIntent = next.maxPrice ? next.priceIntent : previous.priceIntent;
@@ -300,7 +301,7 @@ export function mergeFollowUp(
   const extraTokens = queryTokens(next.searchQuery).filter(
     (token) => !seen.has(token) && !FOLLOW_NOISE.has(token) && !/^\d+$/.test(token)
   );
-  const searchQuery = widensShopSearch(utterance)
+  const searchQuery = isWiden
     ? productNoun || previous.searchQuery
     : extraTokens.length
       ? `${previous.searchQuery} ${extraTokens.join(" ")}`.trim()
@@ -310,7 +311,7 @@ export function mergeFollowUp(
     ...previous,
     audience,
     brand,
-    brands: uniqueStrings([...(next.brands ?? []), ...(previous.brands ?? []), brand].filter(Boolean) as string[]),
+    brands: uniqueStrings([...(next.brands ?? []), ...(isWiden ? [] : (previous.brands ?? [])), brand].filter(Boolean) as string[]),
     excludedBrands: uniqueStrings([
       ...(previous.excludedBrands ?? []),
       ...(next.excludedBrands ?? []),
@@ -369,6 +370,17 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
   constraints.audience = extractAudience(text);
   constraints.productNoun = extractProductNoun(constraints.searchQuery);
   constraints.preferredMerchant = extractMerchant(text);
+
+  if (constraints.brand && /\b(duplicate|copy|dupe|like|similar to|alternative to)\b/i.test(text)) {
+    constraints.similarTo = { name: constraints.brand };
+    constraints.brand = undefined;
+    const isShoeBrand = ["converse", "nike", "adidas", "puma", "vans"].includes((constraints.similarTo.name ?? "").toLowerCase());
+    if (constraints.productNoun === "shoes" || text.includes("sneaker") || isShoeBrand) {
+      constraints.searchQuery = "canvas shoes sneakers";
+      constraints.productNoun = "shoes";
+      constraints.category = "footwear";
+    }
+  }
   if (!constraints.audience && (constraints.productNoun === "saree" || constraints.productNoun === "kurta" || /\bkurtis?\b/.test(text))) {
     constraints.audience = "women";
   }

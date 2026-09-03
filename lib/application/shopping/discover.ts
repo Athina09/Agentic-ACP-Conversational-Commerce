@@ -33,7 +33,7 @@ function applyExclusions(candidates: Candidate[], exclude?: string[]) {
   const kept = candidates.filter(
     (candidate) =>
       !candidateHitsExclusion(
-        `${candidate.product.name} ${candidate.product.description ?? ""}`,
+        `${candidate.product.merchant ?? ""} ${candidate.product.brand ?? ""} ${candidate.product.source} ${candidate.product.name} ${candidate.product.description ?? ""}`,
         exclude
       )
   );

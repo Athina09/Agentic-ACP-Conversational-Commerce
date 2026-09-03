@@ -83,7 +83,7 @@ function mapOrganicItem(item: Record<string, unknown>, index: number, category?:
   const title = typeof item.title === "string" ? item.title : "";
   const link = typeof item.link === "string" ? item.link : "";
   if (!title || !link) return null;
-  if (!/amazon|flipkart|myntra|ajio|nykaa|meesho|tatacliq|snapdeal|shop|buy/i.test(`${link} ${title}`)) {
+  if (!/amazon|flipkart|myntra|ajio|nykaa|meesho|tatacliq|snapdeal|shop|buy|pepperfry|urbanladder|woodenstreet|ikea|wakefit|homelane|nilkamal|godrejinterio|durian|furlenco|rentomojo/i.test(`${link} ${title}`)) {
     return null;
   }
   return {
@@ -128,36 +128,67 @@ async function fetchJson(url: string, timeoutMs: number): Promise<Record<string,
   }
 }
 
-async function searchSearchApi(query: string, category?: string): Promise<Product[]> {
+async function searchSearchApi(query: string, category?: string, excludedBrands: string[] = []): Promise<Product[]> {
   const key = serpKey();
   if (!key) return [];
-  const shoppingUrl = new URL("https://www.searchapi.io/api/v1/search");
-  shoppingUrl.searchParams.set("engine", "google_shopping");
-  shoppingUrl.searchParams.set("q", query);
-  shoppingUrl.searchParams.set("gl", "in");
-  shoppingUrl.searchParams.set("hl", "en");
-  shoppingUrl.searchParams.set("api_key", key);
 
-  const body = await fetchJson(shoppingUrl.toString(), 8000);
-  const shopping = Array.isArray(body?.shopping_results) ? body.shopping_results : [];
-  const products = shopping
-    .map((item, index) => mapShoppingItem(asRecord(item) ?? {}, index, category))
-    .filter((product): product is Product => product != null && product.price > 0);
+  const normalizedExclusions = excludedBrands.map(b => {
+    const t = b.toLowerCase();
+    if (/^am[a-z]*z[a-z]*n[a-z]*$/.test(t)) return "amazon";
+    if (/^flip[c|k][a-z]*r[a-z]*t$/.test(t)) return "flipkart";
+    return b;
+  });
+  const exclusionString = normalizedExclusions.length > 0 ? " " + normalizedExclusions.map(b => `-${b}`).join(" ") : "";
+  const finalQuery = (query + exclusionString).trim();
 
-  if (products.length >= 8) return products;
+  async function tryProvider(baseUrl: string) {
+    const shoppingUrl = new URL(baseUrl);
+    shoppingUrl.searchParams.set("engine", "google_shopping");
+    shoppingUrl.searchParams.set("q", finalQuery);
+    shoppingUrl.searchParams.set("gl", "in");
+    shoppingUrl.searchParams.set("hl", "en");
+    shoppingUrl.searchParams.set("api_key", key);
 
-  const organicUrl = new URL("https://www.searchapi.io/api/v1/search");
-  organicUrl.searchParams.set("engine", "google");
-  organicUrl.searchParams.set("q", `${query} buy India`);
-  organicUrl.searchParams.set("gl", "in");
-  organicUrl.searchParams.set("hl", "en");
-  organicUrl.searchParams.set("api_key", key);
-  const organicBody = await fetchJson(organicUrl.toString(), 6000);
-  const organic = Array.isArray(organicBody?.organic_results) ? organicBody.organic_results : [];
-  const extra = organic
-    .map((item, index) => mapOrganicItem(asRecord(item) ?? {}, index, category))
-    .filter((product): product is Product => Boolean(product));
-  return [...products, ...extra];
+    const body = await fetchJson(shoppingUrl.toString(), 8000);
+    // If it failed (e.g. 401), short-circuit so we can try the other provider
+    if (!body) return null;
+
+    const shopping = Array.isArray(body?.shopping_results) ? body.shopping_results : [];
+    const products = shopping
+      .map((item, index) => mapShoppingItem(asRecord(item) ?? {}, index, category))
+      .filter((product): product is Product => product != null && product.price > 0);
+
+    if (products.length >= 8) return products;
+
+    const organicUrl = new URL(baseUrl);
+    organicUrl.searchParams.set("engine", "google");
+    organicUrl.searchParams.set("q", `${finalQuery} buy India`);
+    organicUrl.searchParams.set("gl", "in");
+    organicUrl.searchParams.set("hl", "en");
+    organicUrl.searchParams.set("api_key", key);
+    const organicBody = await fetchJson(organicUrl.toString(), 6000);
+    const organic = Array.isArray(organicBody?.organic_results) ? organicBody.organic_results : [];
+    const extra = organic
+      .map((item, index) => mapOrganicItem(asRecord(item) ?? {}, index, category))
+      .filter((product): product is Product => Boolean(product));
+    
+    return [...products, ...extra];
+  }
+
+  // Determine priority based on env vars
+  const isSerpApi = !!process.env.SERPAPI_API_KEY?.trim() || key.length === 64; 
+  // typical serpapi keys are 64 hex chars, typical searchapi.io are shorter, but we can just try both
+  
+  const providers = isSerpApi 
+    ? ["https://serpapi.com/search.json", "https://www.searchapi.io/api/v1/search"]
+    : ["https://www.searchapi.io/api/v1/search", "https://serpapi.com/search.json"];
+
+  for (const url of providers) {
+    const results = await tryProvider(url);
+    if (results !== null) return results;
+  }
+  
+  return [];
 }
 
 async function searchCse(query: string, category?: string): Promise<Product[]> {
@@ -195,7 +226,7 @@ export const webSearchProvider: ProductProvider = {
     const query = input.query.trim();
     if (!query) return [];
     if (serpKey()) {
-      const fromSerp = await searchSearchApi(query, input.constraints.category);
+      const fromSerp = await searchSearchApi(query, input.constraints.category, input.constraints.excludedBrands);
       if (fromSerp.length > 0) return fromSerp;
     }
     return searchCse(query, input.constraints.category);

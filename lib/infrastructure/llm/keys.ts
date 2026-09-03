@@ -51,6 +51,15 @@ export function openaiHeaders(extra?: HeadersInit): HeadersInit {
   };
 }
 
+export function serverLlmKey(): string | undefined {
+  return (
+    process.env.GEMINI_API_KEY?.trim() ||
+    process.env.OPENAI_API_KEY?.trim() ||
+    process.env.GROK_API_KEY?.trim() ||
+    process.env.XAI_API_KEY?.trim()
+  );
+}
+
 export function hasServerLlmKey() {
   return Boolean(
     process.env.GEMINI_API_KEY?.trim() ||

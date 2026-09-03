@@ -67,9 +67,9 @@ function applyShoeTypos(utterance: string) {
 export function wantsRecommend(utterance: string) {
   const text = applyShoeTypos(utterance);
   return (
-    /\brecommend(?:s|ed|ation|ations)?\b/i.test(text) ||
-    /\breccomend\b|\brecomend\b|\brecooemd\b|\brecoomend\b/i.test(text) ||
-    /\bsuggest(?:ions?)?\b/i.test(text)
+    /\brecommend(?:s|ed|ing|ation|ations)?\b/i.test(text) ||
+    /\breccomend(?:ing)?\b|\brecomend(?:ing)?\b|\brecooemd(?:ing)?\b|\brecoomend(?:ing)?\b|\brecommeding\b|\brecomending\b/i.test(text) ||
+    /\bsuggest(?:ions?|ing)?\b/i.test(text)
   );
 }
 
@@ -96,7 +96,7 @@ export function isShopFollowUp(utterance: string) {
     /\bsomething cheaper\b/.test(text) ||
     /\bshow any\b/.test(text) ||
     /\bskip the brand\b/.test(text) ||
-    /^recommend(?:\s+me)?$/.test(text) ||
+    /^(?:u|you|can you|will you|please|pls|plz|da|dei+|machan|bro|just|have to|gotta|\s)*\brecommend(?:s|ed|ing|ation|ations)?\b(?:(?:me|something|anything|some|any|da|dei+|pls|please|\s)*)$/i.test(text) ||
     /\bshow the .+\s+one\b/.test(text) ||
     /\b(cheaper|sasta|lower)\b/.test(text) ||
     /\b(show more|more options|any other|another one|different (ones?|color|colour|pair|style))\b/.test(
@@ -106,7 +106,8 @@ export function isShopFollowUp(utterance: string) {
     /\bwith star\b/.test(text) ||
     /\bonly\s+(the\s+)?(blue|black|white|red|green|pink|navy|brown|grey|gray|star)\b/.test(text) ||
     /\b(blue|black|white|red|green|pink|navy|brown)\s+(ones?|pair|please|shoes?)?\s*$/.test(text) ||
-    /^(this|that|it|those|these|the other)(\s+one)?$/.test(text)
+    /^(this|that|it|those|these|the other)(\s+one)?$/.test(text) ||
+    /\b(no|not|without)\s+[a-z]+/.test(text)
   );
 }
 
@@ -115,7 +116,7 @@ export function widensShopSearch(utterance: string) {
   return (
     /\bnearby style\b/.test(text) ||
     /\brecommend again\b/.test(text) ||
-    /^recommend(?:\s+me)?$/.test(text) ||
+    /^(?:u|you|can you|will you|please|pls|plz|da|dei+|machan|bro|just|have to|gotta|\s)*\brecommend(?:s|ed|ing|ation|ations)?\b(?:(?:me|something|anything|some|any|da|dei+|pls|please|\s)*)$/i.test(text) ||
     /\bshow any\b/.test(text) ||
     /\bskip the brand\b/.test(text)
   );
@@ -129,7 +130,8 @@ export function looksLikeProductAsk(utterance: string) {
   const text = normalizeChat(utterance).toLowerCase();
   if (!text) return false;
   if (looksLikeAffection(utterance)) return false;
-  if (/^(just chat|keep talking|just hang|that'?s all|how was (your|ur) day)\b/.test(text)) return false;
+  if (looksLikeHistoryAsk(utterance)) return false;
+  if (/^(just chat|chatting|keep talking|just hang|that'?s all|how was (your|ur) day)\b/.test(text)) return false;
   if (wantsRecommend(utterance) || isShopFollowUp(utterance)) return true;
   if (looksLikeStore(utterance)) return true;
   if (
@@ -146,7 +148,7 @@ export function looksLikeProductAsk(utterance: string) {
     return true;
   }
   if (looksLikeShoes(text) || looksLikeMilk(text) || looksLikePhoneAsk(text)) return true;
-  return /\b(pepper|spice|spices|masala|paste|ginger|garlic|chilli|chili|turmeric|salt|sugar|tea|coffee|biscuit|atta|dal|rice|oil|ghee|bread|egg|curd|dahi|paneer|kurti|kurta|saree|jhumka|umbrella|lipstick|serum|jeans|shirt|dress|bodycon|shoes?|oxford|milk|grocery|groceries|laptop|macbook|phone|iphone|headphones|earbuds|tablet|album|vinyl|\bcd\b|\blp\b)\b/.test(
+  return /\b(pepper|spice|spices|masala|paste|ginger|garlic|chilli|chili|turmeric|salt|sugar|tea|coffee|biscuit|atta|dal|rice|oil|ghee|bread|egg|curd|dahi|paneer|kurti|kurta|saree|jhumka|umbrella|lipstick|serum|jeans|shirt|dress|bodycon|shoes?|oxford|milk|grocery|groceries|laptop|macbook|phone|iphone|headphones|earbuds|tablet|album|vinyl|\bcd\b|\blp\b|trending)\b/.test(
     text
   );
 }
@@ -381,7 +383,7 @@ function chatLikeReply(utterance: string, grok = false): ContinueTalk {
       shop: false,
     };
   }
-  if (/\b(idk|i don't know|dont know|talk to me|just talk|just chat|keep talking|can we talk)\b/.test(text)) {
+  if (/\b(idk|i don't know|dont know|talk to me|just talk|just chat|chatting|keep talking|can we talk)\b/.test(text)) {
     return {
       reply: grok
         ? "Yess let’s just talk. No shopping, no list, nothing to solve unless you want it. What’s actually on your mind — even if it’s messy."
@@ -451,12 +453,26 @@ export function recapFromMemory(
     "Compare what actually suits me",
   ].filter((chip, index, all) => all.indexOf(chip) === index);
 
+  const wantsRecommendations = /\b(buy|recommend|shopping)\b/i.test(utterance);
+  const isTrending = /\b(what should i buy|what should week)\b/i.test(utterance);
+  const derivedQuery = isTrending ? "trending items" : (looking || chats[0] || (facts.length > 0 ? facts[0] : "shoes"));
+
+  if (isTrending) {
+    return {
+      reply: `Pulling the trending items of the week for you.`,
+      followUps,
+      shop: true,
+      shopQuery: "trending items",
+    };
+  }
+
   if (depth === "new" || (facts.length === 0 && !looking && chats.length === 0)) {
     return {
       reply:
         "I don’t have much history yet. Tell me what you need — milk, a kurti, shoes, a party look — and I’ll remember from there.",
       followUps: ["Amul milk", "Women’s kurti under 500", "Formal shoes for an interview"],
-      shop: /\b(buy|milk|kurti|shoe|kurta)\b/i.test(utterance),
+      shop: wantsRecommendations,
+      shopQuery: wantsRecommendations ? "groceries" : undefined,
     };
   }
 
@@ -469,17 +485,19 @@ export function recapFromMemory(
           ? `I still have “${chats[0]}”.`
           : facts[0];
     return {
-      reply: `${nod} Want me to continue that, or start something new?`,
+      reply: wantsRecommendations ? `Pulling recommendations based on your history (${nod}).` : `${nod} Want me to continue that, or start something new?`,
       followUps,
-      shop: false,
+      shop: wantsRecommendations,
+      shopQuery: wantsRecommendations ? derivedQuery : undefined,
     };
   }
 
   const usable = facts.filter((fact) => !isNoiseFact(fact)).slice(0, 4);
   return {
-    reply: `From your chats: ${usable.join("; ") || looking || "the usuals"}. What should we pick up first?`,
+    reply: wantsRecommendations ? `Pulling recommendations from your usuals: ${usable.join("; ") || looking}.` : `From your chats: ${usable.join("; ") || looking || "the usuals"}. What should we pick up first?`,
     followUps,
-    shop: false,
+    shop: wantsRecommendations,
+    shopQuery: wantsRecommendations ? derivedQuery : undefined,
   };
 }
 
@@ -660,7 +678,7 @@ export function continueTalk(
     };
   }
 
-  if (/\b(idk|i don't know|dont know|bored|talk to me|what do you think|just talk|can we talk|just chat|keep talking|continue)\b/.test(text)) {
+  if (/\b(idk|i don't know|dont know|bored|talk to me|what do you think|just talk|can we talk|just chat|chatting|keep talking|continue)\b/.test(text)) {
     return chatLikeReply(cleaned, grok);
   }
 
@@ -691,7 +709,7 @@ export function continueTalk(
 }
 
 function gateShopOnRecommend(talk: ContinueTalk, utterance: string): ContinueTalk {
-  if (!talk.shop || wantsLiveCatalog(utterance)) return talk;
+  if (!talk.shop || wantsLiveCatalog(utterance) || looksLikeHistoryAsk(utterance)) return talk;
   const chip = talk.shopQuery ? `Recommend ${talk.shopQuery}` : "Recommend this";
   return {
     reply: `${talk.reply}\n\nSay recommend when you want live picks from the stores.`,

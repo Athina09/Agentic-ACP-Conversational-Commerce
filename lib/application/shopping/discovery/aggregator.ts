@@ -29,17 +29,17 @@ const SECONDARY: ProductProvider[] = [localCatalogProvider, scrapeProvider];
 const DEFAULT_PROVIDER_TIMEOUT_MS = 8_000;
 
 function liveProviders(qcOn: boolean): ProductProvider[] {
-  if (qcOn) return [quickCommerceProvider];
+  if (qcOn) return [quickCommerceProvider, webSearchProvider];
   return [dummyJsonProvider, amazonProvider, bigCommerceProvider, webSearchProvider];
 }
 
 function fillProviders(qcOn: boolean): ProductProvider[] {
-  if (qcOn) return [amazonProvider, bigCommerceProvider, webSearchProvider];
+  if (qcOn) return [amazonProvider, bigCommerceProvider];
   return SECONDARY;
 }
 
 function lastResortProviders(qcOn: boolean): ProductProvider[] {
-  if (qcOn) return [webSearchProvider];
+  if (qcOn) return SECONDARY;
   return SECONDARY;
 }
 

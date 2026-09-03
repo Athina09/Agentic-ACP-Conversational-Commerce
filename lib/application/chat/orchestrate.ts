@@ -108,22 +108,7 @@ export async function orchestrateChat(input: ChatOrchestrateInput) {
     };
   }
 
-  if (isBundleRequest(utterance)) {
-    const bundleConstraints = parseBundleIntent(utterance);
-    if (bundleConstraints) {
-      const bundle = await composeBundle(bundleConstraints);
-      const totalStr = bundle.totalCost ? `₹${bundle.totalCost}` : "";
-      const budgetStr = bundle.budgetMax ? ` within your ₹${bundle.budgetMax} budget` : "";
-      return {
-        reply: `I put together a complete ${bundleConstraints.occasion || "custom"} set for you${budgetStr} (Total: ${totalStr}):`,
-        followUps: ["Checkout entire bundle", "Try another budget", "Show details"],
-        candidates: bundle.items.map((i) => i.candidate),
-        bundle,
-        personalityId: persona.id,
-        usedAI: true,
-      };
-    }
-  }
+
 
   const heuristicSignals = extractSignalsHeuristic(utterance, {
     previous: memory?.signals,
@@ -131,9 +116,13 @@ export async function orchestrateChat(input: ChatOrchestrateInput) {
     recentPicks: memory?.recentPicks,
     constraints: previous,
   });
+
+  const fallback = fallbackChatReply(persona.name, utterance, memory, !apiKey, history);
+
   const shouldShop =
     persona.canShop &&
     (wantsLiveCatalog(utterance) ||
+      fallback.shop ||
       persona.alwaysShop ||
       Boolean(previous?.searchQuery && isShopFollowUp(utterance)) ||
       Boolean(
@@ -141,7 +130,8 @@ export async function orchestrateChat(input: ChatOrchestrateInput) {
           isPriceHesitant(heuristicSignals, utterance, history)) &&
           (previous?.searchQuery || memory?.lookingFor)
       ));
-  const catalogQuery = catalogAsk(utterance, memory, history, undefined, previous);
+  
+  const catalogQuery = catalogAsk(utterance, memory, history, fallback.shopQuery, previous);
   const extractInput = {
     utterance,
     history,
@@ -200,8 +190,7 @@ export async function orchestrateChat(input: ChatOrchestrateInput) {
     };
   }
 
-  const talked =
-    llm ?? fallbackChatReply(persona.name, utterance, memory, !apiKey, history);
+  const talked = llm ?? fallback;
 
   return {
     reply: talked.reply,

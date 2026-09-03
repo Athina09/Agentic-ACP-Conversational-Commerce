@@ -167,7 +167,7 @@ export async function shopTalk(input: {
         rememberedFacts: input.memory?.facts ?? [],
         taste: input.taste
           ? {
-              typicalBudget: input.taste.typicalBudget ?? null,
+
               brands: input.taste.brands,
               likesValue: input.taste.likesValue,
               likesSpeed: input.taste.likesSpeed,

@@ -111,12 +111,13 @@ Return ONLY JSON:
 {"query":"english keywords","category":"","requestedCount":null,"minPrice":null,"maxPrice":null,"brands":[],"excludedBrands":[],"colors":[],"sizes":[],"styles":[],"useCase":"","sortBy":"best","language":"","persona":""}
 query rules:
 - 2 to 8 marketplace keywords a buyer would type, e.g. "bluetooth earphones", "iphone 16 pro max", "banarasi silk saree"
-- Keep brand, model, color, and product type from THIS message
+- Keep brand, model, color, and product type from THIS message, but FIX spelling mistakes in brand names (e.g., amzon/amamzona -> amazon, flipcart -> flipkart)
 - Translate to English product terms (earphones not "bluetooth device")
 Use conversation context for follow-ups like "only black", "not Nike", "top 10", "cheaper", "nearby style".
 Keep the same product type from the previous turn unless the user names a new item.
 Do not copy a previous budget unless the latest message restates it or says cheaper/under.
-Never invent a product name. If this is not a product search, return {"query":""}.`,
+If the user asks for general recommendations, trending items, or "what to buy" without specifying a product, generate a diverse query of popular product categories (e.g., "smartphones sneakers watches shirts"). Do NOT return an empty query for these intents.
+Never invent a product name. If this is not a product search or general recommendation request, return {"query":""}.`,
       },
       {
         role: "user",

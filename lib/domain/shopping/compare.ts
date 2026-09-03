@@ -81,20 +81,6 @@ function verdictFor(
     suit += taste.likesValue ? suitCfg.costlierValue : suitCfg.costlierNormal;
   }
 
-  const currentSpend = constraints.maxPrice;
-  if (
-    taste.typicalBudget &&
-    !(currentSpend && currentSpend > taste.typicalBudget * 1.6)
-  ) {
-    if (product.price <= taste.typicalBudget * 1.15) {
-      suit += suitCfg.typicalBudgetFit;
-      if (product.price <= taste.typicalBudget) pros.push("In the range you usually pay");
-    } else {
-      cons.push(`Above your usual ${formatINR(taste.typicalBudget)}`);
-      suit += suitCfg.typicalBudgetOver;
-    }
-  }
-
   if (speed === fastest && product.eta) {
     pros.push(`Fastest — ${product.eta}`);
     suit += taste.likesSpeed ? suitCfg.fastestSpeed : suitCfg.fastestNormal;

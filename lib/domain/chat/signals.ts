@@ -543,5 +543,11 @@ export function behaviorNoteFromSignals(signals: TurnSignals, utterance: string)
 
 export function candidateHitsExclusion(haystack: string, exclude: string[]) {
   const blob = haystack.toLowerCase();
-  return exclude.some((term) => term.length >= 3 && blob.includes(term.toLowerCase()));
+  const normalizedExclude = exclude.map(term => {
+    const t = term.toLowerCase();
+    if (/^am[a-z]*z[a-z]*n[a-z]*$/.test(t)) return "amazon"; // amzon, amazn, amamzona
+    if (/^flip[c|k][a-z]*r[a-z]*t$/.test(t)) return "flipkart"; // flipcart, flpkrt, flipkat
+    return t;
+  });
+  return normalizedExclude.some((term) => term.length >= 3 && blob.includes(term));
 }
