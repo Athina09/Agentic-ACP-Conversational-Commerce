@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, ExternalLink, Loader2, Shirt, Star, Truck, MapPin } from "lucide-react";
+import { ArrowLeft, Camera, ExternalLink, Loader2, Shirt, Star, Truck, MapPin } from "lucide-react";
 import type { Product } from "@/lib/domain/product";
 import {
   deliveryDateLabel,
@@ -15,6 +15,8 @@ import { merchantVisitUrl } from "@/lib/domain/shopping/merchant-link";
 import { toFittingProduct } from "@/lib/fitting-room/fitting-product";
 import { pinToFittingRack } from "@/lib/fitting-room/rack-pins";
 import { isFittingRoomWearable } from "@/lib/fitting-room/wearable";
+import { isLiveTryOnSupportedCategory } from "@/lib/tryon/classify-category";
+import { LiveOverlayTryOn } from "@/components/tryon/LiveOverlayTryOn";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -24,6 +26,7 @@ export function ProductPageClient() {
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [liveTryOnOpen, setLiveTryOnOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -82,6 +85,8 @@ export function ProductPageClient() {
     : deliveryDateLabel(product.delivery_days);
   const visitUrl = merchantVisitUrl(product);
   const canFit = isFittingRoomWearable(product.category, product.name);
+
+  const canLiveTryOn = isLiveTryOnSupportedCategory(product.category, product.name);
 
   function moveToFittingRoom() {
     if (!product) return;
@@ -181,27 +186,49 @@ export function ProductPageClient() {
             <p className="text-sm leading-6 text-muted-foreground">{product.description}</p>
           ) : null}
 
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <Button asChild className="h-11 flex-1 rounded-xl gap-2">
-              <a href={visitUrl} target="_blank" rel="noopener noreferrer">
-                View on {product.merchant || "store"}
-                <ExternalLink className="h-4 w-4" />
-              </a>
-            </Button>
-            {canFit ? (
+          <div className="space-y-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button asChild className="h-11 flex-1 rounded-xl gap-2">
+                <a href={visitUrl} target="_blank" rel="noopener noreferrer">
+                  View on {product.merchant || "store"}
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+              </Button>
+              {canFit ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 flex-1 rounded-xl gap-2"
+                  onClick={moveToFittingRoom}
+                >
+                  <Shirt className="h-4 w-4" />
+                  Move to fitting room
+                </Button>
+              ) : null}
+            </div>
+
+            {canLiveTryOn ? (
               <Button
                 type="button"
                 variant="outline"
-                className="h-11 flex-1 rounded-xl gap-2"
-                onClick={moveToFittingRoom}
+                className="h-11 w-full rounded-xl gap-2 font-medium"
+                onClick={() => setLiveTryOnOpen(true)}
               >
-                <Shirt className="h-4 w-4" />
-                Move to fitting room
+                <Camera className="h-4 w-4" />
+                Live Try-On 📷
               </Button>
             ) : null}
           </div>
         </div>
       </main>
+
+      {canLiveTryOn ? (
+        <LiveOverlayTryOn
+          product={product}
+          open={liveTryOnOpen}
+          onOpenChange={setLiveTryOnOpen}
+        />
+      ) : null}
     </div>
   );
 }

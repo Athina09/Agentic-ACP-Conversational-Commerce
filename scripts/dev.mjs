@@ -17,7 +17,6 @@ function run(cmd, args, opts = {}) {
     stdio: "inherit",
     cwd: opts.cwd || root,
     env: { ...process.env, ...(opts.env || {}) },
-    shell: isWin,
   });
   children.push(child);
   child.on("exit", (code, signal) => {

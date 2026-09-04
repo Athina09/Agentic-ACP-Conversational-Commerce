@@ -1,7 +1,7 @@
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
 import type { Product } from "@/lib/domain/product";
 import { keepRelevantProducts } from "@/lib/domain/shopping/bind-intent";
-import { catalogSearchQuery, extractFabric } from "@/lib/domain/shopping/search-query";
+import { catalogSearchQuery } from "@/lib/domain/shopping/search-query";
 import { PLATFORM_CATEGORY } from "@/lib/domain/taxonomy";
 import { ttlEntry, ttlSet } from "@/lib/infrastructure/cache/ttl";
 import { quickCommerceListingUrl } from "@/lib/domain/shopping/merchant-link";
@@ -147,7 +147,6 @@ const MEDIA = ["Amazon", "Flipkart"];
 /** Fashion/electronics need Amazon too — capping at 2 dropped it and left only Myntra+Flipkart. */
 const MAX_FASHION_PLATFORMS = 3;
 const MAX_GROCERY_PLATFORMS = 2;
-const MAX_GROUP_PLATFORMS = MAX_FASHION_PLATFORMS;
 // The Quick Commerce API answers in ~3–4s for a clean keyword query but
 // regularly needs 7–8s for a multi-word query or a two-platform group search.
 // The old 6.5s ceiling aborted those mid-flight and returned nothing; the client
@@ -193,7 +192,6 @@ function spokenNoun(constraints: ConstraintSet): string | undefined {
 function liveQueries(constraints: ConstraintSet): string[] {
   const noun = spokenNoun(constraints);
   const brand = constraints.brand?.trim();
-  const audience = constraints.audience;
   const full = catalogSearchQuery(constraints).trim();
   const queries: string[] = [];
   const push = (value?: string) => {

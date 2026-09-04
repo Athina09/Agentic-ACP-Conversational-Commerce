@@ -115,23 +115,8 @@ export function ProductCard({
             }}
           />
 
-          {canLiveTryOn && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setLiveTryOnOpen(true);
-              }}
-              className="absolute top-2 left-2 flex items-center gap-1 rounded-full bg-emerald-600/90 hover:bg-emerald-600 text-white px-2 py-0.5 text-[10px] font-bold shadow backdrop-blur-sm transition-transform active:scale-95 z-10"
-              title="Real-Time Live Camera Try-On"
-            >
-              <Camera className="h-3 w-3" />
-              Live Try-On 📷
-            </button>
-          )}
-
           {suitsYou ? (
-            <div className={`absolute left-2 rounded-full bg-black px-2 py-0.5 text-[10px] font-medium text-white ${canLiveTryOn ? "top-8" : "top-2"}`}>
+            <div className="absolute left-2 top-2 rounded-full bg-black px-2 py-0.5 text-[10px] font-medium text-white">
               Suits you
             </div>
           ) : null}
@@ -330,6 +315,22 @@ export function ProductCard({
                   >
                     <Shirt className="h-3.5 w-3.5" />
                     Move to fitting room
+                  </Button>
+                ) : null}
+                {canLiveTryOn ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-full gap-1.5 text-xs font-medium"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLiveTryOnOpen(true);
+                    }}
+                    title="Real-Time Live Camera Try-On"
+                  >
+                    <Camera className="h-3.5 w-3.5" />
+                    Live Try-On 📷
                   </Button>
                 ) : null}
                 <div className="grid grid-cols-2 gap-1.5">
