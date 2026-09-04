@@ -12,8 +12,6 @@ import { converseWithLlm } from "@/lib/application/chat/converse";
 import { personalityById } from "@/lib/domain/chat/personalities";
 import { extractSignalsHeuristic, isPriceHesitant, wantsImmediateOptions } from "@/lib/domain/chat/signals";
 
-import { isBundleRequest, parseBundleIntent } from "@/lib/agent/bundle-intent";
-import { composeBundle } from "@/lib/agent/compose-bundle";
 import { isReturnRequest, parseReturnIntent } from "@/lib/agent/return-intent";
 import { createReturnRequest } from "@/lib/returns/process-return";
 import { checkoutSessionStore } from "@/lib/infrastructure/ucp/session-store";

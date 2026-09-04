@@ -287,8 +287,10 @@ function matchesAskedTokens(product: Product, constraints: ConstraintSet): boole
     (token) => !["women", "woman", "womens", "men", "mens", "ladies"].includes(token)
   );
   if (tokens.length === 0) return true;
-  const name = `${product.name} ${product.brand ?? ""}`.toLowerCase();
-  const hits = tokens.filter((token) => containsTerm(name, token) || aliasesFor(token).some((alias) => containsTerm(name, alias)));
+  const hay = haystack(product);
+  const hits = tokens.filter(
+    (token) => containsTerm(hay, token) || aliasesFor(token).some((alias) => containsTerm(hay, alias))
+  );
   if (tokens.length === 1) return hits.length === 1;
   return hits.length >= Math.max(1, Math.ceil(tokens.length * 0.5));
 }

@@ -1,5 +1,4 @@
 import type { Product } from "@/lib/domain/product";
-import { isPurchasable } from "@/lib/domain/product";
 import { rememberProducts, getLocalProducts } from "@/lib/infrastructure/persistence/catalog";
 import { keepRelevantProducts } from "@/lib/domain/shopping/bind-intent";
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
