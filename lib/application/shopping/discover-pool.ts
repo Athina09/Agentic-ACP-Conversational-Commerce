@@ -7,7 +7,7 @@ import type { DiscoverMemory } from "@/lib/domain/shopping/memory";
 import type { Product } from "@/lib/domain/product";
 import { isPurchasable } from "@/lib/domain/product";
 import { extractSearchQuery } from "@/lib/domain/shopping/search-query";
-import { isShopFollowUp, widensShopSearch } from "@/lib/domain/chat/history";
+import { isShopFollowUp, looksLikeHistoryAsk, widensShopSearch } from "@/lib/domain/chat/history";
 
 export function applyCatalogQueryOverride(
   constraints: ConstraintSet,
@@ -33,6 +33,7 @@ export function applyCatalogQueryOverride(
   if (
     catalogQuery?.trim() &&
     (isShopFollowUp(utterance) ||
+      looksLikeHistoryAsk(utterance) ||
       !constraints.searchQuery ||
       constraints.searchQuery.trim().length < 3 ||
       /recommend|something/i.test(constraints.searchQuery))
@@ -121,5 +122,18 @@ export function mergeTasteFromMemory(taste: ShopperTaste, memory?: DiscoverMemor
   if (memory.pastChats?.length) {
     taste.pastChats = Array.from(new Set([...memory.pastChats, ...taste.pastChats])).slice(0, 12);
   }
+  if (memory.colors?.length) {
+    taste.colors = Array.from(new Set([...memory.colors, ...taste.colors]));
+  }
+  if (memory.sizes?.length) {
+    taste.sizes = Array.from(new Set([...memory.sizes, ...taste.sizes]));
+  }
+  if (memory.excludedBrands?.length) {
+    taste.dislikes = Array.from(new Set([...memory.excludedBrands, ...taste.dislikes]));
+  }
+  if (memory.styles?.length) {
+    taste.styles = Array.from(new Set([...memory.styles, ...taste.styles]));
+  }
+  if (memory.language) taste.language = memory.language;
   return taste;
 }

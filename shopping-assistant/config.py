@@ -21,3 +21,8 @@ QUICK_COMMERCE_LAT = os.getenv("QUICK_COMMERCE_LAT", os.getenv("QUICKCOMMERCE_LA
 QUICK_COMMERCE_LON = os.getenv("QUICK_COMMERCE_LON", os.getenv("QUICKCOMMERCE_LON", "77.66")).strip()
 QUICK_COMMERCE_PLATFORM = os.getenv("QUICK_COMMERCE_PLATFORM", "Amazon").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+SERPAPI_API_KEY = (
+    os.getenv("SERPAPI_API_KEY", "").strip()
+    or os.getenv("SEARCHAPI_API_KEY", "").strip()
+    or os.getenv("GOOGLE_SERP_API_KEY", "").strip()
+)

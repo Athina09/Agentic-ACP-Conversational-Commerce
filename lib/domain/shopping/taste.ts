@@ -6,12 +6,17 @@ export type ShopperTaste = {
   brands: string[];
   occasions: string[];
   nouns: string[];
+  colors: string[];
+  sizes: string[];
+  styles: string[];
+  dislikes: string[];
   likesSpeed: boolean;
   likesValue: boolean;
   wantsEveryday: boolean;
   lastOrder?: string;
   lookingFor?: string;
   pastChats: string[];
+  language?: string;
 };
 
 function unique(values: string[]) {
@@ -32,6 +37,16 @@ export function inferTaste(input: {
   lastOrder?: string;
   pastChats?: string[];
   lastConstraints?: ConstraintSet;
+  purchases?: { name: string; price: number; brand?: string; category?: string }[];
+  preferences?: {
+    brands?: string[];
+    colors?: string[];
+    sizes?: string[];
+    styles?: string[];
+    dislikes?: string[];
+    typicalBudget?: number;
+    language?: string;
+  };
 }): ShopperTaste {
   const spoken = [
     ...(input.userUtterances ?? []),
@@ -44,11 +59,13 @@ export function inferTaste(input: {
     .toLowerCase();
 
   const brands = unique([
+    ...(input.preferences?.brands ?? []),
     input.lastConstraints?.brand ?? "",
     ...BRANDS.filter((brand) => spoken.includes(brand)),
     ...(input.lastPicks ?? [])
       .map((pick) => BRANDS.find((brand) => pick.name.toLowerCase().includes(brand)) ?? "")
       .filter(Boolean),
+    ...(input.purchases ?? []).map((row) => row.brand ?? "").filter(Boolean),
   ]);
 
   const occasions = unique(
@@ -73,17 +90,29 @@ export function inferTaste(input: {
     .map((pick) => pick.price)
     .filter((price) => price > 0);
   if (input.lastConstraints?.maxPrice) prices.push(input.lastConstraints.maxPrice);
+  if (input.preferences?.typicalBudget) prices.push(input.preferences.typicalBudget);
+  for (const purchase of input.purchases ?? []) {
+    if (purchase.price > 0) prices.push(purchase.price);
+  }
 
   return {
     typicalBudget: median(prices),
     brands,
     occasions,
     nouns,
+    colors: unique([...(input.preferences?.colors ?? []), ...(input.lastConstraints?.colors ?? [])]),
+    sizes: unique([...(input.preferences?.sizes ?? []), ...(input.lastConstraints?.sizes ?? [])]),
+    styles: unique([...(input.preferences?.styles ?? []), ...(input.lastConstraints?.styles ?? [])]),
+    dislikes: unique([
+      ...(input.preferences?.dislikes ?? []),
+      ...(input.lastConstraints?.excludedBrands ?? []),
+    ]),
     likesSpeed: /\b(10 mins|quick|urgent|asap|today|tomorrow|fast)\b/.test(spoken),
     likesValue: /\b(cheaper|sasta|under|budget|cheap|value)\b/.test(spoken),
     wantsEveryday: /\b(everyday|daily|regular|usual|same)\b/.test(spoken) || /\bmilk\b/.test(spoken),
     lastOrder: input.lastOrder,
     lookingFor: input.lookingFor || input.lastConstraints?.searchQuery,
     pastChats: (input.pastChats ?? []).slice(0, 12),
+    language: input.preferences?.language || input.lastConstraints?.language,
   };
 }

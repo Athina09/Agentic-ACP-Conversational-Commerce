@@ -10,6 +10,9 @@ import {
   createBundleCheckoutSession,
 } from "@/lib/infrastructure/http/checkout";
 import { activeThread, patchActiveThread } from "@/lib/infrastructure/persistence/shop-store";
+import { rememberPurchase } from "@/lib/domain/shopping/profile";
+import { extractBrand } from "@/lib/domain/shopping/search-query";
+import { sessionAmount } from "@/lib/application/protocol/checkout-copy";
 import type { ShopStore } from "@/lib/domain/chat/store";
 import { nextMessageId, withoutPlaceholders } from "@/lib/domain/chat/thread-messages";
 import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/domain/checkout/types";
@@ -102,20 +105,35 @@ export function useCheckout(shop: ShopCommit) {
       }
       const copy = orderPlacedCopy(completed);
       if (shop.storeRef.current) {
-        shop.commit(
-          patchActiveThread(shop.storeRef.current, {
-            lastOrder: copy.lastOrder,
-            messages: [
-              ...withoutPlaceholders(activeThread(shop.storeRef.current).messages),
-              {
-                id: nextMessageId("bot"),
-                role: "assistant",
-                reply: copy.reply,
-                followUps: copy.followUps,
-              },
-            ],
-          })
-        );
+        const patched = patchActiveThread(shop.storeRef.current, {
+          lastOrder: copy.lastOrder,
+          messages: [
+            ...withoutPlaceholders(activeThread(shop.storeRef.current).messages),
+            {
+              id: nextMessageId("bot"),
+              role: "assistant",
+              reply: copy.reply,
+              followUps: copy.followUps,
+            },
+          ],
+        });
+        const line = completed.line_items[0];
+        const lineTotal = line?.totals?.find((row) => row.type === "total")?.amount;
+        const price =
+          sessionAmount(completed, "total") ??
+          (typeof lineTotal === "number" ? lineTotal / 100 : 0);
+        shop.commit({
+          ...patched,
+          profile: line
+            ? rememberPurchase(patched.profile, {
+                id: line.item.id,
+                name: line.item.title,
+                price,
+                at: Date.now(),
+                brand: extractBrand(line.item.title),
+              })
+            : patched.profile,
+        });
       }
       setSession(null);
       setPaymentRequested(false);

@@ -73,7 +73,7 @@ def rank_and_trim(
     tokens = _query_tokens(query)
     eligible: list[RawProduct] = []
     for item in raw_results:
-        if not item.in_stock:
+        if item.in_stock is False:
             continue
         if max_price is not None and item.price > max_price:
             continue

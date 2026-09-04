@@ -32,6 +32,41 @@ export function parseRequestedCount(utterance: string): number | undefined {
   return undefined;
 }
 
+export const STYLE_WORDS = [
+  "elegant",
+  "flashy",
+  "subtle",
+  "minimal",
+  "classy",
+  "formal",
+  "casual",
+  "festive",
+  "cotton",
+  "silk",
+  "linen",
+  "leather",
+  "printed",
+  "plain",
+  "bodycon",
+];
+
+export function parseStyles(utterance: string): string[] {
+  const text = utterance.toLowerCase();
+  return STYLE_WORDS.filter((style) => new RegExp(`\\b${style}\\b`, "i").test(text));
+}
+
+export function parseSizes(utterance: string): string[] {
+  const text = utterance.toLowerCase();
+  const found: string[] = [];
+  const labeled = text.matchAll(
+    /\b(?:size|uk|us)\s*(xxs|xs|s|m|l|xl|xxl|xxxl|2xl|3xl|\d{1,2}(?:\.\d)?)\b/gi
+  );
+  for (const match of labeled) found.push(match[1].toLowerCase());
+  const named = text.matchAll(/\b(xxs|xs|xxl|xxxl|2xl|3xl|xl)\b/gi);
+  for (const match of named) found.push(match[1].toLowerCase());
+  return Array.from(new Set(found));
+}
+
 export function parseColors(utterance: string): string[] {
   const text = utterance.toLowerCase();
   const found: string[] = [];
@@ -83,8 +118,12 @@ export function inferSortBy(utterance: string): ShopSortBy | undefined {
 export function inferLanguageHint(utterance: string): string | undefined {
   if (/[\u0B80-\u0BFF]/.test(utterance)) return "Tamil";
   if (/[\u0900-\u097F]/.test(utterance)) return "Hindi";
-  if (/\b(enakku|venum|kulla|kudu|da|thambi|machan|panna)\b/i.test(utterance)) return "Tanglish";
-  if (/\b(mujhe|chahiye|ke|hai|kya|acha|bhai)\b/i.test(utterance)) return "Hinglish";
+  if (/\b(enakku|venum|kulla|kudu|da|thambi|machan|panna|irukka|nalla|edhavadhu)\b/i.test(utterance)) {
+    return "Tanglish";
+  }
+  if (/\b(mujhe|chahiye|hai|kya|acha|bhai|yaar|sasta|dikhao|thoda|kapde)\b/i.test(utterance)) {
+    return "Hinglish";
+  }
   return undefined;
 }
 

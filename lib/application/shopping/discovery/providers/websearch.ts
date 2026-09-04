@@ -57,7 +57,7 @@ function mapShoppingItem(item: Record<string, unknown>, index: number, category?
   return {
     id: `web-${productId}`,
     name: title.slice(0, 140),
-    category: category || "clothing",
+    category: category || "shopping",
     price,
     mrp: price,
     occasion_tags: [],
@@ -79,6 +79,13 @@ function mapShoppingItem(item: Record<string, unknown>, index: number, category?
   };
 }
 
+function extractSnippetPrice(text: string): number {
+  const match = text.match(/(?:₹|rs\.?\s?|inr\s?)\s?([\d,]{3,9})(?:\.\d+)?/i);
+  if (!match) return 0;
+  const n = Number(match[1].replace(/,/g, ""));
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+}
+
 function mapOrganicItem(item: Record<string, unknown>, index: number, category?: string): Product | null {
   const title = typeof item.title === "string" ? item.title : "";
   const link = typeof item.link === "string" ? item.link : "";
@@ -86,16 +93,18 @@ function mapOrganicItem(item: Record<string, unknown>, index: number, category?:
   if (!/amazon|flipkart|myntra|ajio|nykaa|meesho|tatacliq|snapdeal|shop|buy|pepperfry|urbanladder|woodenstreet|ikea|wakefit|homelane|nilkamal|godrejinterio|durian|furlenco|rentomojo/i.test(`${link} ${title}`)) {
     return null;
   }
+  const snippet = typeof item.snippet === "string" ? item.snippet : "";
+  const price = extractSnippetPrice(`${title} ${snippet}`);
   return {
     id: `web-org-${index}-${link.slice(-20)}`,
     name: title.slice(0, 140),
-    category: category || "clothing",
-    price: 0,
-    mrp: 0,
+    category: category || "shopping",
+    price,
+    mrp: price,
     occasion_tags: [],
-    description: typeof item.snippet === "string" ? item.snippet : title,
+    description: snippet || title,
     image_url: "",
-    stock: 0,
+    stock: price > 0 ? 5 : 0,
     delivery_days: 4,
     rating: 4.0,
     review_count: 0,
@@ -106,26 +115,42 @@ function mapOrganicItem(item: Record<string, unknown>, index: number, category?:
     merchant: hostFromUrl(link),
     deeplink: link,
     productUrl: link,
-    availability: "unknown",
+    availability: price > 0 ? "in_stock" : "unknown",
   };
 }
 
-async function fetchJson(url: string, timeoutMs: number): Promise<Record<string, unknown> | null> {
+async function fetchJsonAttempt(
+  url: string,
+  timeoutMs: number
+): Promise<{ body: Record<string, unknown> | null; networkError: boolean }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, { signal: controller.signal, cache: "no-store" });
     if (!res.ok) {
       logger.warn({ status: res.status, host: new URL(url).host }, "websearch provider failed");
-      return null;
+      return { body: null, networkError: false };
     }
-    return (await res.json()) as Record<string, unknown>;
+    return { body: (await res.json()) as Record<string, unknown>, networkError: false };
   } catch (error) {
-    logger.warn({ error }, "websearch provider error");
-    return null;
+    logger.warn(
+      { error: error instanceof Error ? error.message : String(error), host: new URL(url).host },
+      "websearch provider error"
+    );
+    return { body: null, networkError: true };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** A transient network blip (timeout/DNS/reset) is common on the first attempt — one quick retry
+ * recovers most of them instead of falling all the way back to a different, unrelated catalog.
+ * A clean non-2xx response (e.g. 401 for a mismatched key) is not retried — it won't change. */
+async function fetchJson(url: string, timeoutMs: number): Promise<Record<string, unknown> | null> {
+  const first = await fetchJsonAttempt(url, timeoutMs);
+  if (first.body || !first.networkError) return first.body;
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  return (await fetchJsonAttempt(url, timeoutMs)).body;
 }
 
 async function searchSearchApi(query: string, category?: string, excludedBrands: string[] = []): Promise<Product[]> {
@@ -175,20 +200,12 @@ async function searchSearchApi(query: string, category?: string, excludedBrands:
     return [...products, ...extra];
   }
 
-  // Determine priority based on env vars
-  const isSerpApi = !!process.env.SERPAPI_API_KEY?.trim() || key.length === 64; 
-  // typical serpapi keys are 64 hex chars, typical searchapi.io are shorter, but we can just try both
-  
-  const providers = isSerpApi 
-    ? ["https://serpapi.com/search.json", "https://www.searchapi.io/api/v1/search"]
-    : ["https://www.searchapi.io/api/v1/search", "https://serpapi.com/search.json"];
+  // A serpapi.com key is a 64-char hex string; searchapi.io keys are shorter. Only hit the host
+  // that matches — the other one rejects the key with a guaranteed 401, wasting a round trip.
+  const isSerpApi = !!process.env.SERPAPI_API_KEY?.trim() || key.length === 64;
+  const primaryUrl = isSerpApi ? "https://serpapi.com/search.json" : "https://www.searchapi.io/api/v1/search";
 
-  for (const url of providers) {
-    const results = await tryProvider(url);
-    if (results !== null) return results;
-  }
-  
-  return [];
+  return (await tryProvider(primaryUrl)) ?? [];
 }
 
 async function searchCse(query: string, category?: string): Promise<Product[]> {
@@ -223,8 +240,10 @@ export const webSearchProvider: ProductProvider = {
   timeoutMs: 10_000,
   enabled: () => Boolean(serpKey() || cseCredentials()),
   async search(input: ProductSearchQuery) {
-    const query = input.query.trim();
-    if (!query) return [];
+    const base = input.query.trim();
+    if (!base) return [];
+    const merchant = input.constraints.preferredMerchant?.trim();
+    const query = merchant && !base.toLowerCase().includes(merchant.toLowerCase()) ? `${base} ${merchant}` : base;
     if (serpKey()) {
       const fromSerp = await searchSearchApi(query, input.constraints.category, input.constraints.excludedBrands);
       if (fromSerp.length > 0) return fromSerp;

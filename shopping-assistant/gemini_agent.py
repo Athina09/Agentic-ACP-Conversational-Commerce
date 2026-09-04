@@ -2,7 +2,7 @@
 Gemini function-calling agent.
 
 Gemini never invents catalog rows. It may only talk about products returned by
-get_top_products → fetch_products + rank_and_trim.
+get_top_products or universal_product_search / refine_search.
 """
 
 from __future__ import annotations
@@ -14,29 +14,36 @@ import google.generativeai as genai
 from google.generativeai.types import FunctionDeclaration, Tool
 
 import config
-from models import Product, RankedSearchResult
+from discovery_service import (
+    find_cheaper,
+    find_faster,
+    find_similar_products,
+    flatten_groups,
+    lookup_group,
+    remember_groups,
+    universal_search_grouped,
+)
+from models import Product, ProductGroup, RankedSearchResult
 from ranking import search_ranked
 
 logger = logging.getLogger(__name__)
 
-# In-memory session store. Swap this dict for Redis later:
-#   key: session_id
-#   value: list of genai Content dicts (role + parts)
 SessionHistory = list[dict[str, Any]]
 SESSIONS: dict[str, SessionHistory] = {}
 
 SYSTEM_INSTRUCTION = """You are a shopping assistant for India.
 
-You have one tool: get_top_products. Use it whenever the user wants products,
-a top-N list, a budget filter, or a follow-up that still needs catalog facts.
+Tools:
+- get_top_products: Quick Commerce ranked list (legacy).
+- universal_product_search: search all registered merchants (UCP, ACP, Quick Commerce, SerpApi), grouped by the same item.
+- refine_search: cheaper / faster / similar offers for a group_id from the last universal_product_search.
 
 Rules:
-- Never invent a product, price, rating, URL, or stock status.
-- Only mention products present in the tool result.
+- Never invent a product, price, rating, URL, seller, or stock status.
+- Only mention products and sellers present in the tool JSON.
 - If found < requested, say how many you actually found. Do not pad the list.
-- Call get_top_products with short English marketplace keywords from THIS message
-  (example: "bluetooth earphones"), not a leftover item from earlier in the chat
-  unless the user is clearly refining the same search.
+- Prefer universal_product_search when the user wants comparison across stores.
+- When refining, pass the group_id from the previous tool result (g-1, g-2, ...).
 - Reply in the user's language. Keep it short, then the API will attach cards.
 """
 
@@ -66,6 +73,44 @@ GET_TOP_PRODUCTS = FunctionDeclaration(
     },
 )
 
+UNIVERSAL_PRODUCT_SEARCH = FunctionDeclaration(
+    name="universal_product_search",
+    description=(
+        "Fan-out search across UCP, ACP, Quick Commerce, and SerpApi. "
+        "Returns grouped offers for the same product so you can compare sellers."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "description": "Short English catalog keywords."},
+            "count": {"type": "integer", "description": "Max groups to return. Default 10."},
+        },
+        "required": ["query"],
+    },
+)
+
+REFINE_SEARCH = FunctionDeclaration(
+    name="refine_search",
+    description=(
+        "Compare offers in a product group from the last universal_product_search. "
+        "mode=cheaper sorts by price, faster by delivery ETA, similar finds nearby products."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "product_group_id": {
+                "type": "string",
+                "description": "group_id from the previous universal_product_search, e.g. g-1",
+            },
+            "mode": {
+                "type": "string",
+                "enum": ["cheaper", "faster", "similar"],
+            },
+        },
+        "required": ["product_group_id", "mode"],
+    },
+)
+
 
 def _configure() -> None:
     if not config.GEMINI_API_KEY:
@@ -78,7 +123,15 @@ def _model() -> genai.GenerativeModel:
     return genai.GenerativeModel(
         model_name=config.GEMINI_MODEL,
         system_instruction=SYSTEM_INSTRUCTION,
-        tools=[Tool(function_declarations=[GET_TOP_PRODUCTS])],
+        tools=[
+            Tool(
+                function_declarations=[
+                    GET_TOP_PRODUCTS,
+                    UNIVERSAL_PRODUCT_SEARCH,
+                    REFINE_SEARCH,
+                ]
+            )
+        ],
     )
 
 
@@ -91,16 +144,58 @@ def get_top_products(
     return search_ranked(query, requested, max_price=max_price)
 
 
-def _call_tool(name: str, args: dict[str, Any]) -> tuple[dict[str, Any], list[Product] | None]:
-    if name != "get_top_products":
-        return {"error": f"unknown tool {name}"}, None
-    query = str(args.get("query") or "").strip()
-    count = int(args.get("count") or 10)
-    max_price = args.get("max_price")
-    max_price_f = float(max_price) if max_price is not None else None
-    result = get_top_products(query, count, max_price_f)
-    payload = result.model_dump()
-    return payload, result.products
+async def _call_tool(
+    session_id: str,
+    name: str,
+    args: dict[str, Any],
+) -> tuple[dict[str, Any], list[Product] | None, list[ProductGroup] | None]:
+    if name == "get_top_products":
+        query = str(args.get("query") or "").strip()
+        count = int(args.get("count") or 10)
+        max_price = args.get("max_price")
+        max_price_f = float(max_price) if max_price is not None else None
+        result = get_top_products(query, count, max_price_f)
+        return result.model_dump(), result.products, None
+
+    if name == "universal_product_search":
+        query = str(args.get("query") or "").strip()
+        count = int(args.get("count") or 10)
+        groups = await universal_search_grouped(query, count)
+        remember_groups(session_id, groups)
+        payload = {
+            "query": query,
+            "group_count": len(groups),
+            "groups": [group.model_dump() for group in groups],
+            "note": "Only mention products, prices, and sellers listed here.",
+        }
+        return payload, flatten_groups(groups), groups
+
+    if name == "refine_search":
+        group_id = str(args.get("product_group_id") or "").strip()
+        mode = str(args.get("mode") or "").strip().lower()
+        group = lookup_group(session_id, group_id)
+        if group is None:
+            return {"error": f"unknown product_group_id {group_id}"}, None, None
+        from discovery_service import SESSION_FLAT
+
+        all_products = SESSION_FLAT.get(session_id, flatten_groups([group]))
+        if mode == "cheaper":
+            products = find_cheaper(group)
+        elif mode == "faster":
+            products = find_faster(group)
+        elif mode == "similar":
+            products = find_similar_products(group, all_products)
+        else:
+            return {"error": f"unknown mode {mode}"}, None, None
+        payload = {
+            "product_group_id": group_id,
+            "mode": mode,
+            "products": [item.model_dump() for item in products],
+            "note": "Only mention products, prices, and sellers listed here.",
+        }
+        return payload, products, None
+
+    return {"error": f"unknown tool {name}"}, None, None
 
 
 def _function_call_part(response: Any) -> Any | None:
@@ -115,20 +210,20 @@ def _function_call_part(response: Any) -> Any | None:
     return None
 
 
-def handle_chat(session_id: str, message: str) -> tuple[str, list[Product] | None]:
+async def handle_chat(session_id: str, message: str) -> tuple[str, list[Product] | None, list[ProductGroup] | None]:
     history = SESSIONS.setdefault(session_id, [])
     model = _model()
     chat = model.start_chat(history=history)
     products: list[Product] | None = None
+    groups: list[ProductGroup] | None = None
 
     response = chat.send_message(message)
-    # At most two tool rounds so a follow-up refine can search again.
     for _ in range(2):
         fn = _function_call_part(response)
         if not fn:
             break
         args = dict(fn.args) if fn.args else {}
-        payload, products = _call_tool(fn.name, args)
+        payload, products, groups = await _call_tool(session_id, fn.name, args)
         response = chat.send_message(
             genai.protos.Content(
                 parts=[
@@ -149,6 +244,5 @@ def handle_chat(session_id: str, message: str) -> tuple[str, list[Product] | Non
         else:
             reply = "I could not complete that search just now. Try again?"
 
-    # Persist chat.history. Shape is list[Content]; dump to JSON for Redis later.
     SESSIONS[session_id] = list(chat.history)
-    return reply, products
+    return reply, products, groups

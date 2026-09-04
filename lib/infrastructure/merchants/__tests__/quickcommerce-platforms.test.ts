@@ -15,4 +15,8 @@ describe("pickPlatforms", () => {
   it("searches Myntra, Flipkart, and Amazon for shoes — not only two fashion stores", () => {
     expect(pickPlatforms(ALL, "converse shoes", "footwear")).toEqual(["Myntra", "Flipkart", "Amazon"]);
   });
+
+  it("searches Amazon and Flipkart for furniture, not fashion apps", () => {
+    expect(pickPlatforms(ALL, "furniture", "home")).toEqual(["Amazon", "Flipkart"]);
+  });
 });

@@ -67,6 +67,14 @@ export function selectCandidates(
       }
     }
 
+    if (constraints.styles?.length) {
+      const blob = `${product.name} ${product.description}`.toLowerCase();
+      if (constraints.styles.some((style) => blob.includes(style))) {
+        score += 10;
+        reasoningParts.push(constraints.styles.join("/"));
+      }
+    }
+
     if (constraints.maxPrice !== undefined && constraints.maxPrice > 0) {
       const fit = priceFitScore(product.price, constraints);
       score += fit;
@@ -156,5 +164,27 @@ export function selectCandidates(
     if (b.score !== a.score) return b.score - a.score;
     return b.product.review_count - a.product.review_count;
   });
-  return candidates.slice(0, limit);
+  return blendLiveCandidates(candidates, limit);
+}
+
+function blendLiveCandidates(candidates: Candidate[], limit: number): Candidate[] {
+  const qc = candidates.filter((row) => row.product.source === "quickcommerce");
+  const serp = candidates.filter((row) => row.product.source === "websearch");
+  if (qc.length === 0 || serp.length === 0) return candidates.slice(0, limit);
+  const rest = candidates.filter(
+    (row) => row.product.source !== "quickcommerce" && row.product.source !== "websearch"
+  );
+  const mixed: Candidate[] = [];
+  const seen = new Set<string>();
+  const push = (row?: Candidate) => {
+    if (!row || seen.has(row.product.id)) return;
+    seen.add(row.product.id);
+    mixed.push(row);
+  };
+  for (let i = 0; mixed.length < limit && (i < qc.length || i < serp.length || i < rest.length); i += 1) {
+    push(qc[i]);
+    push(serp[i]);
+    push(rest[i]);
+  }
+  return mixed.length > 0 ? mixed : candidates.slice(0, limit);
 }

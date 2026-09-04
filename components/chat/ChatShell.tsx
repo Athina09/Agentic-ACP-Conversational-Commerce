@@ -6,6 +6,7 @@ import { ChatInput } from "@/components/chat/ChatInput";
 import { ChatMessageList } from "@/components/chat/ChatMessageList";
 import { ChatSidebar } from "@/components/chat/ChatSidebar";
 import { SettingsDialog } from "@/components/chat/SettingsDialog";
+import { ShoppingProfileDialog } from "@/components/chat/ShoppingProfileDialog";
 import { ProtocolTracePanel, type TraceLayout } from "@/components/protocol/ProtocolTracePanel";
 import { ProductCompareModal } from "@/components/product/ProductCompareModal";
 import { ProductDetailModal } from "@/components/product/ProductDetailModal";
@@ -31,6 +32,7 @@ export function ChatShell() {
   const trace = useProtocolTrace();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [traceLayout, setTraceLayout] = useState<TraceLayout>("normal");
 
   const currentThread = shop.store ? activeThread(shop.store) : null;
@@ -64,6 +66,7 @@ export function ChatShell() {
         }}
         onDelete={(id) => shop.remove(id)}
         onSettings={() => setSettingsOpen(true)}
+        onProfile={() => setProfileOpen(true)}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
         <header className="flex h-12 shrink-0 items-center justify-between px-2 md:px-3">
@@ -198,6 +201,12 @@ export function ChatShell() {
         </>
       ) : null}
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} hasServerKey={hasServerKey} />
+      <ShoppingProfileDialog
+        open={profileOpen}
+        onOpenChange={setProfileOpen}
+        profile={shop.store.profile}
+        onForget={() => shop.forgetPreferences()}
+      />
       <ProductDetailModal
         product={selection.detailProduct}
         open={Boolean(selection.detailProduct)}

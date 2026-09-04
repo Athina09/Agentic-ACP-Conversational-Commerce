@@ -234,6 +234,35 @@ describe("laptop matching", () => {
     expect(result).toEqual([]);
   });
 
+  it("keeps sofas for a furniture ask from Quick Commerce and SERP", () => {
+    const sofa: Product = {
+      ...mockShoe,
+      id: "qc-sofa",
+      name: "3 Seater Fabric Sofa",
+      category: "home",
+      price: 18999,
+      source: "quickcommerce",
+      merchant: "Amazon",
+    };
+    const webTable: Product = {
+      ...mockShoe,
+      id: "web-table",
+      name: "Solid Wood Dining Table",
+      category: "home",
+      price: 12999,
+      source: "websearch",
+      merchant: "Flipkart",
+    };
+    const result = keepRelevantProducts([sofa, webTable, mockKurti], {
+      rawUtterance: "suggest good sort of furniture for me",
+      searchQuery: "furniture",
+      productNoun: "furniture",
+      category: "home",
+    });
+    expect(result.map((row) => row.id)).toEqual(expect.arrayContaining(["qc-sofa", "web-table"]));
+    expect(result.map((row) => row.id)).not.toContain("test-kurti");
+  });
+
   it("keeps QC earbuds for an earphones ask and drops unrelated fashion", () => {
     const buds: Product = {
       ...mockShoe,

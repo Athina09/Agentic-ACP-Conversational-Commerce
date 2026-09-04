@@ -124,6 +124,7 @@ export async function orchestrateChat(input: ChatOrchestrateInput) {
     (wantsLiveCatalog(utterance) ||
       fallback.shop ||
       persona.alwaysShop ||
+      Boolean(previous?.clarifyingAsked) ||
       Boolean(previous?.searchQuery && isShopFollowUp(utterance)) ||
       Boolean(
         (wantsImmediateOptions(heuristicSignals) ||

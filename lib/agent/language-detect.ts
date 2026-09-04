@@ -50,6 +50,9 @@ export const HINGLISH_MARKERS = new Set([
   "hoga",
   "hogi",
   "hoge",
+  "mujhe",
+  "kya",
+  "hai",
 ]);
 
 export const TANGLISH_MARKERS = new Set([

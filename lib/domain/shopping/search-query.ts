@@ -62,6 +62,30 @@ const STOPWORDS = new Set([
   "asap",
   "fast",
   "faster",
+  "what",
+  "which",
+  "who",
+  "when",
+  "where",
+  "why",
+  "how",
+  "should",
+  "would",
+  "could",
+  "shall",
+  "will",
+  "is",
+  "are",
+  "was",
+  "were",
+  "am",
+  "be",
+  "been",
+  "being",
+  "do",
+  "does",
+  "did",
+  "week",
   "quick",
   "same",
   "day",
@@ -92,6 +116,15 @@ const STOPWORDS = new Set([
   "da",
   "recommend",
   "good",
+  "suggest",
+  "suggested",
+  "suggestion",
+  "sort",
+  "kind",
+  "kinda",
+  "type",
+  "wanna",
+  "wanan",
   "look",
   "find",
   "search",
@@ -123,6 +156,7 @@ const NOUN_KEYS: string[] = [...PRODUCT_NOUNS];
 
 export function fixShopTypos(utterance: string) {
   let q = fixMerchantTypos(utterance)
+    .replace(/\bmwe\b/gi, "me")
     .replace(/\balabum\b/gi, "album")
     .replace(/\balbumns?\b/gi, "album")
     .replace(/\bvyni+l\b/gi, "vinyl")
@@ -180,8 +214,17 @@ export function containsTerm(haystack: string, term: string): boolean {
   });
 }
 
+function isNegatedMention(text: string, brand: string): boolean {
+  const hay = text.toLowerCase();
+  const escaped = brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\b(?:no|not|never|without|skip|avoid|hate|don't like|dont like|i don't like|i dont like)\\s+${escaped}\\b`, "i").test(
+    hay
+  );
+}
+
 export function extractBrand(text: string): string | undefined {
-  return BRANDS.find((brand) => containsTerm(text, brand));
+  const mentioned = BRANDS.filter((brand) => containsTerm(text, brand));
+  return mentioned.find((brand) => !isNegatedMention(text, brand)) ?? mentioned[0];
 }
 
 const CHATTER = new Set([
@@ -231,8 +274,9 @@ export function extractSearchQuery(utterance: string): string {
   q = q.replace(/\b\d+(?:\.\d+)?\s*(?:rs|inr|rupees|k)\b/gi, " ");
   q = q.replace(/\b\d{3,7}\b/g, " ");
   q = q.replace(PURPOSE, " ");
+  q = q.replace(/\b(sort|kind|type)\s+of\b/gi, " ");
   q = q.replace(
-    /\b(i need|i want|i'm looking for|im looking for|looking for|look for|search for|get me|buy me|find me|show me|can you|please)\b/gi,
+    /\b(i need|i want|i'm looking for|im looking for|looking for|look for|search for|get me|buy me|find me|show me|can you|please|suggest|recommend)\b/gi,
     " "
   );
   q = q.replace(/\b(tomorrow delivery|same day|next day|kal tak)\b/gi, " ");

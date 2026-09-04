@@ -26,6 +26,20 @@ vi.mock("@/lib/infrastructure/llm/keys", () => ({
   hasServerLlmKey: () => false,
 }));
 
+const webSearch = vi.hoisted(() => ({
+  enabled: vi.fn(() => false),
+  search: vi.fn().mockResolvedValue([] as Product[]),
+}));
+
+vi.mock("@/lib/application/shopping/discovery/providers/websearch", () => ({
+  webSearchProvider: {
+    id: "websearch",
+    timeoutMs: 10_000,
+    enabled: () => webSearch.enabled(),
+    search: (input: { query: string }) => webSearch.search(input),
+  },
+}));
+
 import { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog";
 import { cacheClear } from "@/lib/application/shopping/discovery/cache";
 import {
@@ -70,6 +84,9 @@ describe("searchMerchantCatalog multi-source", () => {
     vi.mocked(searchQuickCommerceCatalog).mockReset();
     vi.mocked(fetchDummyJsonProducts).mockReset();
     vi.mocked(fetchDummyJsonProducts).mockResolvedValue([]);
+    webSearch.enabled.mockReturnValue(false);
+    webSearch.search.mockReset();
+    webSearch.search.mockResolvedValue([]);
   });
 
   it("returns live QC hits and can mix other providers", async () => {
@@ -78,6 +95,25 @@ describe("searchMerchantCatalog multi-source", () => {
     expect(products.some((row) => row.id === liveSaree.id)).toBe(true);
     expect(meta.usedQuickCommerce).toBe(true);
     expect(meta.usedAmazon).toBe(false);
+  });
+
+  it("searches Quick Commerce and SERP together and keeps both", async () => {
+    const serpSaree: Product = {
+      ...liveSaree,
+      id: "web-saree-1",
+      name: "Kanjivaram Silk Saree",
+      merchant: "Amazon",
+      source: "websearch",
+    };
+    vi.mocked(searchQuickCommerceCatalog).mockResolvedValue([liveSaree]);
+    webSearch.enabled.mockReturnValue(true);
+    webSearch.search.mockResolvedValue([serpSaree]);
+    const { products, meta } = await searchMerchantCatalog(sareeAsk);
+    expect(products.some((row) => row.id === liveSaree.id)).toBe(true);
+    expect(products.some((row) => row.id === serpSaree.id)).toBe(true);
+    expect(meta.usedQuickCommerce).toBe(true);
+    expect(meta.usedWebSearch).toBe(true);
+    expect(webSearch.search).toHaveBeenCalled();
   });
 
   it("does not fill ACP Mart when Quick Commerce is configured but empty", async () => {

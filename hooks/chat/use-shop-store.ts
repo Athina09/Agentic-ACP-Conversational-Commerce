@@ -10,10 +10,12 @@ import {
   emptyStore,
   loadShopStore,
   patchActiveThread,
+  patchShopProfile,
   saveShopStore,
   selectThread,
   startNewThread,
 } from "@/lib/infrastructure/persistence/shop-store";
+import { emptyPreferences } from "@/lib/domain/shopping/profile";
 import { nextMessageId, withoutPlaceholders } from "@/lib/domain/chat/thread-messages";
 
 function bootStore(): ShopStore {
@@ -128,6 +130,15 @@ export function useShopStore() {
     },
     remove(id: string) {
       commit(deleteThread(storeRef.current, id));
+    },
+    forgetPreferences() {
+      const live = storeRef.current;
+      commit(
+        patchShopProfile(live, {
+          ...live.profile,
+          preferences: emptyPreferences(),
+        })
+      );
     },
   };
 }

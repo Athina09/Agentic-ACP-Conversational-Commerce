@@ -10,6 +10,7 @@ import {
   type ShopStore,
   type ShopThread,
 } from "@/lib/domain/chat/store";
+import { rememberTurn } from "@/lib/domain/shopping/profile";
 import { SEED_VERSION, allSeedThreads, avaSeedProfile } from "@/lib/infrastructure/persistence/seed-chats";
 
 export type { ShopPick, ShopProfile, ShopStore, ShopThread } from "@/lib/domain/chat/store";
@@ -54,10 +55,13 @@ export function ensureSeeded(store: ShopStore): ShopStore {
     lastPersonalityId: store.lastPersonalityId || "ava",
     threads: incoming.length > 0 ? [...store.threads, ...incoming] : store.threads,
     profile: {
+      ...store.profile,
       lastOrder: store.profile.lastOrder || seeded.lastOrder,
       lookingFor: store.profile.lookingFor || seeded.lookingFor,
       lastPicks: store.profile.lastPicks.length > 0 ? store.profile.lastPicks : seeded.lastPicks,
       lastConstraints: store.profile.lastConstraints || seeded.lastConstraints,
+      preferences: store.profile.preferences ?? seeded.preferences,
+      purchases: store.profile.purchases?.length ? store.profile.purchases : seeded.purchases,
     },
   });
 }
@@ -106,7 +110,8 @@ function pruneStore(store: ShopStore): ShopStore {
     threads: threads.length > 0 ? threads : [emptyThread()],
     profile: {
       ...store.profile,
-      lastPicks: Array.isArray(store.profile?.lastPicks) ? store.profile.lastPicks.slice(0, 4) : [],
+      lastPicks: Array.isArray(store.profile?.lastPicks) ? store.profile.lastPicks.slice(0, 8) : [],
+      purchases: Array.isArray(store.profile?.purchases) ? store.profile.purchases.slice(0, 20) : store.profile?.purchases,
     },
   };
 }
@@ -243,12 +248,20 @@ export function patchActiveThread(
   return pruneStore({
     ...store,
     threads: store.threads.map((thread) => (thread.id === current.id ? updated : thread)),
-    profile: {
-      lastOrder,
-      lookingFor: lookingFor || store.profile.lookingFor,
-      lastPicks: lastPicks.length > 0 ? lastPicks : store.profile.lastPicks,
-      lastConstraints: previous ?? store.profile.lastConstraints,
-    },
+    profile: rememberTurn(
+      {
+        ...store.profile,
+        lastOrder,
+        lookingFor: lookingFor || store.profile.lookingFor,
+        lastPicks: lastPicks.length > 0 ? lastPicks : store.profile.lastPicks,
+        lastConstraints: previous ?? store.profile.lastConstraints,
+      },
+      {
+        utterance: previous?.rawUtterance,
+        constraints: previous,
+        picks: lastPicks,
+      }
+    ),
   });
 }
 
@@ -282,6 +295,10 @@ export function startNewThread(store: ShopStore, personalityId?: string): ShopSt
     activeId: thread.id,
     threads: [thread, ...store.threads],
   });
+}
+
+export function patchShopProfile(store: ShopStore, profile: ShopStore["profile"]): ShopStore {
+  return pruneStore({ ...store, profile: { ...store.profile, ...profile } });
 }
 
 export function selectThread(store: ShopStore, id: string): ShopStore {

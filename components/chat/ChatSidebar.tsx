@@ -1,6 +1,6 @@
 "use client";
 
-import { Package, PanelLeft, Settings, Shirt, SquarePen, Trash2 } from "lucide-react";
+import { Package, PanelLeft, Settings, Shirt, Sparkles, SquarePen, Trash2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { PERSONALITIES, personalityById } from "@/lib/domain/chat/personalities";
 import { isSeedId } from "@/lib/infrastructure/persistence/seed-chats";
@@ -14,6 +14,7 @@ type ChatSidebarProps = {
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
   onSettings: () => void;
+  onProfile?: () => void;
 };
 
 function listedThreads(store: ShopStore) {
@@ -101,6 +102,7 @@ export function ChatSidebar({
   onSelect,
   onDelete,
   onSettings,
+  onProfile,
 }: ChatSidebarProps) {
   const threads = listedThreads(store);
   const grouped = PERSONALITIES.map((persona) => ({
@@ -163,6 +165,14 @@ export function ChatSidebar({
           />
         </nav>
         <div className="space-y-0.5 p-2">
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-sm text-foreground hover:bg-[#ececec]"
+            onClick={onProfile}
+          >
+            <UserRound className="h-4 w-4" />
+            Shopping profile
+          </button>
           <Link
             href="/orders"
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-sm text-foreground hover:bg-[#ececec]"
@@ -178,6 +188,14 @@ export function ChatSidebar({
           >
             <Shirt className="h-4 w-4" />
             Fitting room
+          </Link>
+          <Link
+            href="/cosmetics-room"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-sm text-foreground hover:bg-[#ececec]"
+            onClick={onClose}
+          >
+            <Sparkles className="h-4 w-4" />
+            Cosmetics room
           </Link>
           <button
             type="button"

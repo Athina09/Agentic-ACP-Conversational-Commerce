@@ -11,6 +11,8 @@ export const CATEGORY_PATTERNS: Record<string, RegExp> = {
   outerwear: /\b(jacket|blazer|hoodie|outerwear|coat|poncho)\b/i,
   accessories: /\b(watch|sock|daypack|backpack|tie|umbrella|accessory|accessories)\b/i,
   clothing: /\b(tee|t-shirt|shirt|jeans|pant|chino|trouser|clothing|apparel|formals|dress)\b/i,
+  home:
+    /\b(furniture|sofa|sofas|couch|couches|table|tables|chair|chairs|bed|beds|mattress|wardrobe|cupboard|dining|bookshelf|ottoman|recliner)\b/i,
   electronics:
     /\b(laptop|laptops|notebook|macbook|chromebook|ultrabook|tablet|ipad|iphone|iphones|phone|phones|mobile|smartphone|pixel|galaxy|oneplus|headphones|earphones|earphone|earbuds|airpods|monitor|charger)\b/i,
   media: /\b(album|albums|vinyl|vinyls|cds?|\blp\b)\b/i,
@@ -37,6 +39,9 @@ export const CATEGORY_ALIASES: Record<string, string> = {
   apparel: "clothing",
   fashion: "clothing",
   clothes: "clothing",
+  home: "home",
+  furniture: "home",
+  sofa: "home",
   shopping: "shopping",
   general: "shopping",
   electronics: "electronics",
@@ -61,6 +66,17 @@ export const MERCHANT_NAMES: Record<string, string> = {
   dmart: "DMart",
   minutes: "Minutes",
   meesho: "Meesho",
+  pepperfry: "Pepperfry",
+  urbanladder: "Urban Ladder",
+  woodenstreet: "WoodenStreet",
+  wakefit: "Wakefit",
+  homelane: "HomeLane",
+  nilkamal: "Nilkamal",
+  godrejinterio: "Godrej Interio",
+  durian: "Durian",
+  furlenco: "Furlenco",
+  rentomojo: "Rentomojo",
+  ikea: "IKEA",
 };
 
 const MERCHANT_TYPOS: [RegExp, string][] = [
@@ -88,8 +104,17 @@ const MERCHANT_TYPOS: [RegExp, string][] = [
   [/\bnyka\b/gi, "nykaa"],
 ];
 
+const MERCHANT_DOTCOM_TYPOS: [RegExp, string][] = Object.keys(MERCHANT_NAMES).map((key) => [
+  new RegExp(`\\b${key}\\.?com\\b`, "gi"),
+  key,
+]);
+
 export function fixMerchantTypos(text: string) {
-  return MERCHANT_TYPOS.reduce((next, [pattern, replacement]) => next.replace(pattern, replacement), text);
+  const withDotComFixed = MERCHANT_DOTCOM_TYPOS.reduce(
+    (next, [pattern, replacement]) => next.replace(pattern, replacement),
+    text
+  );
+  return MERCHANT_TYPOS.reduce((next, [pattern, replacement]) => next.replace(pattern, replacement), withDotComFixed);
 }
 
 const MERCHANT_KEYS = Object.keys(MERCHANT_NAMES).join("|");
@@ -234,6 +259,21 @@ export const PRODUCT_NOUNS = [
   "cd",
   "cds",
   "lp",
+  "furniture",
+  "sofa",
+  "sofas",
+  "couch",
+  "couches",
+  "table",
+  "tables",
+  "chair",
+  "chairs",
+  "bed",
+  "beds",
+  "mattress",
+  "wardrobe",
+  "cupboard",
+  "dining",
 ] as const;
 
 export const NOUN_NORMALIZE: Record<string, string> = {
@@ -273,6 +313,13 @@ export const NOUN_NORMALIZE: Record<string, string> = {
   vinyls: "vinyl",
   cds: "cd",
   lp: "album",
+  sofas: "sofa",
+  couches: "couch",
+  couch: "sofa",
+  furniture: "furniture",
+  tables: "table",
+  chairs: "chair",
+  beds: "bed",
 };
 
 export const FORMAL_ALIASES = [
@@ -315,6 +362,7 @@ export function inferCategory(text: string): string | undefined {
   if (CATEGORY_PATTERNS.outerwear.test(text)) return "outerwear";
   if (CATEGORY_PATTERNS.accessories.test(text)) return "accessories";
   if (CATEGORY_PATTERNS.clothing.test(text)) return "clothing";
+  if (CATEGORY_PATTERNS.home.test(text)) return "home";
   return undefined;
 }
 

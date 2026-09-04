@@ -26,7 +26,11 @@ export function ChatEmptyState({
       </h1>
       {personality && !chatgptLike ? (
         <p className="mt-2 max-w-md text-center text-sm text-muted-foreground">{personality.blurb}</p>
-      ) : null}
+      ) : (
+        <p className="mt-2 max-w-md text-center text-sm text-muted-foreground">
+          Personal shopper — remembers brands, sizes, colours, and past orders. English, Hinglish, and Tanglish are fine.
+        </p>
+      )}
       <div className="mt-6 flex w-full max-w-xl flex-wrap justify-center gap-2">
         {PERSONALITIES.map((item) => (
           <button

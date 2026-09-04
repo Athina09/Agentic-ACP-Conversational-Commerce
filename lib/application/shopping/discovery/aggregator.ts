@@ -28,9 +28,12 @@ const SECONDARY: ProductProvider[] = [localCatalogProvider, scrapeProvider];
 
 const DEFAULT_PROVIDER_TIMEOUT_MS = 8_000;
 
-function liveProviders(qcOn: boolean): ProductProvider[] {
-  if (qcOn) return [quickCommerceProvider, webSearchProvider];
-  return [dummyJsonProvider, amazonProvider, bigCommerceProvider, webSearchProvider];
+function liveProviders(qcOn: boolean, serpOn: boolean): ProductProvider[] {
+  if (qcOn && serpOn) return [quickCommerceProvider, webSearchProvider];
+  if (qcOn) return [quickCommerceProvider];
+  const rest: ProductProvider[] = [dummyJsonProvider, amazonProvider, bigCommerceProvider];
+  if (serpOn) rest.push(webSearchProvider);
+  return rest;
 }
 
 function fillProviders(qcOn: boolean): ProductProvider[] {
@@ -38,9 +41,33 @@ function fillProviders(qcOn: boolean): ProductProvider[] {
   return SECONDARY;
 }
 
-function lastResortProviders(qcOn: boolean): ProductProvider[] {
-  if (qcOn) return SECONDARY;
+function lastResortProviders(qcOn: boolean, serpOn: boolean): ProductProvider[] {
+  if (qcOn) return serpOn ? [] : [webSearchProvider];
   return SECONDARY;
+}
+
+/** Keep both live catalogs visible instead of letting one source dominate rank. */
+function blendLiveSources(products: Product[], needed: number): Product[] {
+  const qc = products.filter((product) => product.source === "quickcommerce");
+  const serp = products.filter((product) => product.source === "websearch");
+  if (qc.length === 0 || serp.length === 0) return products;
+  const rest = products.filter(
+    (product) => product.source !== "quickcommerce" && product.source !== "websearch"
+  );
+  const mixed: Product[] = [];
+  const seen = new Set<string>();
+  const push = (product?: Product) => {
+    if (!product || seen.has(product.id)) return;
+    seen.add(product.id);
+    mixed.push(product);
+  };
+  const cap = Math.max(needed * 2, products.length);
+  for (let i = 0; mixed.length < cap && (i < qc.length || i < serp.length || i < rest.length); i += 1) {
+    push(qc[i]);
+    push(serp[i]);
+    push(rest[i]);
+  }
+  return mixed.length > 0 ? mixed : products;
 }
 
 function emptyMeta(extra?: Partial<DiscoveryMeta>): DiscoveryMeta {
@@ -142,10 +169,11 @@ export async function searchProductsFromProviders(input: {
     constraints.brand,
     constraints.colors,
     constraints.excludedBrands,
+    constraints.preferredMerchant,
     needed,
     constraints.sortBy,
     constraints.rawUtterance,
-    "qc-followup-v1",
+    "qc-serp-parallel-v1",
     quickCommerceConfigured(),
     dummyJsonProvider.enabled(),
     amazonProvider.enabled(),
@@ -163,24 +191,26 @@ export async function searchProductsFromProviders(input: {
 
   const meta = emptyMeta();
   const qcOn = quickCommerceConfigured();
-  const primary = await Promise.all(liveProviders(qcOn).map((provider) => runProvider(provider, query)));
+  const serpOn = webSearchProvider.enabled();
+  const primary = await Promise.all(
+    liveProviders(qcOn, serpOn).map((provider) => runProvider(provider, query))
+  );
   let collected = applyResults(primary, meta);
-  let products = pipeline(collected, constraints, extraExclude);
+  let products = blendLiveSources(pipeline(collected, constraints, extraExclude), needed);
 
   if (products.length < needed) {
     meta.extraRounds += 1;
     const fillers = await Promise.all(fillProviders(qcOn).map((provider) => runProvider(provider, query)));
     collected = [...collected, ...applyResults(fillers, meta)];
-    products = pipeline(collected, constraints, extraExclude);
+    products = blendLiveSources(pipeline(collected, constraints, extraExclude), needed);
   }
 
-  if (products.length < needed) {
+  const lastResort = lastResortProviders(qcOn, serpOn);
+  if (products.length < needed && lastResort.length > 0) {
     meta.extraRounds += 1;
-    const lastResort = await Promise.all(
-      lastResortProviders(qcOn).map((provider) => runProvider(provider, query))
-    );
-    collected = [...collected, ...applyResults(lastResort, meta)];
-    products = pipeline(collected, constraints, extraExclude);
+    const fallback = await Promise.all(lastResort.map((provider) => runProvider(provider, query)));
+    collected = [...collected, ...applyResults(fallback, meta)];
+    products = blendLiveSources(pipeline(collected, constraints, extraExclude), needed);
   }
 
   logger.info(
@@ -191,11 +221,21 @@ export async function searchProductsFromProviders(input: {
       returned: products.length,
       providers: meta.providersTried,
       usedQuickCommerce: meta.usedQuickCommerce,
+      usedWebSearch: meta.usedWebSearch,
     },
     "product discovery finished"
   );
 
   const result = { products, meta };
-  cacheSet(key, result);
+  const anyProviderFailed = meta.merchants.some((merchant) => !merchant.ok);
+  const preferredMerchant = constraints.preferredMerchant?.toLowerCase();
+  const missedPreferredMerchant =
+    preferredMerchant &&
+    !products.some((product) =>
+      `${product.merchant ?? ""} ${product.ships_from ?? ""}`.toLowerCase().includes(preferredMerchant)
+    );
+  if (!anyProviderFailed && !missedPreferredMerchant) {
+    cacheSet(key, result);
+  }
   return result;
 }

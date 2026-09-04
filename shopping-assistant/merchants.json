@@ -1,0 +1,28 @@
+{
+  "merchants": [
+    {
+      "merchant_id": "quickcommerce",
+      "protocol": "quick_commerce",
+      "endpoint_url": "https://api.quickcommerceapi.com",
+      "api_key_env": "QUICK_COMMERCE_API_KEY"
+    },
+    {
+      "merchant_id": "serpapi_google_shopping",
+      "protocol": "serpapi",
+      "endpoint_url": "https://serpapi.com/search.json",
+      "api_key_env": "SERPAPI_API_KEY"
+    },
+    {
+      "merchant_id": "local_ucp",
+      "protocol": "ucp",
+      "endpoint_url": "http://127.0.0.1:3000",
+      "api_key_env": ""
+    },
+    {
+      "merchant_id": "example_acp",
+      "protocol": "acp",
+      "endpoint_url": "",
+      "api_key_env": "ACP_MERCHANT_API_KEY"
+    }
+  ]
+}

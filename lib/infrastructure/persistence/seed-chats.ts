@@ -5,7 +5,7 @@ import { getProductById } from "@/lib/infrastructure/persistence/catalog";
 import type { PersonalityId } from "@/lib/domain/chat/personalities";
 import type { ShopPick, ShopProfile, ShopThread } from "@/lib/domain/chat/store";
 
-export const SEED_VERSION = 3;
+export const SEED_VERSION = 4;
 
 function pick(id: string, extra: Partial<Candidate> = {}): Candidate | null {
   const product = getProductById(id);
@@ -1152,6 +1152,33 @@ export function avaSeedProfile(): ShopProfile {
       category: "grocery",
       rawUtterance: "Same as last time — Amul Gold full cream",
     },
+    preferences: {
+      brands: ["amul", "converse"],
+      sizes: ["m", "uk 8"],
+      colors: ["black", "blue"],
+      styles: ["cotton", "formal", "casual"],
+      dislikes: ["nike"],
+      typicalBudget: 2500,
+      language: "Hinglish",
+    },
+    purchases: [
+      {
+        id: "p-amul-gold",
+        name: "Amul Gold Full Cream Milk 500 ml",
+        price: 33,
+        at: Date.now() - 7 * 24 * 60 * 60 * 1000,
+        brand: "amul",
+        category: "grocery",
+      },
+      {
+        id: "p-oxford-black",
+        name: "Cap-Toe Leather Oxfords",
+        price: 3499,
+        at: Date.now() - 21 * 24 * 60 * 60 * 1000,
+        brand: "",
+        category: "footwear",
+      },
+    ],
   };
 }
 

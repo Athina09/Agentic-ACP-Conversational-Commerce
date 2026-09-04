@@ -31,6 +31,8 @@ import {
   parseColors,
   parseExcludedBrands,
   parseRequestedCount,
+  parseSizes,
+  parseStyles,
 } from "@/lib/domain/shopping/intent-extras";
 import { detectNeedsLLM } from "@/lib/agent/language-detect";
 import { parseIntentWithGemini } from "@/lib/agent/multilingual-intent";
@@ -58,6 +60,7 @@ export interface ConstraintSet {
   maxDeliveryDays?: number;
   deliverBy?: string;
   preferredMerchant?: string;
+  clarifyingAsked?: boolean;
   compatibility?: string[];
   requestedCount?: number;
   colors?: string[];
@@ -467,6 +470,12 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
   const excluded = parseExcludedBrands(utterance);
   if (excluded.length) constraints.excludedBrands = excluded;
 
+  const sizes = parseSizes(utterance);
+  if (sizes.length) constraints.sizes = sizes;
+
+  const styles = parseStyles(utterance);
+  if (styles.length) constraints.styles = styles;
+
   if (constraints.brand) {
     constraints.brands = [constraints.brand];
   }
@@ -504,6 +513,9 @@ export function mergeIntent(heuristic: ConstraintSet, llm: ConstraintSet): Const
     compatibility: heuristic.compatibility ?? llm.compatibility,
     requestedCount: heuristic.requestedCount ?? llm.requestedCount,
     colors: heuristic.colors?.length ? heuristic.colors : llm.colors,
+    sizes: heuristic.sizes?.length ? heuristic.sizes : llm.sizes,
+    styles: heuristic.styles?.length ? heuristic.styles : llm.styles,
+    clarifyingAsked: heuristic.clarifyingAsked,
     excludedBrands: uniqueStrings([...(heuristic.excludedBrands ?? []), ...(llm.excludedBrands ?? [])]),
     brands: uniqueStrings([...(heuristic.brands ?? []), ...(llm.brands ?? []), heuristic.brand, llm.brand].filter(Boolean) as string[]),
     sortBy: heuristic.sortBy ?? llm.sortBy,

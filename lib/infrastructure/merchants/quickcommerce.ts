@@ -141,6 +141,7 @@ function mapProduct(
 
 const GROCERY = ["BlinkIt", "Zepto", "Swiggy", "BigBasket", "DMart", "JioMart", "Minutes"];
 const FASHION = ["Myntra", "Flipkart", "Amazon"];
+const HOME = ["Amazon", "Flipkart"];
 const ELECTRONICS = ["Flipkart", "Amazon"];
 const BEAUTY = ["Nykaa", "Amazon", "Flipkart"];
 const MEDIA = ["Amazon", "Flipkart"];
@@ -250,6 +251,9 @@ export function pickPlatforms(
             ["clothing", "ethnic", "jewellery", "outerwear", "accessories"].includes(cat) ||
             /kurta|kurti|saree|jeans|shirt|dress|bodycon|chappal|umbrella|fashion|myntra/.test(haystack)
           ? FASHION
+          : cat === "home" ||
+              /furniture|sofa|couch|table|chair|bed|mattress|wardrobe|cupboard|dining/.test(haystack)
+            ? HOME
           : cat === "grocery" ||
               /milk|atta|rice|oil|bread|egg|grocery|vegetable|fruit|snack|zepto|blinkit/.test(haystack)
             ? GROCERY
@@ -304,9 +308,9 @@ export async function searchQuickCommerceCatalog(
   };
   const groceryOnly = searchSet.every((platform) => GROCERY.includes(platform));
 
-  function fetchQuery(query: string): Promise<Product[]> {
+  function fetchQuery(query: string): Promise<PlatformSearchResult> {
     return groceryOnly
-      ? groupSearch(activeCreds, query, parsed.category)
+      ? groupSearch(activeCreds, query, parsed.category).then((products) => ({ products, failedPlatforms: [] }))
       : searchPlatforms(activeCreds, query, parsed.category);
   }
 
@@ -314,12 +318,19 @@ export async function searchQuickCommerceCatalog(
     // Fire every query variant at once rather than one-after-another.
     let anySucceeded = false;
     let anyFailed = false;
+    let preferredMerchantFailed = false;
     const rounds = await Promise.all(
       queries.map((query) =>
         fetchQuery(query)
-          .then((rows) => {
+          .then(({ products, failedPlatforms }) => {
             anySucceeded = true;
-            return rows;
+            if (
+              parsed.preferredMerchant &&
+              failedPlatforms.some((platform) => platform.toLowerCase() === parsed.preferredMerchant!.toLowerCase())
+            ) {
+              preferredMerchantFailed = true;
+            }
+            return products;
           })
           .catch(() => {
             anyFailed = true;
@@ -344,7 +355,14 @@ export async function searchQuickCommerceCatalog(
             searchQuery: [parsed.brand, parsed.productNoun].filter(Boolean).join(" ") || parsed.searchQuery,
           });
     const result = relaxed;
-    if (result.length > 0) {
+    // A hiccup specifically on the platform the shopper asked for is worth retrying
+    // sooner than the normal cache window — don't let it look like a confirmed miss.
+    const matchesPreferredMerchant = (product: Product) =>
+      !parsed.preferredMerchant ||
+      `${product.merchant ?? ""}`.toLowerCase().includes(parsed.preferredMerchant.toLowerCase());
+    if (preferredMerchantFailed && !result.some(matchesPreferredMerchant)) {
+      // else: don't cache — the shopper's next try should actually reach that store.
+    } else if (result.length > 0) {
       ttlSet(cacheKey, result, CACHE_TTL_MS);
     } else if (anySucceeded && !anyFailed) {
       // Upstream genuinely answered empty — cache the dead end briefly so a
@@ -450,27 +468,37 @@ async function groupSearch(
   return products;
 }
 
+type PlatformSearchResult = { products: Product[]; failedPlatforms: string[] };
+
 async function searchPlatforms(
   creds: NonNullable<ReturnType<typeof credentials>>,
   q: string,
   category?: string
-): Promise<Product[]> {
+): Promise<PlatformSearchResult> {
   const platforms = creds.platforms.slice(0, Math.max(creds.platforms.length, 1));
   if (platforms.length <= 1) {
-    return platforms.length === 1
-      ? singleSearch({ ...creds, platforms: [platforms[0]] }, q, category)
-      : [];
+    if (platforms.length !== 1) return { products: [], failedPlatforms: [] };
+    try {
+      const products = await singleSearch({ ...creds, platforms: [platforms[0]] }, q, category);
+      return { products, failedPlatforms: [] };
+    } catch {
+      return { products: [], failedPlatforms: [platforms[0]] };
+    }
   }
 
   const collected: Product[][] = platforms.map(() => []);
-  return new Promise<Product[]>((resolve) => {
+  const failed: boolean[] = platforms.map(() => false);
+  return new Promise<PlatformSearchResult>((resolve) => {
     let done = false;
     let settled = 0;
     const finish = () => {
       if (done) return;
       done = true;
       clearTimeout(deadline);
-      resolve(collected.flat());
+      resolve({
+        products: collected.flat(),
+        failedPlatforms: platforms.filter((_, i) => failed[i]),
+      });
     };
     // If one platform hangs, return what the other gave us once the deadline
     // passes instead of blocking on the slow one for the full timeout.
@@ -484,7 +512,12 @@ async function searchPlatforms(
         .then((rows) => {
           collected[i] = rows;
         })
-        .catch(() => {})
+        .catch(() => {
+          // Upstream hiccup on this one platform — distinct from it genuinely
+          // having nothing, so the caller can avoid caching a false negative
+          // for the platform the shopper actually asked for.
+          failed[i] = true;
+        })
         .finally(() => {
           settled += 1;
           if (settled === platforms.length) finish();
@@ -512,6 +545,10 @@ async function singleSearch(
     Accept: "application/json",
     "X-API-Key": creds.apiKey,
   }, SEARCH_TIMEOUT_MS);
+  // fetchJson returns null for a timeout / network error / non-JSON proxy page —
+  // surface that as a throw so the caller can tell "upstream hiccup" apart from
+  // "upstream answered, this platform has nothing" (see groupSearch above).
+  if (!payload) throw new QcUpstreamError();
   const rows =
     (payload?.data as { products?: QcProduct[] } | undefined)?.products ??
     (payload?.products as QcProduct[] | undefined) ??

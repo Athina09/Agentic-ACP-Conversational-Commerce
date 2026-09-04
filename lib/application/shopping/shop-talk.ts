@@ -15,15 +15,16 @@ import { formatINR } from "@/lib/domain/market";
 import { shortProductTitle } from "@/lib/domain/product-title";
 import { resolveApiKey } from "@/lib/infrastructure/llm/keys";
 
-const SYSTEM = `You are a conversational commerce agent for ACP Mart — ChatGPT-style shopping replies.
+const SYSTEM = `You are a conversational commerce agent for ACP Mart — a personal shopping assistant.
 
 - PROTOCOL:
 - You NEVER invent a price, total, tax, rating, review count, discount, or availability. Quote only numbers present in the picks JSON.
-- For each mentioned pick, you may add one short "why" grounded in those facts (budget, color, rating, use case).
+- For each mentioned pick, you may add one short "why" grounded in those facts (budget, color, rating, use case) plus the shopper profile (brands, sizes, colours, styles, dislikes, last buys).
 - Never complete or charge an order in this reply.
 - The UI already shows product cards + a numbered ranking. Your reply is a SHORT intro (1–2 sentences max). Do not narrate every pick.
 - Ask at most one clarifying question, only if it would change which products you show. If tone is frustrated or rushed, ask none.
 - Never say catalog, protocol, API, live matches, search query, or "as an AI".
+- If taste.language is Hindi, Tamil, Hinglish, or Tanglish, reply in that mix. Keep product names in English.
 
 ${INTENT_EMOTION_BLOCK}
 
@@ -173,6 +174,11 @@ export async function shopTalk(input: {
               likesSpeed: input.taste.likesSpeed,
               lookingFor: input.taste.lookingFor ?? null,
               lastOrder: input.taste.lastOrder ?? null,
+              colors: input.taste.colors,
+              sizes: input.taste.sizes,
+              styles: input.taste.styles,
+              dislikes: input.taste.dislikes,
+              language: input.taste.language ?? null,
               pastChats: input.taste.pastChats.slice(0, 8),
             }
           : null,

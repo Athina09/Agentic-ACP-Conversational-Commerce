@@ -17,6 +17,8 @@ import { extractSearchIntentWithGemini } from "@/lib/application/shopping/discov
 import { mergeIntent } from "@/lib/domain/shopping/intent";
 import { parseSimilarOrdinal } from "@/lib/domain/shopping/intent-extras";
 import { extractProductNoun } from "@/lib/domain/shopping/search-query";
+import { applyProfileToConstraints } from "@/lib/domain/shopping/profile";
+import { clarifyingQuestion, needsPreferenceClarification } from "@/lib/domain/shopping/clarify";
 import { isShopFollowUp, widensShopSearch } from "@/lib/domain/chat/history";
 import { getUcpManifest, hasCapability } from "@/lib/application/protocol/manifest";
 import { getDiscounts } from "@/lib/application/protocol/discounts";
@@ -71,7 +73,13 @@ export async function discoverProducts(input: {
     previous,
   });
   let constraints = llmIntent ? mergeIntent(heuristic, llmIntent) : heuristic;
-  const refining = Boolean(previous && (isShopFollowUp(utterance) || widensShopSearch(utterance)));
+  // An answer to a clarifying question ("silk, red, under 3000") rarely re-states the
+  // product noun, and its free-text shape won't reliably match isShopFollowUp's phrasing
+  // patterns — so resuming from a clarify prompt always carries the prior item forward.
+  const resumingFromClarify = Boolean(previous?.clarifyingAsked);
+  const refining = Boolean(
+    previous && (isShopFollowUp(utterance) || widensShopSearch(utterance) || resumingFromClarify)
+  );
   if (llmIntent?.searchQuery?.trim() && !refining) {
     const query = llmIntent.searchQuery.trim();
     constraints = {
@@ -83,7 +91,12 @@ export async function discoverProducts(input: {
   if (refining && previous) {
     constraints = {
       ...constraints,
-      searchQuery: heuristic.searchQuery || previous.searchQuery,
+      // A clarify answer's free text ("silk, red, under 3000") can accidentally look
+      // like a fresh search query once stopwords are stripped — trust the item the
+      // clarifying question was already about instead of that guess.
+      searchQuery: resumingFromClarify
+        ? previous.searchQuery
+        : heuristic.searchQuery || previous.searchQuery,
       productNoun: heuristic.productNoun || previous.productNoun,
       category: heuristic.category || previous.category,
       brand: heuristic.brand,
@@ -104,6 +117,30 @@ export async function discoverProducts(input: {
     constraints.excludedBrands = Array.from(
       new Set([...(constraints.excludedBrands ?? []), ...memory.excludedBrands])
     );
+  }
+  constraints = applyProfileToConstraints(constraints, {
+    brands: memory?.brands ?? [],
+    sizes: memory?.sizes ?? [],
+    colors: memory?.colors ?? [],
+    styles: memory?.styles ?? [],
+    dislikes: memory?.excludedBrands ?? [],
+    typicalBudget: memory?.typicalBudget,
+    language: memory?.language,
+  });
+
+  // For high-variance items (saree, kurti, ...) with no material/colour/budget yet
+  // and no profile history to fill the gap, ask once before searching rather than
+  // guessing — a follow-up answer (or "Just show me options") resumes the search.
+  if (!resumingFromClarify && needsPreferenceClarification(constraints, previous)) {
+    const { reply, followUps } = clarifyingQuestion(constraints);
+    return {
+      constraints: { ...constraints, clarifyingAsked: true },
+      reply,
+      followUps,
+      usedAI: false,
+      catalog: undefined,
+      candidates: [],
+    };
   }
 
   const manifest = getUcpManifest(ORIGIN);
@@ -207,6 +244,16 @@ export async function discoverProducts(input: {
       lastOrder: memory?.lastOrder,
       pastChats: memory?.pastChats,
       lastConstraints: constraints,
+      purchases: memory?.purchases,
+      preferences: {
+        brands: memory?.brands,
+        colors: memory?.colors,
+        sizes: memory?.sizes,
+        styles: memory?.styles,
+        dislikes: memory?.excludedBrands,
+        typicalBudget: memory?.typicalBudget,
+        language: memory?.language,
+      },
     }),
     memory
   );

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseIntentHeuristic, parseBudget } from "@/lib/domain/shopping/intent";
+import { extractSearchQuery } from "@/lib/domain/shopping/search-query";
 import { parseRequestedCount, parseColors, parseExcludedBrands } from "@/lib/domain/shopping/intent-extras";
 import { deduplicateProducts } from "@/lib/application/shopping/discovery/deduplicator";
 import { filterDiscoveredProducts } from "@/lib/application/shopping/discovery/filter";
@@ -31,6 +32,14 @@ function shoe(partial: Partial<Product>): Product {
 }
 
 describe("top-N intent", () => {
+  it("cleans a chatty furniture ask into a catalog query", () => {
+    expect(extractSearchQuery("suggest good sort of furniture for mwe")).toBe("furniture");
+    const intent = parseIntentHeuristic("suggest good sort of furniture for mwe");
+    expect(intent.productNoun).toBe("furniture");
+    expect(intent.category).toBe("home");
+    expect(intent.searchQuery).toMatch(/furniture/);
+  });
+
   it("reads converse hsoes as converse shoes", () => {
     const intent = parseIntentHeuristic("i wanna buy good converse hsoes");
     expect(intent.productNoun).toBe("shoes");

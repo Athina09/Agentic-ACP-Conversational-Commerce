@@ -24,8 +24,11 @@ export type DiscoverMemory = {
   }[];
   conversations?: { personality?: string; title: string; lookingFor?: string }[];
   recentPicks?: { id: string; name: string; price: number }[];
+  purchases?: { id: string; name: string; price: number; brand?: string; category?: string }[];
   excludedBrands?: string[];
   colors?: string[];
   sizes?: string[];
+  styles?: string[];
+  language?: string;
   signals?: TurnSignals;
 };

@@ -41,6 +41,26 @@ const NOUN_ALIASES: Record<string, string[]> = {
   ginger: ["ginger"],
   garlic: ["garlic"],
   masala: ["masala", "spice", "spices"],
+  furniture: [
+    "furniture",
+    "sofa",
+    "sofas",
+    "couch",
+    "table",
+    "chair",
+    "bed",
+    "mattress",
+    "wardrobe",
+    "cupboard",
+    "dining",
+    "ottoman",
+    "recliner",
+    "bookshelf",
+  ],
+  sofa: ["sofa", "sofas", "couch", "sectional", "loveseat", "recliner", "furniture"],
+  table: ["table", "tables", "dining", "coffee table", "study table", "desk"],
+  chair: ["chair", "chairs", "stool", "recliner"],
+  bed: ["bed", "beds", "mattress", "divan", "cot"],
 };
 
 function aliasesFor(noun?: string): string[] {

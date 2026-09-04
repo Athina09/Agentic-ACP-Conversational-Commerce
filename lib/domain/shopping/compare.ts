@@ -4,6 +4,7 @@ import type { ShopperTaste } from "@/lib/domain/shopping/taste";
 import type { Product } from "@/lib/domain/product";
 import { discountPercent, formatINR } from "@/lib/domain/market";
 import { shortProductTitle } from "@/lib/domain/product-title";
+import { productMatchesColor } from "@/lib/domain/shopping/intent-extras";
 import { getScoringConfig } from "@/lib/domain/shopping/scoring-config";
 
 export type SuitPick = {
@@ -15,6 +16,14 @@ export type SuitPick = {
 
 function hay(product: Product) {
   return `${product.name} ${product.description} ${product.brand ?? ""}`.toLowerCase();
+}
+
+function containsSize(text: string, size: string) {
+  const needle = size.trim().toLowerCase();
+  if (!needle) return false;
+  return new RegExp(`(?:^|[^a-z0-9])${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[^a-z0-9]|$)`, "i").test(
+    text
+  );
 }
 
 function etaMinutes(product: Product) {
@@ -109,6 +118,34 @@ function verdictFor(
   if (brand && text.includes(brand)) {
     pros.push(`${brand[0].toUpperCase()}${brand.slice(1)} — what you keep asking for`);
     suit += suitCfg.brandMatch;
+  }
+
+  for (const dislike of taste.dislikes) {
+    if (dislike && text.includes(dislike)) {
+      cons.push(`You asked to skip ${dislike}`);
+      suit -= 22;
+    }
+  }
+
+  if (taste.colors.length && productMatchesColor(text, taste.colors)) {
+    pros.push(`${taste.colors[0]} — your usual colour`);
+    suit += 8;
+  }
+
+  if (taste.sizes.length) {
+    const sizeHit = taste.sizes.some((size) => containsSize(text, size));
+    if (sizeHit) {
+      pros.push(`Size ${taste.sizes[0]} like your profile`);
+      suit += 6;
+    }
+  }
+
+  if (taste.styles.length) {
+    const styleHit = taste.styles.find((style) => text.includes(style));
+    if (styleHit) {
+      pros.push(`${styleHit} — matches your style`);
+      suit += 6;
+    }
   }
 
   if (constraints.occasion && product.occasion_tags.includes(constraints.occasion)) {

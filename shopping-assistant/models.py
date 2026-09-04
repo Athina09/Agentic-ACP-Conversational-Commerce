@@ -1,8 +1,10 @@
-"""Normalized product schema used by ranking, Gemini, and the /chat API."""
+"""Normalized product schema used by ranking, Gemini, discovery, and the API."""
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
+
+SourceProtocol = Literal["ucp", "acp", "quick_commerce", "serpapi"]
 
 
 class Product(BaseModel):
@@ -11,17 +13,28 @@ class Product(BaseModel):
     price: float
     currency: str = "INR"
     rating: float | None = None
-    in_stock: bool = True
+    in_stock: bool | None = True
     image_url: str = ""
     buy_url: str = ""
     delivery_eta: str | None = None
+    seller: str = ""
+    specs: dict[str, Any] = Field(default_factory=dict)
     source: str = "quick_commerce"
+    source_type: str = "quick_commerce"
+    brand: str | None = None
+    category: str | None = None
 
 
 class RawProduct(Product):
-    """Wire shape from a product source. Extra keys are allowed until the real QC payload is known."""
+    """Wire shape from a product source. Extra keys are allowed until the real payload is known."""
 
     extra: dict[str, Any] = Field(default_factory=dict)
+
+
+class ProductGroup(BaseModel):
+    group_id: str
+    product_name: str
+    offers: list[Product]
 
 
 class RankedSearchResult(BaseModel):
@@ -38,3 +51,11 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     reply: str
     products: list[Product] | None = None
+    groups: list[ProductGroup] | None = None
+
+
+class DiscoverResponse(BaseModel):
+    query: str
+    requested: int
+    group_count: int
+    groups: list[ProductGroup]

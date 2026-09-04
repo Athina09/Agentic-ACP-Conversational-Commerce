@@ -18,6 +18,12 @@ function liveOnly(candidates: Candidate[]) {
   return shoppableCandidates(candidates);
 }
 
+function matchesStore(candidate: Candidate, store: string): boolean {
+  return `${candidate.product.merchant ?? ""} ${candidate.product.ships_from ?? ""}`
+    .toLowerCase()
+    .includes(store.toLowerCase());
+}
+
 function styleChip(candidates: Candidate[], constraints: ConstraintSet) {
   for (const row of candidates) {
     const hit = row.product.name.match(
@@ -73,7 +79,7 @@ export function recommendFollowUps(
     chips.push(`Compare these ${noun}`);
   }
 
-  if (constraints.preferredMerchant) {
+  if (constraints.preferredMerchant && live.some((candidate) => matchesStore(candidate, constraints.preferredMerchant!))) {
     chips.push(`Only from ${constraints.preferredMerchant}`);
   } else if (live.some((row) => /amazon/i.test(row.product.merchant || ""))) {
     chips.push("Show Amazon ones");
@@ -91,6 +97,11 @@ export function recommendReply(constraints: ConstraintSet, candidates: Candidate
     return store
       ? `Nothing purchasable matched ${label} on ${store} just now. I can try another store or a nearby title.`
       : `Nothing purchasable matched ${label} just now. I can retry a nearby style, a later delivery window, or a slightly higher budget.`;
+  }
+
+  const preferredMerchant = constraints.preferredMerchant;
+  if (preferredMerchant && !live.some((candidate) => matchesStore(candidate, preferredMerchant))) {
+    return `Couldn't find live ${label} listings on ${preferredMerchant} just now, so here are close alternatives from other stores:`;
   }
 
   if (constraints.deliverBy) {

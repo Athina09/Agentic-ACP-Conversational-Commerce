@@ -32,6 +32,9 @@ export function rememberedFacts(store: ShopStore) {
   const facts: string[] = [];
   if (store.profile.lastOrder) facts.push(`Last order: ${store.profile.lastOrder}`);
   if (store.profile.lookingFor) facts.push(store.profile.lookingFor);
+  for (const buy of store.profile.purchases ?? []) {
+    facts.push(`Bought ${buy.name} for ₹${buy.price}`);
+  }
   for (const thread of [...store.threads].sort((a, b) => b.updatedAt - a.updatedAt)) {
     if (isEmptyThread(thread)) continue;
     if (thread.lookingFor) facts.push(thread.lookingFor);
@@ -71,16 +74,18 @@ export function memoryNotes(store: ShopStore | null) {
     lastOrder: store.profile.lastOrder,
     pastChats,
     lastConstraints: current?.previous ?? store.profile.lastConstraints,
+    preferences: store.profile.preferences,
   });
   const depth = historyDepth(store);
   const pickLimit = depth === "deep" ? 6 : 4;
+  const prefs = store.profile.preferences;
   return {
     lookingFor: taste.lookingFor,
     lastPicks: lastPicks.map((pick) => `${pick.name} at ₹${pick.price}`).slice(0, pickLimit),
     lastOrder: store.profile.lastOrder,
     pastChats,
-    typicalBudget: taste.typicalBudget,
-    brands: taste.brands,
+    typicalBudget: prefs?.typicalBudget ?? taste.typicalBudget,
+    brands: prefs?.brands?.length ? prefs.brands : taste.brands,
     likesValue: taste.likesValue,
     likesSpeed: taste.likesSpeed,
     occasions: taste.occasions,
@@ -88,7 +93,20 @@ export function memoryNotes(store: ShopStore | null) {
     wantsEveryday: taste.wantsEveryday,
     depth,
     historyTurns: userTurnCount(store),
-    facts: rememberedFacts(store),
+    facts: [
+      ...rememberedFacts(store),
+      ...(prefs
+        ? [
+            prefs.brands.length ? `Likes ${prefs.brands.slice(0, 3).join(", ")}` : "",
+            prefs.dislikes.length ? `Skip ${prefs.dislikes.join(", ")}` : "",
+            prefs.sizes.length ? `Sizes ${prefs.sizes.join(", ")}` : "",
+            prefs.colors.length ? `Colours ${prefs.colors.join(", ")}` : "",
+            prefs.typicalBudget ? `Usual budget around ₹${prefs.typicalBudget}` : "",
+            prefs.styles?.length ? `Style ${prefs.styles.slice(0, 3).join(", ")}` : "",
+            prefs.language ? `Prefers ${prefs.language}` : "",
+          ].filter(Boolean)
+        : []),
+    ].slice(0, 10),
     snippets: filled.slice(0, depth === "deep" ? 6 : 4).map((thread) => ({
       personality: thread.personalityId || "ava",
       title: thread.title,
@@ -106,8 +124,20 @@ export function memoryNotes(store: ShopStore | null) {
       name: pick.name,
       price: pick.price,
     })),
-    excludedBrands: current?.signals?.hard_constraints.exclude,
-    colors: current?.signals?.soft_signals.style_words,
+    purchases: (store.profile.purchases ?? []).slice(0, 8).map((row) => ({
+      id: row.id,
+      name: row.name,
+      price: row.price,
+      brand: row.brand,
+      category: row.category,
+    })),
+    excludedBrands: Array.from(
+      new Set([...(prefs?.dislikes ?? []), ...(current?.signals?.hard_constraints.exclude ?? [])])
+    ),
+    colors: prefs?.colors?.length ? prefs.colors : current?.signals?.soft_signals.style_words,
+    sizes: prefs?.sizes,
+    styles: prefs?.styles,
+    language: prefs?.language,
     signals: current?.signals,
   };
 }

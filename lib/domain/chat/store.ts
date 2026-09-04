@@ -5,6 +5,25 @@ import type { TurnSignals } from "@/lib/domain/chat/signals";
 
 export type ShopPick = { id: string; name: string; price: number };
 
+export type ShopPurchase = {
+  id: string;
+  name: string;
+  price: number;
+  at: number;
+  brand?: string;
+  category?: string;
+};
+
+export type ShopperPreferences = {
+  brands: string[];
+  sizes: string[];
+  colors: string[];
+  styles: string[];
+  dislikes: string[];
+  typicalBudget?: number;
+  language?: string;
+};
+
 export type ShopThread = {
   id: string;
   title: string;
@@ -22,6 +41,8 @@ export type ShopProfile = {
   lookingFor?: string;
   lastPicks: ShopPick[];
   lastConstraints?: ConstraintSet;
+  preferences?: ShopperPreferences;
+  purchases?: ShopPurchase[];
 };
 
 export type ShopStore = {
@@ -63,8 +84,17 @@ export function isEmptyThread(thread: ShopThread) {
 }
 
 export function hasProfileHistory(store: ShopStore) {
+  const prefs = store.profile.preferences;
   return Boolean(
-    store.profile.lookingFor || store.profile.lastOrder || store.profile.lastPicks.length > 0
+    store.profile.lookingFor ||
+      store.profile.lastOrder ||
+      store.profile.lastPicks.length > 0 ||
+      (store.profile.purchases?.length ?? 0) > 0 ||
+      (prefs &&
+        (prefs.brands.length > 0 ||
+          prefs.dislikes.length > 0 ||
+          prefs.colors.length > 0 ||
+          prefs.sizes.length > 0))
   );
 }
 
