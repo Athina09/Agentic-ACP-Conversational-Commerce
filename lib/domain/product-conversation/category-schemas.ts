@@ -96,6 +96,7 @@ export const ATTRIBUTE_LABELS: Record<string, string> = {
   capacity: "Capacity",
   energyRating: "Energy rating",
   brand: "Brand",
+  keywords: "Also",
 };
 
 export function attributeLabel(attribute: string): string {

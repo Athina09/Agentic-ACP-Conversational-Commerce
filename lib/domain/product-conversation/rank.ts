@@ -73,7 +73,10 @@ export function applyHardFilters(
 ): FilterResult {
   const b = budget(session);
   const ceiling = b && b.max > 0 && b.max < Number.MAX_SAFE_INTEGER ? b.max : undefined;
-  const floor = b && b.min > 0 ? b.min : undefined;
+  // A lower bound only bites as a hard filter inside a real *band* (min AND max).
+  // "Above ₹60,000" on its own is an aspiration, not a reason to hide a great
+  // ₹58,000 phone — the ranker's price/value score handles it instead.
+  const floor = b && b.min > 0 && ceiling !== undefined ? b.min : undefined;
   const wantSize = text(session.attributes.size);
   const wantStorage = text(session.attributes.storage);
   const wantDimensions = text(session.attributes.dimensions);
@@ -200,6 +203,10 @@ function priceValueScore(product: NormalizedProduct, session: ProductSearchSessi
     const ratio = product.price / b.max;
     if (ratio <= 1) score += 0.2 * (1 - Math.abs(0.75 - ratio));
     else score -= 0.3;
+  } else if (b && b.min > 0) {
+    // Min-only ("above ₹X"): softly prefer items at or above the floor without
+    // hiding cheaper ones.
+    score += product.price >= b.min ? 0.15 : -0.1;
   }
   if (product.offers.length > 1) score += 0.05;
   return Math.max(0, Math.min(1, score));
@@ -243,7 +250,9 @@ function explanationFor(
   }
   const b = budget(session);
   if (b && b.max > 0 && b.max < Number.MAX_SAFE_INTEGER && product.price <= b.max) {
-    bits.push(`${product.currency} ${Math.round(product.price)} is within budget`);
+    bits.push(
+      `is within budget at ${product.currency} ${Intl.NumberFormat("en-IN").format(Math.round(product.price))}`
+    );
   }
   if (product.offers.length > 1) bits.push(`${product.offers.length} stores carry it`);
   if (breakdown.delivery >= 0.9) bits.push("fast delivery");

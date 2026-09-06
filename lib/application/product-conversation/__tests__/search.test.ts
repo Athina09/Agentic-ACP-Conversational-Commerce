@@ -81,6 +81,29 @@ describe("runProductSearch", () => {
     expect(outcome.products[0].labels).toContain("Best overall");
   });
 
+  it("passes a shopper-named store to the catalog as preferredMerchant", async () => {
+    searchMerchantCatalog.mockResolvedValue({
+      products: [product({ id: "pf", merchant: "Pepperfry", price: 2599, deeplink: "https://x/pf" })],
+      meta: {},
+    });
+    const session = {
+      ...createSession({
+        query: "sofa from pepperfry",
+        country: "IN",
+        currency: "INR",
+        category: "furniture",
+        normalizedProductName: "sofa",
+        attributes: { furnitureType: "sofa" },
+      }),
+      readyToSearch: true,
+      searchQueries: ["3 seater sofa india"],
+    };
+    await runProductSearch(session);
+    expect(searchMerchantCatalog).toHaveBeenCalled();
+    const passed = searchMerchantCatalog.mock.calls[0][0] as { preferredMerchant?: string };
+    expect(passed.preferredMerchant?.toLowerCase()).toBe("pepperfry");
+  });
+
   it("scenario 16: empty results explain which filters to relax", async () => {
     searchMerchantCatalog.mockResolvedValue({
       products: [product({ id: "dear", price: 8000, deeplink: "https://x/dear" })],

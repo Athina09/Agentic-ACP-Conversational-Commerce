@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   answerConversation,
+  parseRefinementText,
   patchPreferences,
+  refineConversation,
   startConversation,
 } from "@/lib/application/product-conversation/engine";
 import { deleteSession } from "@/lib/application/product-conversation/session-store";
@@ -128,6 +130,79 @@ describe("conversation engine (fallback, no LLM)", () => {
     });
     if ("notFound" in patched) throw new Error("session lost");
     expect(patched.session.attributes.colour).toBe("white");
+    await deleteSession(started.session.sessionId);
+  });
+
+  it("refine: a free-text line after results merges keywords and stays ready to search", async () => {
+    const started = await start("I need black running shoes for men, UK size 9, under ₹3,000");
+    const refined = await refineConversation({
+      sessionId: started.session.sessionId,
+      text: "waterproof",
+    });
+    if ("notFound" in refined) throw new Error("session lost");
+    expect(refined.result.readyToSearch).toBe(true);
+    expect(refined.result.nextQuestion).toBeNull();
+    expect(refined.session.attributes.keywords).toContain("waterproof");
+    expect(refined.result.searchQueries.some((q) => q.includes("waterproof"))).toBe(true);
+    // earlier answers survive
+    expect(refined.session.attributes).toMatchObject({ shoeType: "running", colour: "black" });
+    await deleteSession(started.session.sessionId);
+  });
+
+  it("answering the product-type question with an audience is stored as targetUser, not the product", async () => {
+    const started = await start("i need balck formal pants");
+    // unknown category -> asks "What type of product are you looking for?"
+    expect(started.result.nextQuestion?.attribute).toBe("productType");
+    const a = await answerConversation({
+      sessionId: started.session.sessionId,
+      attribute: "productType",
+      value: "women",
+    });
+    if ("notFound" in a) throw new Error("session lost");
+    expect(a.session.attributes.targetUser).toBe("women");
+    expect(a.session.attributes.productType).toBeUndefined();
+    expect(a.session.normalizedProductName).not.toBe("women");
+    // the generated queries must carry "women"
+    expect(a.session.searchQueries.join(" ").toLowerCase()).toMatch(/women/);
+    await deleteSession(started.session.sessionId);
+  });
+
+  it("parseRefinementText: splits a store domain, a negation and the new noun", () => {
+    const parsed = parseRefinementText("from vintageclosetofkamali.com kurta not saree");
+    expect(parsed.store).toBe("vintageclosetofkamali.com");
+    expect(parsed.productNoun).toBe("kurta");
+    expect(parsed.excluded).toContain("saree");
+    expect(parsed.descriptors).not.toMatch(/vintageclosetofkamali|not saree|kurta/i);
+  });
+
+  it("refine: 'kurta not saree' from a saree session switches product and keeps the store", async () => {
+    const started = await start("black saree from vintage closet of kamali store");
+    const r1 = await refineConversation({
+      sessionId: started.session.sessionId,
+      text: "from vintageclosetofkamali.com",
+    });
+    if ("notFound" in r1) throw new Error("session lost");
+    const r2 = await refineConversation({
+      sessionId: started.session.sessionId,
+      text: "kurta not saree",
+    });
+    if ("notFound" in r2) throw new Error("session lost");
+    expect(r2.session.normalizedProductName?.toLowerCase()).toBe("kurta");
+    expect(String(r2.session.attributes.store)).toMatch(/kamali/i);
+    expect(r2.session.searchQueries.join(" ").toLowerCase()).toContain("kurta");
+    expect(r2.session.searchQueries.join(" ").toLowerCase()).not.toContain("not saree");
+    await deleteSession(started.session.sessionId);
+  });
+
+  it("refine: naming a different product still resets the session", async () => {
+    const started = await start("I want shoes");
+    const reset = await refineConversation({
+      sessionId: started.session.sessionId,
+      text: "actually I need a phone",
+    });
+    if ("notFound" in reset) throw new Error("session lost");
+    expect(reset.resetFromNewProduct).toBe(true);
+    expect(reset.session.category).toBe("phone");
     await deleteSession(started.session.sessionId);
   });
 

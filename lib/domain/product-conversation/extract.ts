@@ -231,6 +231,10 @@ export function extractAttributes(
       break;
   }
 
+  // Audience is worth keeping for every category (incl. unknown ones): "women's
+  // formal pants" must not become just "formal pants".
+  if (audience && out.targetUser === undefined) out.targetUser = audience;
+
   return out;
 }
 

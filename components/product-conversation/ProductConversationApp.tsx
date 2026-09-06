@@ -35,10 +35,12 @@ export function ProductConversationApp() {
     const text = input.trim();
     if (!text || busy) return;
     setInput("");
-    if (phase === "idle" || phase === "results" || phase === "empty" || phase === "error") {
-      void convo.start(text);
-    } else if (question) {
+    if (question) {
       void convo.answerCustom(question.attribute, text);
+    } else if (convo.sessionId && (phase === "results" || phase === "empty" || phase === "ready")) {
+      // Past the interview — treat a typed line as "refine and search again",
+      // not "throw everything away and start a new interview".
+      void convo.refine(text);
     } else {
       void convo.start(text);
     }
@@ -120,6 +122,7 @@ export function ProductConversationApp() {
               disabled={busy}
               onEdit={convo.editPreference}
               onRestart={convo.restart}
+              onAddCustom={convo.sessionId ? convo.refine : undefined}
               title={phase === "results" || phase === "empty" ? "Applied preferences" : "Collected so far"}
             />
           ) : null}
@@ -139,7 +142,9 @@ export function ProductConversationApp() {
               ? "e.g. I need black running shoes for men, UK size 9, under ₹3,000"
               : question
                 ? "Type your own answer…"
-                : "Start a new search…"
+                : convo.sessionId && (phase === "results" || phase === "empty" || phase === "ready")
+                  ? "Add a detail (e.g. waterproof) and search again…"
+                  : "Start a new search…"
           }
           aria-label="Message"
           className="max-h-32 min-h-[44px] flex-1 resize-none rounded-2xl border border-[#d4d4d4] bg-white px-3 py-2.5 text-[15px] leading-6 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"

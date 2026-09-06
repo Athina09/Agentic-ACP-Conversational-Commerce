@@ -1,8 +1,15 @@
 "use client";
 
-import { AlertCircle, Search } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertCircle, Scale, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RankedProductCard } from "@/components/product-conversation/RankedProductCard";
+import { ProductDetailModal } from "@/components/product/ProductDetailModal";
+import { ProductCompareModal } from "@/components/product/ProductCompareModal";
+import { GuidedCheckoutDialog } from "@/components/product-conversation/GuidedCheckoutDialog";
+import { useGuidedCheckout } from "@/hooks/product-conversation/use-guided-checkout";
+import { normalizedToProduct } from "@/lib/domain/product-conversation/adapt";
+import type { Product } from "@/lib/domain/product";
 import type { ConversationSearchResponse } from "@/lib/infrastructure/http/product-conversation";
 
 type Props = {
@@ -13,6 +20,41 @@ type Props = {
 
 export function ResultsView({ outcome, onModify, onRetry }: Props) {
   const empty = outcome.products.length === 0;
+
+  // Guided-search picks are ephemeral `NormalizedProduct`s — adapt them once to the
+  // shared `Product` shape so the same detail / compare modals work here.
+  const products = useMemo(
+    () => outcome.products.map((ranked) => normalizedToProduct(ranked.product)),
+    [outcome.products]
+  );
+  const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const checkout = useGuidedCheckout();
+
+  const openProduct = openId ? byId.get(openId) ?? null : null;
+  const compareProducts = compareIds
+    .map((id) => byId.get(id))
+    .filter((p): p is Product => Boolean(p));
+
+  // "Choose" -> mark the pick and drop straight into checkout (UCP session + Razorpay).
+  function choose(id: string) {
+    const product = byId.get(id);
+    if (!product) return;
+    setChosenId(id);
+    setOpenId(null);
+    setCompareOpen(false);
+    void checkout.start(product);
+  }
+
+  function toggleCompare(id: string) {
+    setCompareIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= 4 ? prev : [...prev, id]
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -56,10 +98,49 @@ export function ResultsView({ outcome, onModify, onRetry }: Props) {
       ) : (
         <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
           {outcome.products.map((ranked, index) => (
-            <RankedProductCard key={ranked.product.id} ranked={ranked} rank={index + 1} />
+            <RankedProductCard
+              key={ranked.product.id}
+              ranked={ranked}
+              rank={index + 1}
+              isChosen={chosenId === ranked.product.id}
+              isCompared={compareIds.includes(ranked.product.id)}
+              onOpen={() => setOpenId(ranked.product.id)}
+              onChoose={() => choose(ranked.product.id)}
+              onToggleCompare={() => toggleCompare(ranked.product.id)}
+            />
           ))}
         </div>
       )}
+
+      {compareProducts.length > 0 ? (
+        <div className="sticky bottom-16 z-10 flex items-center justify-between gap-2 rounded-full border border-[#e5e5e5] bg-white px-3 py-2 shadow-sm">
+          <span className="text-xs font-medium text-foreground">
+            {compareProducts.length} to compare
+          </span>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 gap-1.5 rounded-full px-3 text-xs"
+              onClick={() => setCompareOpen(true)}
+              disabled={compareProducts.length < 2}
+            >
+              <Scale className="h-3.5 w-3.5" />
+              Compare
+            </Button>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7 rounded-full"
+              onClick={() => setCompareIds([])}
+              aria-label="Clear compare"
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {outcome.diagnostics.perQuery.length > 0 ? (
         <details className="text-xs text-muted-foreground">
@@ -85,6 +166,31 @@ export function ResultsView({ outcome, onModify, onRetry }: Props) {
           </ul>
         </details>
       ) : null}
+
+      <ProductDetailModal
+        product={openProduct}
+        open={openId !== null}
+        onOpenChange={(next) => setOpenId(next ? openId : null)}
+        isChosen={openProduct ? chosenId === openProduct.id : false}
+        onChoose={(p) => choose(p.id)}
+        relatedProducts={products.filter((p) => p.id !== openId).slice(0, 8)}
+        onSelectRelated={(p) => setOpenId(p.id)}
+      />
+
+      <ProductCompareModal
+        products={compareProducts}
+        open={compareOpen}
+        onOpenChange={setCompareOpen}
+        selectedProductId={chosenId}
+        onChoose={(p) => choose(p.id)}
+        onRemoveCompare={(id) => setCompareIds((prev) => prev.filter((x) => x !== id))}
+        onClearAll={() => {
+          setCompareIds([]);
+          setCompareOpen(false);
+        }}
+      />
+
+      <GuidedCheckoutDialog checkout={checkout} />
     </div>
   );
 }

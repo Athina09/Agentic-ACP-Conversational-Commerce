@@ -52,5 +52,45 @@ export function rankDiscoveredProducts(
 
   scored.sort((a, b) => b.score - a.score || b.product.review_count - a.product.review_count);
   const limit = Math.max(shopCandidateLimit(constraints) * 4, 24);
-  return scored.slice(0, Math.min(products.length, limit)).map((row) => row.product);
+  const top = scored.slice(0, Math.min(products.length, limit)).map((row) => row.product);
+  return diversifyByMerchant(top);
+}
+
+/**
+ * Round-robin the ranked list by merchant so one store (usually Amazon/Flipkart
+ * from the Shopping feed) can't fill the whole page — the #1 pick stays put, then
+ * no merchant gets its next slot until the others have had one.
+ */
+function diversifyByMerchant(products: Product[]): Product[] {
+  if (products.length <= 3) return products;
+  const queues = new Map<string, Product[]>();
+  for (const product of products) {
+    const key = (product.merchant || product.ships_from || product.source || "?").toLowerCase();
+    const queue = queues.get(key) ?? [];
+    queue.push(product);
+    queues.set(key, queue);
+  }
+  if (queues.size <= 1) return products;
+  const out: Product[] = [];
+  const lists = [...queues.values()];
+  while (out.length < products.length) {
+    let moved = false;
+    for (const list of lists) {
+      const next = list.shift();
+      if (next) {
+        out.push(next);
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  // keep the original top pick first
+  if (out[0] !== products[0]) {
+    const idx = out.indexOf(products[0]);
+    if (idx > 0) {
+      out.splice(idx, 1);
+      out.unshift(products[0]);
+    }
+  }
+  return out;
 }

@@ -18,6 +18,27 @@ npm run build   # production build
 npm start       # serve the production build
 ```
 
+## Cosmetics Room — skin scan
+
+The **Skin analysis** tab of `/cosmetics-room` runs on the vendored [`services/skin-scan`](services/skin-scan)
+service (FastAPI + OpenCV + MediaPipe, no API key) — 7 on-device metrics with heatmap overlays.
+Foundation & jewelry recommendations still use Perplexity (`PERPLEXITY_API_KEY`).
+
+```bash
+# easiest: the helper script (uses uv to get a clean Python 3.12 + deps, then runs it)
+./services/skin-scan/run.sh           # -> http://localhost:8000
+
+# or with Docker
+docker compose up skin-scan           # -> http://localhost:8000
+```
+
+The Next app finds it via `SKIN_SCAN_URL` (default `http://localhost:8000`) and the Cosmetics Room's
+status banner clears once `/health` responds. `docker compose --profile full up` brings up the web app
+and the scanner together.
+
+> The system `pip` is currently broken on this macOS build (a `truststore` crash on the OS version
+> string), so `run.sh` uses [`uv`](https://astral.sh/uv) — `curl -LsSf https://astral.sh/uv/install.sh | sh`.
+
 ## Deploy on Vercel
 
 Import the `acp-shopping-agent` directory (or this repo) on [Vercel](https://vercel.com/new). Add the env vars from `.env.example` in the project settings when those integrations are wired up.

@@ -24,6 +24,7 @@ import {
   getCategorySchema,
 } from "@/lib/domain/product-conversation/category-schemas";
 import { parseBudgetChoice } from "@/lib/domain/product-conversation/extract";
+import { buildSearchQueries } from "@/lib/domain/product-conversation/search-queries";
 
 export function newSessionId(): string {
   return `pcs_${randomUUID().replace(/-/g, "").slice(0, 24)}`;
@@ -168,6 +169,51 @@ export function editPreferences(
     next.attributes[key] = coerceValue(key, value, session.currency);
     next.skippedAttributes = next.skippedAttributes.filter((a) => a !== key);
   }
+  return next;
+}
+
+const MAX_KEYWORDS_LEN = 80;
+
+/** Append free-text to the accumulated `keywords`, de-duping words, capped. */
+function appendKeywords(existing: unknown, addition: string): string {
+  const seen = new Set<string>();
+  const words: string[] = [];
+  for (const raw of `${typeof existing === "string" ? existing : ""} ${addition}`.split(/\s+/)) {
+    const word = raw.trim();
+    if (!word) continue;
+    const key = word.toLowerCase().replace(/[.,]/g, "");
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    words.push(word);
+  }
+  return words.join(" ").slice(0, MAX_KEYWORDS_LEN).trim();
+}
+
+/**
+ * Refine an already-interviewed session from one free-text line the shopper typed
+ * (e.g. after results, or via "add preference"). Structured attributes we can
+ * parse are merged; the rest is kept as `keywords` so the search widens/narrows
+ * accordingly. The session goes straight back to `readyToSearch`.
+ */
+export function refineSession(
+  session: ProductSearchSession,
+  input: { text: string; attributes?: Record<string, unknown> }
+): ProductSearchSession {
+  const withAttrs = input.attributes && Object.keys(input.attributes).length > 0
+    ? editPreferences(session, input.attributes)
+    : session;
+
+  const keywords = appendKeywords(withAttrs.attributes.keywords, input.text.trim());
+  const attributes = { ...withAttrs.attributes };
+  if (keywords) attributes.keywords = keywords;
+
+  const next: ProductSearchSession = {
+    ...withAttrs,
+    attributes,
+    readyToSearch: true,
+    updatedAt: new Date().toISOString(),
+  };
+  next.searchQueries = buildSearchQueries(next);
   return next;
 }
 
