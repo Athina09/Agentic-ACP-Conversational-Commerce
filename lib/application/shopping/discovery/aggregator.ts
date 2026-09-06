@@ -87,6 +87,15 @@ function emptyMeta(extra?: Partial<DiscoveryMeta>): DiscoveryMeta {
   };
 }
 
+/** Errors whose message matches this are a known, handled condition (e.g. the provider
+ * is rate-limited) rather than an unexpected failure — logged distinctly and never
+ * surfaced to the end user, who just sees fewer providers contributing results. */
+function classifyProviderError(message: string): string | undefined {
+  if (message === "rate_limited") return "rate_limited";
+  if (message === "timeout") return "timeout";
+  return undefined;
+}
+
 async function runProvider(
   provider: ProductProvider,
   query: ProductSearchQuery
@@ -103,6 +112,10 @@ async function runProvider(
         setTimeout(() => reject(new Error("timeout")), timeoutMs);
       }),
     ]);
+    logger.info(
+      { provider: provider.id, status: "success", collected: products.length, elapsedMs: Date.now() - started },
+      "product provider finished"
+    );
     return {
       id: provider.id,
       ok: true,
@@ -111,12 +124,24 @@ async function runProvider(
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "failed";
-    logger.warn({ provider: provider.id, error: message }, "product provider failed");
+    const reason = classifyProviderError(message);
+    if (reason === "rate_limited") {
+      logger.warn(
+        { provider: provider.id, status: "rate_limited", elapsedMs: Date.now() - started },
+        "product provider skipped — rate limited, continuing with other providers"
+      );
+    } else {
+      logger.warn(
+        { provider: provider.id, status: "failed", error: message, elapsedMs: Date.now() - started },
+        "product provider failed"
+      );
+    }
     return {
       id: provider.id,
       ok: false,
       products: [],
       error: message,
+      reason,
       elapsedMs: Date.now() - started,
     };
   }
@@ -131,6 +156,7 @@ function applyResults(results: ProviderResult[], meta: DiscoveryMeta) {
       name: result.id,
       ok: result.ok,
       error: result.error,
+      reason: result.reason,
     });
     if (result.id === "quickcommerce" && result.products.length) meta.usedQuickCommerce = true;
     if (result.id === "dummyjson" && result.products.length) meta.usedDummyJson = true;
@@ -149,10 +175,27 @@ function pipeline(
   extraExclude: string[]
 ): Product[] {
   const normalized = raw.map(normalizeProduct);
+  logger.info({ input: raw.length, valid: normalized.length }, "product normalization");
+
   const unique = deduplicateProducts(normalized);
+  logger.info({ before: normalized.length, after: unique.length }, "product deduplication");
+
   const filtered = filterDiscoveredProducts(unique, constraints, extraExclude);
-  return rankDiscoveredProducts(filtered, constraints);
+  if (filtered.length < unique.length) {
+    logger.info(
+      { input: unique.length, kept: filtered.length, dropped: unique.length - filtered.length },
+      "product filtering"
+    );
+  }
+
+  const ranked = rankDiscoveredProducts(filtered, constraints);
+  logger.info({ input: filtered.length, selected: ranked.length }, "product ranking");
+  return ranked;
 }
+
+/** Coalesce concurrent identical searches (e.g. duplicate UI calls, chat retries) into one
+ * in-flight request instead of hitting providers — SearchAPI included — once per caller. */
+const inFlight = new Map<string, Promise<{ products: Product[]; meta: DiscoveryMeta }>>();
 
 export async function searchProductsFromProviders(input: {
   constraints: ConstraintSet;
@@ -182,6 +225,30 @@ export async function searchProductsFromProviders(input: {
   ]);
   const cached = cacheGet<{ products: Product[]; meta: DiscoveryMeta }>(key);
   if (cached) return cached;
+
+  const inFlightKey = `${key}::${extraExclude.join(",")}`;
+  const pending = inFlight.get(inFlightKey);
+  if (pending) return pending;
+
+  const run = runDiscovery({ constraints, queryText, needed, candidateTarget, extraExclude, key });
+  inFlight.set(inFlightKey, run);
+  try {
+    return await run;
+  } finally {
+    inFlight.delete(inFlightKey);
+  }
+}
+
+async function runDiscovery(args: {
+  constraints: ConstraintSet;
+  queryText: string;
+  needed: number;
+  candidateTarget: number;
+  extraExclude: string[];
+  key: string;
+}): Promise<{ products: Product[]; meta: DiscoveryMeta }> {
+  const { constraints, queryText, needed, candidateTarget, extraExclude, key } = args;
+  logger.info({ query: queryText, needed }, "product discovery started");
 
   const query: ProductSearchQuery = {
     query: queryText,

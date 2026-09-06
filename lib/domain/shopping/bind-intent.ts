@@ -291,7 +291,14 @@ function matchesAskedTokens(product: Product, constraints: ConstraintSet): boole
   const hits = tokens.filter(
     (token) => containsTerm(hay, token) || aliasesFor(token).some((alias) => containsTerm(hay, alias))
   );
-  if (tokens.length === 1) return hits.length === 1;
+  if (tokens.length === 1) {
+    // A single broad category word (e.g. "electronics", "grocery") that isn't a known
+    // product noun and doesn't appear verbatim in the name/description would otherwise
+    // zero out every real match — fall back to the resolved catalog category instead of
+    // requiring the literal word to appear on every listing.
+    if (hits.length === 1) return true;
+    return Boolean(constraints.category) && product.category === constraints.category;
+  }
   return hits.length >= Math.max(1, Math.ceil(tokens.length * 0.5));
 }
 

@@ -20,11 +20,14 @@ export type ProviderResult = {
   ok: boolean;
   products: Product[];
   error?: string;
+  /** Machine-readable failure reason (e.g. "rate_limited") for logging/meta, distinct from the
+   * raw error message so callers can branch without string-matching internal error text. */
+  reason?: string;
   elapsedMs: number;
 };
 
 export type DiscoveryMeta = {
-  merchants: { origin: string; name: string; ok: boolean; error?: string }[];
+  merchants: { origin: string; name: string; ok: boolean; error?: string; reason?: string }[];
   usedDummyJson: boolean;
   usedLocal: boolean;
   usedAmazon: boolean;

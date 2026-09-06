@@ -1,5 +1,5 @@
 import type { ConstraintSet } from "@/lib/domain/shopping/intent";
-import type { Product } from "@/lib/domain/product";
+import { isPurchasable, type Product } from "@/lib/domain/product";
 import { keepRelevantProducts } from "@/lib/domain/shopping/bind-intent";
 import { catalogSearchQuery } from "@/lib/domain/shopping/search-query";
 import { PLATFORM_CATEGORY } from "@/lib/domain/taxonomy";
@@ -352,7 +352,13 @@ export async function searchQuickCommerceCatalog(
             colors: undefined,
             searchQuery: [parsed.brand, parsed.productNoun].filter(Boolean).join(" ") || parsed.searchQuery,
           });
-    const result = relaxed;
+    // Both relevance passes are a strict noun/token/gender binder — on a batch of
+    // otherwise-good upstream results it can legitimately come back empty (e.g. titles
+    // phrased in a way the binder doesn't recognize). Don't let that zero out real,
+    // purchasable candidates: hand them to the aggregator's own filter/rank pipeline
+    // (and its caller's relevance step, which has its own broader fallback) instead of
+    // discarding them here and negative-caching a false "nothing found".
+    const result = relaxed.length > 0 ? relaxed : fetched.filter(isPurchasable);
     // A hiccup specifically on the platform the shopper asked for is worth retrying
     // sooner than the normal cache window — don't let it look like a confirmed miss.
     const matchesPreferredMerchant = (product: Product) =>

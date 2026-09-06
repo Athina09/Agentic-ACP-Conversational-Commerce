@@ -15,6 +15,7 @@ import {
 } from "@/lib/domain/shopping/delivery";
 import {
   extractAudience,
+  extractBrandOwnSiteRequest,
   extractMerchant,
   FEATURE_KEYWORDS,
   inferCategory,
@@ -372,7 +373,8 @@ export function parseIntentHeuristic(utterance: string): ConstraintSet {
   constraints.brand = extractBrand(text);
   constraints.audience = extractAudience(text);
   constraints.productNoun = extractProductNoun(constraints.searchQuery);
-  constraints.preferredMerchant = extractMerchant(text);
+  constraints.preferredMerchant =
+    extractMerchant(text) ?? extractBrandOwnSiteRequest(text, constraints.brand);
 
   if (constraints.brand && /\b(duplicate|copy|dupe|like|similar to|alternative to)\b/i.test(text)) {
     constraints.similarTo = { name: constraints.brand };

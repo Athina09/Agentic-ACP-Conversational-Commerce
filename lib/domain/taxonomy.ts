@@ -381,6 +381,28 @@ export function extractMerchant(text: string): string | undefined {
   return undefined;
 }
 
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** "get me nike shoes from nike website itself" — a brand isn't a store we can search
+ * (no provider here reaches a brand's own D2C site), but treating it as a plain brand
+ * filter would silently hand back marketplace listings as if they'd satisfied "from the
+ * brand's own site". Recognizing the ask lets the caller set preferredMerchant to the
+ * brand so the existing "couldn't find it on X" honesty path in recommend.ts kicks in
+ * instead of presenting Flipkart/Amazon results as the brand's own storefront. */
+export function extractBrandOwnSiteRequest(text: string, brand?: string): string | undefined {
+  if (!brand) return undefined;
+  const escaped = escapeRegExp(brand);
+  const ownSite = new RegExp(
+    `\\bfrom\\s+(?:the\\s+)?${escaped}(?:'s)?\\s+(?:own\\s+|official\\s+)?(?:website|site|store|app|page)\\b|` +
+      `\\b${escaped}\\.com\\b|\\bdirectly\\s+from\\s+${escaped}\\b|\\bofficial\\s+${escaped}\\b`,
+    "i"
+  );
+  if (!ownSite.test(text)) return undefined;
+  return brand.charAt(0).toUpperCase() + brand.slice(1);
+}
+
 export function inferOccasion(text: string): string | undefined {
   for (const [pattern, occasion] of OCCASION_PATTERNS) {
     if (pattern.test(text)) return occasion;

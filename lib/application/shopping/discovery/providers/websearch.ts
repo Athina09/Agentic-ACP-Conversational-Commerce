@@ -119,19 +119,63 @@ function mapOrganicItem(item: Record<string, unknown>, index: number, category?:
   };
 }
 
+/** Thrown when SearchAPI itself is rate-limiting us (429) or we're inside our own
+ * post-429 cooldown window. Callers must not translate this into a hard discovery
+ * failure — it just means "skip websearch this round, keep the other providers". */
+class RateLimitedError extends Error {
+  constructor() {
+    super("rate_limited");
+    this.name = "RateLimitedError";
+  }
+}
+
+/** Simple in-process circuit breaker for the SearchAPI/SERP host. One 429 opens a cooldown
+ * window instead of retrying (retrying a 429 immediately only makes the rate limit worse);
+ * repeated 429s back off exponentially so a sustained outage doesn't keep re-hitting the host. */
+const RATE_LIMIT_BASE_MS = 30_000;
+const RATE_LIMIT_MAX_MS = 5 * 60_000;
+const rateLimitState = { blockedUntil: 0, consecutive429s: 0 };
+
+function rateLimitCooldownRemainingMs(): number {
+  return Math.max(0, rateLimitState.blockedUntil - Date.now());
+}
+
+function recordRateLimited(host: string): void {
+  rateLimitState.consecutive429s += 1;
+  const backoff = Math.min(
+    RATE_LIMIT_BASE_MS * 2 ** (rateLimitState.consecutive429s - 1),
+    RATE_LIMIT_MAX_MS
+  );
+  rateLimitState.blockedUntil = Date.now() + backoff;
+  logger.warn(
+    { host, statusCode: 429, cooldownMs: backoff, consecutive429s: rateLimitState.consecutive429s },
+    "websearch rate limited — skipping SearchAPI and backing off"
+  );
+}
+
+function recordRateLimitRecovered(): void {
+  rateLimitState.consecutive429s = 0;
+  rateLimitState.blockedUntil = 0;
+}
+
 async function fetchJsonAttempt(
   url: string,
   timeoutMs: number
-): Promise<{ body: Record<string, unknown> | null; networkError: boolean }> {
+): Promise<{ body: Record<string, unknown> | null; networkError: boolean; status?: number }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, { signal: controller.signal, cache: "no-store" });
+    if (res.status === 429) {
+      recordRateLimited(new URL(url).host);
+      return { body: null, networkError: false, status: 429 };
+    }
     if (!res.ok) {
       logger.warn({ status: res.status, host: new URL(url).host }, "websearch provider failed");
-      return { body: null, networkError: false };
+      return { body: null, networkError: false, status: res.status };
     }
-    return { body: (await res.json()) as Record<string, unknown>, networkError: false };
+    recordRateLimitRecovered();
+    return { body: (await res.json()) as Record<string, unknown>, networkError: false, status: res.status };
   } catch (error) {
     logger.warn(
       { error: error instanceof Error ? error.message : String(error), host: new URL(url).host },
@@ -145,12 +189,16 @@ async function fetchJsonAttempt(
 
 /** A transient network blip (timeout/DNS/reset) is common on the first attempt — one quick retry
  * recovers most of them instead of falling all the way back to a different, unrelated catalog.
- * A clean non-2xx response (e.g. 401 for a mismatched key) is not retried — it won't change. */
+ * A clean non-2xx response (e.g. 401 for a mismatched key, or 429 for rate limiting) is not
+ * retried here — retrying a rate-limited call immediately only makes the limit worse. */
 async function fetchJson(url: string, timeoutMs: number): Promise<Record<string, unknown> | null> {
   const first = await fetchJsonAttempt(url, timeoutMs);
+  if (first.status === 429) throw new RateLimitedError();
   if (first.body || !first.networkError) return first.body;
   await new Promise((resolve) => setTimeout(resolve, 300));
-  return (await fetchJsonAttempt(url, timeoutMs)).body;
+  const second = await fetchJsonAttempt(url, timeoutMs);
+  if (second.status === 429) throw new RateLimitedError();
+  return second.body;
 }
 
 async function searchSearchApi(query: string, category?: string, excludedBrands: string[] = []): Promise<Product[]> {
@@ -242,6 +290,13 @@ export const webSearchProvider: ProductProvider = {
   async search(input: ProductSearchQuery) {
     const base = input.query.trim();
     if (!base) return [];
+    if (serpKey() && rateLimitCooldownRemainingMs() > 0) {
+      logger.warn(
+        { remainingMs: rateLimitCooldownRemainingMs() },
+        "websearch skipped — SearchAPI still in rate-limit cooldown"
+      );
+      throw new RateLimitedError();
+    }
     const merchant = input.constraints.preferredMerchant?.trim();
     const query = merchant && !base.toLowerCase().includes(merchant.toLowerCase()) ? `${base} ${merchant}` : base;
     if (serpKey()) {
