@@ -55,6 +55,52 @@ export const bundleRequestSchema = z.object({
   utterance: z.string().min(1).max(MAX_UTTERANCE).trim(),
 });
 
+const COUNTRY = z.string().trim().min(2).max(3).optional();
+const CURRENCY = z.string().trim().min(3).max(4).optional();
+
+export const productConversationStartSchema = z.object({
+  query: z.string().min(1).max(400).trim(),
+  country: COUNTRY,
+  currency: CURRENCY,
+  location: z.string().trim().max(120).optional(),
+});
+
+export const productConversationAnswerSchema = z.object({
+  attribute: z.string().trim().min(1).max(40),
+  value: z.union([
+    z.string().max(160),
+    z.number(),
+    z.boolean(),
+    z.null(),
+    z.object({
+      min: z.number().nonnegative().optional(),
+      max: z.number().nonnegative().optional(),
+      currency: z.string().trim().max(4).optional(),
+    }),
+  ]),
+});
+
+export const productConversationPreferencesSchema = z.object({
+  attributes: z
+    .record(
+      z.string().trim().min(1).max(40),
+      z.union([
+        z.string().max(160),
+        z.number(),
+        z.boolean(),
+        z.null(),
+        z.object({
+          min: z.number().nonnegative().optional(),
+          max: z.number().nonnegative().optional(),
+          currency: z.string().trim().max(4).optional(),
+        }),
+      ])
+    )
+    .refine((rec) => Object.keys(rec).length > 0 && Object.keys(rec).length <= 20, {
+      message: "Provide 1-20 attributes.",
+    }),
+});
+
 export const returnCreateSchema = z.object({
   orderId: z.string().min(1),
   itemId: z.string().optional(),
