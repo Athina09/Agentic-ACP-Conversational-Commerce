@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { Sparkles } from "lucide-react";
 import { PERSONALITIES, type Personality } from "@/lib/domain/chat/personalities";
 
 export function ChatEmptyState({
@@ -59,6 +61,13 @@ export function ChatEmptyState({
           </button>
         ))}
       </div>
+      <Link
+        href="/assistant"
+        className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] px-3.5 py-1.5 text-xs font-medium text-foreground hover:bg-[#f4f4f4]"
+      >
+        <Sparkles className="h-3.5 w-3.5" />
+        Try guided product search
+      </Link>
     </div>
   );
 }
