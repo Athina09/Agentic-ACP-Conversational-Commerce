@@ -403,6 +403,58 @@ export function extractBrandOwnSiteRequest(text: string, brand?: string): string
   return brand.charAt(0).toUpperCase() + brand.slice(1);
 }
 
+/**
+ * Capture an arbitrary store the shopper names in free text — "from the vintage
+ * closet of kamali store", "on House of Masaba", "at Suta boutique" — even when
+ * it's not a marketplace we have a provider for. The caller sets it as
+ * `preferredMerchant` so websearch can run a store-scoped pass (and the
+ * "couldn't find it on X" honesty path stays honest).
+ */
+export function extractNamedStore(text: string): string | undefined {
+  // Strong terminal ("… store / shop / boutique / website"): take the whole name
+  // greedily, so "vintage closet of kamali store" keeps the full name.
+  const strong = text.match(
+    /\bfrom\s+(?:the\s+|a\s+|an\s+)?([a-z0-9][a-z0-9 &'.\-]{2,44})\s+(?:stores?|shops?|boutiques?|web\s?sites?|sites?|storefronts?)\b/i
+  );
+  // Weaker terminal ("… closet / label / studio / atelier / collection"): lazy,
+  // these words can also appear inside a name.
+  const weak = strong
+    ? null
+    : text.match(
+        /\bfrom\s+(?:the\s+|a\s+|an\s+)?([a-z0-9][a-z0-9 &'.\-]{2,44}?)\s+(?:closet|label|studio|atelier|collections?)\b/i
+      );
+  const candidate = (strong ?? weak)?.[1];
+  if (!candidate) return undefined;
+  const name = candidate
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/^(?:the|a|an|my|some|their)\s+/i, "")
+    // a colour/material the "from …" phrase dragged in ahead of the real name
+    .replace(/^(?:black|white|red|blue|green|pink|beige|silk|cotton|linen|handloom|designer)\s+/i, "");
+  if (
+    name.length < 3 ||
+    /^(this|that|online|local|nearby|any|some|other|good|best|cheap|there|here|somewhere)$/i.test(name)
+  ) {
+    return undefined;
+  }
+  return name.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+}
+
+/**
+ * Pull a storefront domain a shopper typed directly — "from vintageclosetofkamali.com",
+ * "on nykaafashion.com", "suqah.in". Returned lowercased, without protocol/www/path,
+ * so the caller can `site:` it. Ignores our own infra + common non-store TLDs.
+ */
+export function extractDomainMention(text: string): string | undefined {
+  const m = text
+    .toLowerCase()
+    .match(/\b((?:[a-z0-9](?:[a-z0-9-]{0,40}[a-z0-9])?\.)+(?:com|in|co\.in|net|org|shop|store))\b(?![a-z])/i);
+  if (!m) return undefined;
+  const domain = m[1].replace(/^www\./, "");
+  if (/^(google|bing|facebook|instagram|youtube|wikipedia|reddit|gmail)\./.test(domain)) return undefined;
+  return domain;
+}
+
 export function inferOccasion(text: string): string | undefined {
   for (const [pattern, occasion] of OCCASION_PATTERNS) {
     if (pattern.test(text)) return occasion;

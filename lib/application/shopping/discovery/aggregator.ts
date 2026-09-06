@@ -92,6 +92,7 @@ function emptyMeta(extra?: Partial<DiscoveryMeta>): DiscoveryMeta {
  * surfaced to the end user, who just sees fewer providers contributing results. */
 function classifyProviderError(message: string): string | undefined {
   if (message === "rate_limited") return "rate_limited";
+  if (message === "quota_exhausted") return "quota_exhausted";
   if (message === "timeout") return "timeout";
   return undefined;
 }
@@ -125,10 +126,12 @@ async function runProvider(
   } catch (error) {
     const message = error instanceof Error ? error.message : "failed";
     const reason = classifyProviderError(message);
-    if (reason === "rate_limited") {
+    if (reason === "rate_limited" || reason === "quota_exhausted") {
       logger.warn(
-        { provider: provider.id, status: "rate_limited", elapsedMs: Date.now() - started },
-        "product provider skipped — rate limited, continuing with other providers"
+        { provider: provider.id, status: reason, elapsedMs: Date.now() - started },
+        reason === "quota_exhausted"
+          ? "product provider skipped — monthly quota spent, continuing with other providers"
+          : "product provider skipped — rate limited, continuing with other providers"
       );
     } else {
       logger.warn(

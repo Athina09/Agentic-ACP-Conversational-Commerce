@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ExternalLink, Shirt, Star, Store } from "lucide-react";
+import { Check, ExternalLink, Eye, Scale, Shirt, Star, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -25,7 +25,25 @@ function money(amount: number, currency: string) {
   return currency === "INR" ? formatINR(amount) : `${currency} ${Math.round(amount)}`;
 }
 
-export function RankedProductCard({ ranked, rank }: { ranked: RankedProduct; rank: number }) {
+type RankedProductCardProps = {
+  ranked: RankedProduct;
+  rank: number;
+  isChosen?: boolean;
+  isCompared?: boolean;
+  onOpen?: () => void;
+  onChoose?: () => void;
+  onToggleCompare?: () => void;
+};
+
+export function RankedProductCard({
+  ranked,
+  rank,
+  isChosen = false,
+  isCompared = false,
+  onOpen,
+  onChoose,
+  onToggleCompare,
+}: RankedProductCardProps) {
   const router = useRouter();
   const { product } = ranked;
   const [imgSrc, setImgSrc] = useState(product.imageUrl || "/product-fallback.svg");
@@ -40,7 +58,12 @@ export function RankedProductCard({ ranked, rank }: { ranked: RankedProduct; ran
   }
 
   return (
-    <Card className="flex w-[260px] min-w-[260px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white shadow-none">
+    <Card
+      className={cn(
+        "flex w-[260px] min-w-[260px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-white shadow-none",
+        isChosen ? "border-foreground ring-1 ring-foreground/20" : isCompared ? "border-foreground/30" : "border-[#e5e5e5]"
+      )}
+    >
       <div className="relative">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -53,6 +76,17 @@ export function RankedProductCard({ ranked, rank }: { ranked: RankedProduct; ran
         <span className="absolute left-2 top-2 rounded-full bg-white/90 px-1.5 py-0.5 text-[10px] font-semibold text-foreground">
           #{rank}
         </span>
+        {isChosen ? (
+          <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-foreground px-2 py-0.5 text-[10px] font-semibold text-background">
+            <Check className="h-3 w-3" />
+            Chosen
+          </span>
+        ) : isCompared ? (
+          <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full border bg-white px-2 py-0.5 text-[10px] font-semibold text-foreground">
+            <Scale className="h-3 w-3" />
+            Comparing
+          </span>
+        ) : null}
         {off > 0 ? (
           <span className="absolute bottom-2 left-2 rounded-full bg-foreground/90 px-2 py-0.5 text-[10px] font-semibold text-background">
             {off}% off
@@ -124,6 +158,18 @@ export function RankedProductCard({ ranked, rank }: { ranked: RankedProduct; ran
         ) : null}
 
         <div className="mt-auto space-y-1.5 pt-1">
+          {onOpen ? (
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 w-full gap-1.5 text-xs font-medium"
+              onClick={onOpen}
+              title="Open product details"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Open
+            </Button>
+          ) : null}
           {product.productUrl ? (
             <Button
               type="button"
@@ -147,6 +193,36 @@ export function RankedProductCard({ ranked, rank }: { ranked: RankedProduct; ran
               <Shirt className="h-3.5 w-3.5" />
               Virtual Try-On
             </Button>
+          ) : null}
+          {onToggleCompare || onChoose ? (
+            <div className="grid grid-cols-2 gap-1.5">
+              {onToggleCompare ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={isCompared ? "secondary" : "outline"}
+                  className="h-7 gap-1 rounded-full px-2 text-[11px]"
+                  onClick={onToggleCompare}
+                  title={isCompared ? "Remove from compare" : "Add to compare"}
+                >
+                  <Scale className="h-3 w-3 shrink-0" />
+                  {isCompared ? "Comparing" : "Compare"}
+                </Button>
+              ) : null}
+              {onChoose ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={isChosen ? "secondary" : "outline"}
+                  className="h-7 gap-1 rounded-full px-2 text-[11px]"
+                  onClick={onChoose}
+                  title="Choose this product"
+                >
+                  <Check className="h-3 w-3 shrink-0" />
+                  {isChosen ? "Chosen" : "Choose"}
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </CardContent>

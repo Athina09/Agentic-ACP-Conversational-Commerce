@@ -78,6 +78,21 @@ const CATEGORY_NOUN: Record<string, string> = {
  * The noun phrase a shopper would lead with: audience + the most specific type
  * we know, without stacking the generic category on top of it.
  */
+/** Trim conversational filler / obvious typos so a raw query can seed the search. */
+function cleanQueryText(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/\b(i|we)\s+(need|want|am looking for|'?m looking for|would like)\b/g, " ")
+    .replace(/\b(please|show me|get me|find me|suggest|recommend|looking for|need|want)\b/g, " ")
+    .replace(/\bbalck\b/g, "black")
+    .replace(/\bblak\b/g, "black")
+    .replace(/\bformals?\b/g, "formal")
+    .replace(/\bpant\b/g, "pants")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function headPhrase(session: ProductSearchSession): string {
   const audience = asText(session.attributes.targetUser);
   const audienceWord = /^(men|women|kids|unisex)$/i.test(audience)
@@ -90,10 +105,16 @@ function headPhrase(session: ProductSearchSession): string {
     asText(session.attributes.applianceType) ||
     "";
   const categoryNoun = (session.category && CATEGORY_NOUN[session.category]) || undefined;
-  const noun = categoryNoun || session.normalizedProductName?.trim() || session.category || "";
-  // Prefer the specific type; fall back to the marketplace noun.
+  // For a known category, lead with the marketplace noun / product name. For an
+  // unknown one, the raw query ("black formal pants") carries more than a lone
+  // extracted noun ("pants") — so seed from it.
+  const noun = session.category
+    ? categoryNoun || session.normalizedProductName?.trim() || session.category || ""
+    : cleanQueryText(session.originalQuery) ||
+      session.normalizedProductName?.trim() ||
+      "";
   const base = specific || noun;
-  return tidy([audienceWord, base]) || session.originalQuery;
+  return tidy([audienceWord, base]) || cleanQueryText(session.originalQuery) || session.originalQuery;
 }
 
 /** Attributes worth putting in a query, most search-worthy first. */
@@ -124,16 +145,18 @@ export function buildSearchQueries(session: ProductSearchSession): string[] {
   const under = underPhrase(budget);
   const size = asText(session.attributes.size);
   const place = countryPhrase(session.country);
+  // Free-text refinements the shopper typed ("waterproof", "for wide feet").
+  const extra = asText(session.attributes.keywords);
 
   const candidates: string[] = [
-    // 1. Precise: colour/style + head + brand + budget
-    tidy([attrs[0], head, attrs[1], under, place]),
+    // 1. Precise: colour/style + head + brand + budget + free-text refinement
+    tidy([attrs[0], head, extra, attrs[1], under, place]),
     // 2. Intent: "buy <head> <occasion> under ₹X online"
-    tidy(["buy", head, asText(session.attributes.occasion) || attrs[1], under, "online"]),
+    tidy(["buy", head, extra, asText(session.attributes.occasion) || attrs[1], under, "online"]),
     // 3. Social proof + size (size lives in exactly one query)
-    tidy(["best", head, size, under]),
+    tidy(["best", head, extra, size, under]),
     // 4. Broad safety net — no budget, guarantees a result set
-    tidy([attrs[0], head, place]),
+    tidy([attrs[0], head, extra, place]),
     // 5. Category-specific synonym
     synonymQuery(session, head, under, place),
   ];

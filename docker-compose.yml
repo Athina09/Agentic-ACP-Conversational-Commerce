@@ -1,0 +1,37 @@
+# Local orchestration for the Cosmetics Room's skin analysis.
+#
+#   docker compose up skin-scan        # just the Python scan service on :8000
+#   docker compose --profile full up   # scan service + the Next.js app on :3000
+#
+# For everyday dev you usually only need `skin-scan` running alongside `npm run dev`.
+
+services:
+  skin-scan:
+    build: ./services/skin-scan
+    image: acp-skin-scan
+    ports:
+      - "8000:8000"
+    environment:
+      - ENV=dev
+      - LOG_LEVEL=INFO
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  web:
+    build: .
+    image: acp-conversational-commerce
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.local
+    environment:
+      # reach the scan service over the compose network, not localhost
+      - SKIN_SCAN_URL=http://skin-scan:8000
+    depends_on:
+      - skin-scan
+    profiles:
+      - full

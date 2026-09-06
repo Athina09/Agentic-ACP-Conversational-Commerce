@@ -101,6 +101,10 @@ export const productConversationPreferencesSchema = z.object({
     }),
 });
 
+export const productConversationRefineSchema = z.object({
+  text: z.string().trim().min(1).max(160),
+});
+
 export const returnCreateSchema = z.object({
   orderId: z.string().min(1),
   itemId: z.string().optional(),

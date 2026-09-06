@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, RotateCcw, X } from "lucide-react";
+import { Pencil, Plus, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NO_PREFERENCE } from "@/lib/domain/product-conversation/types";
@@ -25,15 +25,26 @@ type Props = {
   disabled?: boolean;
   onEdit: (attribute: string, value: unknown) => void;
   onRestart: () => void;
+  /** When set, shows a "+ Add" chip for a free-text preference that re-runs the search. */
+  onAddCustom?: (text: string) => void;
   title?: string;
 };
 
-export function PreferenceSummary({ attributes, disabled, onEdit, onRestart, title = "Your preferences" }: Props) {
+export function PreferenceSummary({
+  attributes,
+  disabled,
+  onEdit,
+  onRestart,
+  onAddCustom,
+  title = "Your preferences",
+}: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [addDraft, setAddDraft] = useState("");
 
   const entries = Object.entries(attributes).filter(([, v]) => v != null && v !== "");
-  if (entries.length === 0) return null;
+  if (entries.length === 0 && !onAddCustom) return null;
 
   return (
     <section aria-label={title} className="rounded-2xl border border-[#e5e5e5] bg-[#fafafa] p-3.5">
@@ -111,6 +122,63 @@ export function PreferenceSummary({ attributes, disabled, onEdit, onRestart, tit
             )}
           </li>
         ))}
+
+        {onAddCustom ? (
+          <li>
+            {adding ? (
+              <form
+                className="flex items-center gap-1.5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const text = addDraft.trim();
+                  if (text) onAddCustom(text);
+                  setAddDraft("");
+                  setAdding(false);
+                }}
+              >
+                <Input
+                  autoFocus
+                  value={addDraft}
+                  placeholder="e.g. waterproof, wide fit"
+                  aria-label="Add a preference"
+                  className="h-7 w-44 text-xs"
+                  maxLength={80}
+                  onChange={(e) => setAddDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setAddDraft("");
+                      setAdding(false);
+                    }
+                  }}
+                />
+                <Button type="submit" size="sm" className="h-7 px-2 text-xs" disabled={disabled}>
+                  Add
+                </Button>
+                <button
+                  type="button"
+                  aria-label="Cancel adding preference"
+                  className="text-muted-foreground hover:text-foreground"
+                  onClick={() => {
+                    setAddDraft("");
+                    setAdding(false);
+                  }}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setAdding(true)}
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-[#c9c9c9] bg-white px-2.5 py-1 text-xs text-muted-foreground hover:border-foreground hover:text-foreground disabled:opacity-50"
+              >
+                <Plus className="h-3 w-3" />
+                Add preference
+              </button>
+            )}
+          </li>
+        ) : null}
       </ul>
     </section>
   );

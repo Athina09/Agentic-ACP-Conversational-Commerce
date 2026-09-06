@@ -124,6 +124,19 @@ export function patchPreferencesRequest(
   );
 }
 
+export function refineConversationRequest(
+  sessionId: string,
+  body: { text: string },
+  signal?: AbortSignal
+) {
+  return request<ConversationTurn>(
+    `/api/product-conversation/${encodeURIComponent(sessionId)}/refine`,
+    { method: "POST", body: JSON.stringify(body) },
+    20_000,
+    signal
+  );
+}
+
 export function searchConversationRequest(sessionId: string, signal?: AbortSignal) {
   return request<ConversationSearchResponse>(
     `/api/product-conversation/${encodeURIComponent(sessionId)}/search`,

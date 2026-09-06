@@ -4,6 +4,7 @@ import { extractSearchQuery } from "@/lib/domain/shopping/search-query";
 import { parseRequestedCount, parseColors, parseExcludedBrands } from "@/lib/domain/shopping/intent-extras";
 import { deduplicateProducts } from "@/lib/application/shopping/discovery/deduplicator";
 import { filterDiscoveredProducts } from "@/lib/application/shopping/discovery/filter";
+import { extractSnippetPrice } from "@/lib/application/shopping/discovery/providers/websearch";
 import { shopCandidateLimit } from "@/lib/domain/shopping/candidates";
 import type { Product } from "@/lib/domain/product";
 
@@ -90,6 +91,17 @@ describe("dedupe and filter", () => {
     const a = shoe({ id: "a", deeplink: "https://shop.example/p/1" });
     const b = shoe({ id: "b", deeplink: "https://shop.example/p/1", source: "websearch" });
     expect(deduplicateProducts([a, b])).toHaveLength(1);
+  });
+
+  it("reads a real snippet price but ignores budget phrasing", () => {
+    // "under / upto ₹X" is the shopper's ceiling, not the item price.
+    expect(extractSnippetPrice("Buy Sofa Sets under ₹50,000 online with upto 60% off")).toBe(0);
+    expect(extractSnippetPrice("Sofa sets starting at ₹9,999")).toBe(0);
+    // A genuine price stays.
+    expect(extractSnippetPrice("Fancy Sofa Set at ₹ 50000/set")).toBe(50000);
+    expect(extractSnippetPrice("Apple iPhone 15 (Black, 128 GB) — ₹47,999")).toBe(47999);
+    // A range collapses to its from-price.
+    expect(extractSnippetPrice("Recliners ₹18,499 – ₹42,000")).toBe(18499);
   });
 
   it("filters over-budget and excluded brands", () => {

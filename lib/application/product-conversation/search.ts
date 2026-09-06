@@ -10,6 +10,7 @@
  */
 
 import { parseIntentHeuristic, type ConstraintSet } from "@/lib/domain/shopping/intent";
+import { extractDomainMention, extractMerchant, extractNamedStore } from "@/lib/domain/taxonomy";
 import { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog";
 import { ttlGet, ttlSet } from "@/lib/infrastructure/cache/ttl";
 import { logger } from "@/lib/infrastructure/logger";
@@ -23,7 +24,7 @@ import { normalizeAndGroup } from "@/lib/domain/product-conversation/normalize";
 import { applyHardFilters, rankProducts, relaxationSuggestions } from "@/lib/domain/product-conversation/rank";
 
 const CACHE_TTL_MS = 5 * 60_000;
-const PER_QUERY_TIMEOUT_MS = 9_000;
+const PER_QUERY_TIMEOUT_MS = 13_000;
 const MAX_QUERIES = 5;
 const MAX_RESULTS = 12;
 
@@ -31,7 +32,29 @@ function attrText(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
-function constraintsForQuery(query: string, session: ProductSearchSession): ConstraintSet {
+/** A store the shopper named — in the first query, a preference chip, or a typed refinement. */
+function preferredMerchantFor(session: ProductSearchSession): string | undefined {
+  // The refine step resolves a store and stores it verbatim (a name or a domain).
+  const resolved = attrText(session.attributes.store) ?? attrText(session.attributes.retailer);
+  if (resolved) return resolved;
+  const haystacks = [
+    session.originalQuery,
+    attrText(session.attributes.keywords),
+    attrText(session.attributes.preferredBrand),
+    attrText(session.attributes.brand),
+  ].filter(Boolean) as string[];
+  for (const text of haystacks) {
+    const merchant = extractMerchant(text) ?? extractNamedStore(text) ?? extractDomainMention(text);
+    if (merchant) return merchant;
+  }
+  return undefined;
+}
+
+function constraintsForQuery(
+  query: string,
+  session: ProductSearchSession,
+  preferredMerchant?: string
+): ConstraintSet {
   const base = parseIntentHeuristic(query);
   const budget = session.attributes.budget as BudgetValue | undefined;
   const colour = attrText(session.attributes.colour);
@@ -56,6 +79,9 @@ function constraintsForQuery(query: string, session: ProductSearchSession): Cons
     sizes: base.sizes,
     brand,
     brands: brand ? Array.from(new Set([...(base.brands ?? []), brand])) : base.brands,
+    // A store named anywhere in the session wins over one parsed from this single
+    // generated query (which is usually just keywords + budget).
+    preferredMerchant: preferredMerchant ?? base.preferredMerchant,
     requestedCount: MAX_RESULTS,
     rawUtterance: session.originalQuery,
   };
@@ -113,13 +139,15 @@ export async function runProductSearch(session: ProductSearchSession): Promise<P
     return { ...cached, diagnostics: { ...cached.diagnostics, cached: true } };
   }
 
+  const preferredMerchant = preferredMerchantFor(session);
+
   const perQuery: ProductSearchOutcome["diagnostics"]["perQuery"] = [];
   const providerNotes = new Map<string, string>();
   const settled = await Promise.all(
     queries.map(async (query) => {
       try {
         const result = await withTimeout(
-          searchMerchantCatalog(constraintsForQuery(query, session)),
+          searchMerchantCatalog(constraintsForQuery(query, session, preferredMerchant)),
           PER_QUERY_TIMEOUT_MS
         );
         for (const m of result.meta?.merchants ?? []) {

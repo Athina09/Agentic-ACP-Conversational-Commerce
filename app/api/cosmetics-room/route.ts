@@ -1,60 +1,68 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   PerplexityCosmeticsError,
-  analyzeSkin,
   perplexityCosmeticsConfigured,
   recommendFoundation,
   recommendJewelry,
 } from "@/lib/fitting-room/perplexity-cosmetics";
+import { SkinScanError, runSkinScan, skinScanHealthy } from "@/lib/fitting-room/skin-scan";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const NOT_CONFIGURED = {
-  error: "PERPLEXITY_API_KEY is not set. Add it to .env.local.",
-};
-
-/** GET /api/cosmetics-room — whether the Perplexity-powered cosmetics features are usable. */
+/**
+ * GET /api/cosmetics-room — which features are usable right now.
+ *  - skin analysis  -> the local skin-scan service (services/skin-scan), no key
+ *  - foundation / jewelry -> Perplexity vision (PERPLEXITY_API_KEY)
+ */
 export async function GET() {
-  const configured = perplexityCosmeticsConfigured();
+  const perplexity = perplexityCosmeticsConfigured();
+  const skinAnalysis = await skinScanHealthy();
   return NextResponse.json({
-    configured,
-    skinAnalysis: configured,
-    foundation: configured,
-    jewelry: configured,
+    configured: perplexity || skinAnalysis,
+    skinAnalysis,
+    foundation: perplexity,
+    jewelry: perplexity,
   });
 }
 
-/** POST /api/cosmetics-room — skin analysis, foundation shade recommendation, or
- * jewelry recommendation, all via Perplexity's vision-capable `sonar` model.
- * `action` selects the mode; `personImage` is required for all three. This is a
- * text/analysis recommendation, not a rendered try-on image. */
+/**
+ * POST /api/cosmetics-room — one of:
+ *  - action=skin-analysis -> proxied to skin-scan: 7 scores + heatmap overlays
+ *  - action=foundation | jewelry -> Perplexity shade / piece recommendation
+ * `personImage` (a File) is required for all three.
+ */
 export async function POST(req: NextRequest) {
-  if (!perplexityCosmeticsConfigured()) {
-    return NextResponse.json(NOT_CONFIGURED, { status: 500 });
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    return NextResponse.json({ error: "Expected multipart form data." }, { status: 400 });
+  }
+
+  const action = form.get("action");
+  const personFile = form.get("personImage");
+  if (!(personFile instanceof File)) {
+    return NextResponse.json({ error: "Missing personImage file." }, { status: 400 });
   }
 
   try {
-    const form = await req.formData();
-    const action = form.get("action");
-    const personFile = form.get("personImage");
-
-    if (!(personFile instanceof File)) {
-      return NextResponse.json({ error: "Missing personImage file." }, { status: 400 });
-    }
-
     if (action === "skin-analysis") {
-      const result = await analyzeSkin(personFile);
+      const result = await runSkinScan(personFile);
       return NextResponse.json(result);
     }
 
-    if (action === "foundation") {
-      const result = await recommendFoundation(personFile);
-      return NextResponse.json(result);
-    }
-
-    if (action === "jewelry") {
-      const result = await recommendJewelry(personFile);
+    if (action === "foundation" || action === "jewelry") {
+      if (!perplexityCosmeticsConfigured()) {
+        return NextResponse.json(
+          { error: "PERPLEXITY_API_KEY is not set. Add it to .env.local." },
+          { status: 500 }
+        );
+      }
+      const result =
+        action === "foundation"
+          ? await recommendFoundation(personFile)
+          : await recommendJewelry(personFile);
       return NextResponse.json(result);
     }
 
@@ -64,11 +72,12 @@ export async function POST(req: NextRequest) {
     );
   } catch (err) {
     console.error("Cosmetics room request failed:", err);
+    if (err instanceof SkinScanError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     if (err instanceof PerplexityCosmeticsError) {
-      return NextResponse.json(
-        { error: err.message },
-        { status: err.status >= 400 && err.status < 600 ? err.status : 500 }
-      );
+      const status = err.status >= 400 && err.status < 600 ? err.status : 500;
+      return NextResponse.json({ error: err.message }, { status });
     }
     const message = err instanceof Error ? err.message : "Request failed. Please try again.";
     return NextResponse.json({ error: message }, { status: 500 });

@@ -84,6 +84,17 @@ describe("parseIntentHeuristic", () => {
     expect(result.preferredMerchant).toBe("Amazon");
   });
 
+  it("captures an arbitrary named store the shopper asks for", () => {
+    expect(
+      parseIntentHeuristic("i need a black saree from vintage closet of kamali store").preferredMerchant
+    ).toBe("Vintage Closet Of Kamali");
+    expect(
+      parseIntentHeuristic("kurta from House of Masaba boutique").preferredMerchant
+    ).toBe("House Of Masaba");
+    // a plain description with no store noun must NOT invent a merchant
+    expect(parseIntentHeuristic("a black saree for a wedding").preferredMerchant).toBeUndefined();
+  });
+
   it("corrects amazxon/alabum and treats The Smiths as an album ask", () => {
     const result = parseIntentHeuristic("i want the smiths alabum from amazxon");
     expect(result.preferredMerchant).toBe("Amazon");
