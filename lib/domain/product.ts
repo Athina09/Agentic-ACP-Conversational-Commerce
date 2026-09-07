@@ -17,6 +17,7 @@ export type Product = {
   eta?: string;
   rating: number;
   review_count: number;
+  reviews?: string[];
   cod: boolean;
   ships_from: string;
   variants: ProductVariant[];

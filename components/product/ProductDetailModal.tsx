@@ -23,6 +23,8 @@ import { merchantVisitUrl } from "@/lib/domain/shopping/merchant-link";
 import { Camera, Check, ExternalLink, Star, Truck, MapPin } from "lucide-react";
 import { LiveOverlayTryOn } from "@/components/tryon/LiveOverlayTryOn";
 import { isLiveTryOnSupportedCategory } from "@/lib/tryon/classify-category";
+import { ReviewSummarySection } from "@/components/product/ReviewSummarySection";
+import { getProductReviewSummary } from "@/lib/reviews/summarize-reviews";
 
 type ProductDetailModalProps = {
   product: Product | null;
@@ -123,6 +125,8 @@ export function ProductDetailModal({
                     ({product.review_count.toLocaleString("en-IN")} reviews)
                   </span>
                 </div>
+
+                <ReviewSummarySection summary={getProductReviewSummary(product)} />
 
                 <div className="flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
                   <Truck className="h-4 w-4 shrink-0" />
