@@ -43,10 +43,11 @@ function contextBlock(ctx: Ctx): string {
 }
 
 export async function POST(req: NextRequest) {
-  const key = serverLlmKey();
+  // Prefer a Cosmetics-Room-specific key; fall back to the app-wide LLM key.
+  const key = process.env.COSMETICS_GEMINI_API_KEY?.trim() || serverLlmKey();
   if (!key) {
     return NextResponse.json(
-      { error: "GEMINI_API_KEY is not set. Add it to .env.local." },
+      { error: "COSMETICS_GEMINI_API_KEY / GEMINI_API_KEY is not set. Add it to .env.local." },
       { status: 500 }
     );
   }

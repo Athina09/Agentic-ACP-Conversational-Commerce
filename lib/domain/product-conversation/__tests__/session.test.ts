@@ -47,6 +47,24 @@ describe("session merge rules", () => {
     expect(res.session.attributes.colour).toBe("white");
   });
 
+  it("coerces a typed budget band into a BudgetValue, not a raw string", () => {
+    // Regression: a typed answer like "₹1,000 - ₹3,000" (no matching chip) used
+    // to fall through as a string, so every downstream budget.min/.max check
+    // silently no-oped and results ignored the stated budget.
+    const { session } = mergeAnswer(shoeSession(), "budget", "₹1,000 - ₹3,000");
+    expect(session.attributes.budget).toEqual({ min: 1000, max: 3000, currency: "INR" });
+  });
+
+  it("coerces a typed budget cap ('under 3000')", () => {
+    const { session } = mergeAnswer(shoeSession(), "budget", "under 3000");
+    expect(session.attributes.budget).toMatchObject({ min: 0, max: 3000 });
+  });
+
+  it("still coerces a tapped budget chip ('1500-3000')", () => {
+    const { session } = mergeAnswer(shoeSession(), "budget", "1500-3000");
+    expect(session.attributes.budget).toMatchObject({ min: 1500, max: 3000 });
+  });
+
   it("records 'no preference' and never asks again", () => {
     const { session } = mergeAnswer(shoeSession(), "colour", NO_PREFERENCE);
     expect(session.attributes.colour).toBeUndefined();

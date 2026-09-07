@@ -182,10 +182,10 @@ function organicThumbnail(item: Record<string, unknown>): string {
   const arr = (key: string) =>
     pagemap && Array.isArray(pagemap[key]) ? asRecord((pagemap[key] as unknown[])[0]) : null;
   const candidate =
-    firstString(item.thumbnail, item.thumbnail_url, item.image) ||
-    firstString(arr("product")?.image) ||
-    firstString(arr("cse_image")?.src) ||
-    firstString(arr("metatags")?.["og:image"], arr("metatags")?.["twitter:image"]);
+    firstString(item.thumbnail, item.thumbnail_url, item.image, item.serpapi_thumbnail) ||
+    firstString(arr("product")?.image, arr("offer")?.image, arr("imageobject")?.url, arr("imageobject")?.contenturl) ||
+    firstString(arr("cse_image")?.src, arr("cse_thumbnail")?.src) ||
+    firstString(arr("metatags")?.["og:image"], arr("metatags")?.["og:image:secure_url"], arr("metatags")?.["twitter:image"], arr("metatags")?.["twitter:image:src"]);
   if (!candidate) return "";
   // Site logos / sprite banners are not the product.
   if (/\b(logo|sprite|favicon|placeholder|default[-_]?(image|og))\b/i.test(candidate)) return "";
@@ -215,6 +215,15 @@ const PRODUCT_SLUG = /\/[a-z0-9]+(?:-[a-z0-9]+){2,}(?:\.html?|\/)?(?:$|\?|#)/i;
 /** Titles that betray a round-up / spec / news / deal-tracker page even on a store's own domain. */
 const LISTICLE_TITLE =
   /\b(price in india|prices? in india|price history|best prices?|lowest price|online at best|full specifications?|specs?\b|review\b|hands[-\s]?on|\bvs\b|comparison|which one|launch date|release date|expected price|rumou?rs?|leak|first look|everything you need|top \d+|best \d+)\b/i;
+
+/**
+ * A "best / top … 2026" style round-up headline — no number needed ("Best
+ * Refurbished Laptops for Coding in India 2026", "Top MacBooks for Students").
+ * These slip past LISTICLE_TITLE and their long hyphenated blog slugs slip past
+ * the category-URL test, so they end up as fake "products" with no image.
+ */
+const ROUNDUP_TITLE =
+  /\b(?:best|top|cheapest|greatest|ultimate|recommended)\b[^.]*\b(?:laptops?|phones?|smartphones?|macbooks?|tablets?|headphones?|earbuds?|tv|tvs|watches?|cameras?|printers?|sarees?|shoes?|options?|picks?|deals?|models?|brands?|buys?)\b[^.]*\b(?:in india|for|under|20\d{2}|this year|right now|to buy|money)\b/i;
 
 /** Titles for a store's category/listing page ("Buy Sarees Online", "Shop all sofas"). */
 const CATEGORY_TITLE =
@@ -259,12 +268,25 @@ function mapOrganicItem(
   //  - otherwise: not a news/social/spec host, not an editorial/help URL, not a
   //    round-up or "shop all" title, has a price, AND the URL reads like one
   //    product (a marketplace product path, or a hyphenated product slug).
+  // A round-up / category / spec headline is never a buyable product — reject it
+  // even on a store's own domain (their blog runs "Best … 2026" posts too).
+  if (LISTICLE_TITLE.test(title) || ROUNDUP_TITLE.test(title) || CATEGORY_TITLE.test(title.trim())) {
+    return null;
+  }
+  // An editorial blog slug (`/best-refurbished-laptops-for-coding-in-india-2026`)
+  // matches PRODUCT_SLUG's "a few hyphenated words" shape but is not a product page.
+  const editorialSlug =
+    /\/(?:best|top|cheapest|guide|guides|buying-guide|vs|compare|comparison)[-/]/i.test(link) ||
+    /-(?:in-india|guide|review|20\d{2})(?:[-/.]|$)/i.test(link) ||
+    (link.split("/").pop() ?? "").split("-").length > 7;
+
   if (opts.forcedMerchant) {
     if (price <= 0) return null;
+    if (editorialSlug) return null;
   } else {
     if (NON_SHOP_HOST.test(host) || /^blogs?\./i.test(host) || NON_PRODUCT_PATH.test(link)) return null;
-    if (LISTICLE_TITLE.test(title) || CATEGORY_TITLE.test(title.trim())) return null;
     if (price <= 0) return null;
+    if (editorialSlug) return null;
     if (!PRODUCT_PATH.test(link) && !PRODUCT_SLUG.test(link)) return null;
   }
 
@@ -645,10 +667,10 @@ async function backfillOgImages(products: Product[]): Promise<Product[]> {
   if (targets.length === 0) return products;
 
   await Promise.allSettled(
-    targets.slice(0, 6).map(async (product) => {
+    targets.slice(0, 10).map(async (product) => {
       const url = product.productUrl || product.deeplink!;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 2200);
+      const timer = setTimeout(() => controller.abort(), 3200);
       try {
         const res = await fetch(url, {
           signal: controller.signal,

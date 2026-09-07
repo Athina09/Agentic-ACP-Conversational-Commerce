@@ -13,6 +13,7 @@ import {
   RotateCcw,
   ShoppingBag,
   Truck,
+  Wallet,
   X,
 } from "lucide-react";
 import type { InboxOrder, InboxOrderItem, OrderInboxResult } from "@/lib/orders/inbox";
@@ -113,12 +114,21 @@ export default function OrdersInboxPage() {
               </p>
             </div>
           </div>
-          {inbox?.summary && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
-              <Package className="h-3.5 w-3.5" />
-              {inbox.summary.totalOrders} total orders
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            <Link
+              href="/spend"
+              className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Wallet className="h-3.5 w-3.5" />
+              Spend
+            </Link>
+            {inbox?.summary && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">
+                <Package className="h-3.5 w-3.5" />
+                {inbox.summary.totalOrders} total orders
+              </span>
+            )}
+          </div>
         </div>
       </header>
 
@@ -463,7 +473,13 @@ function OrderCard({ order, variant, onStartReturn }: OrderCardProps) {
                 <img
                   src={item.imageUrl}
                   alt={item.title}
-                  className="h-12 w-12 rounded-xl object-cover border border-black/[0.06]"
+                  referrerPolicy="no-referrer"
+                  loading="lazy"
+                  className="h-12 w-12 rounded-xl object-cover border border-black/[0.06] bg-muted"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = "/product-fallback.svg";
+                  }}
                 />
               ) : (
                 <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-muted text-muted-foreground">
