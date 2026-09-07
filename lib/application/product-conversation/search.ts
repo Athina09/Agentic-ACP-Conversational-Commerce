@@ -27,6 +27,9 @@ const CACHE_TTL_MS = 5 * 60_000;
 const PER_QUERY_TIMEOUT_MS = 13_000;
 const MAX_QUERIES = 5;
 const MAX_RESULTS = 12;
+// When the shopper explicitly asks for "more options from more websites".
+const BROAD_MAX_QUERIES = 8;
+const BROAD_MAX_RESULTS = 24;
 
 function attrText(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -53,7 +56,8 @@ function preferredMerchantFor(session: ProductSearchSession): string | undefined
 function constraintsForQuery(
   query: string,
   session: ProductSearchSession,
-  preferredMerchant?: string
+  preferredMerchant?: string,
+  maxResults: number = MAX_RESULTS
 ): ConstraintSet {
   const base = parseIntentHeuristic(query);
   const budget = session.attributes.budget as BudgetValue | undefined;
@@ -82,7 +86,7 @@ function constraintsForQuery(
     // A store named anywhere in the session wins over one parsed from this single
     // generated query (which is usually just keywords + budget).
     preferredMerchant: preferredMerchant ?? base.preferredMerchant,
-    requestedCount: MAX_RESULTS,
+    requestedCount: maxResults,
     rawUtterance: session.originalQuery,
   };
 }
@@ -129,17 +133,23 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 export async function runProductSearch(session: ProductSearchSession): Promise<ProductSearchOutcome> {
+  const broaden = session.broadenSearch === true;
+  const maxQueries = broaden ? BROAD_MAX_QUERIES : MAX_QUERIES;
+  const maxResults = broaden ? BROAD_MAX_RESULTS : MAX_RESULTS;
+
   const queries = (
     session.searchQueries.length > 0 ? session.searchQueries : buildSearchQueries(session)
-  ).slice(0, MAX_QUERIES);
+  ).slice(0, maxQueries);
 
   const key = cacheKey(session, queries);
-  const cached = ttlGet<ProductSearchOutcome>(key);
+  // A "get me more options" request deliberately skips the cached narrower run.
+  const cached = broaden ? undefined : ttlGet<ProductSearchOutcome>(key);
   if (cached) {
     return { ...cached, diagnostics: { ...cached.diagnostics, cached: true } };
   }
 
-  const preferredMerchant = preferredMerchantFor(session);
+  // Widening the net means no longer scoping to a single named store.
+  const preferredMerchant = broaden ? undefined : preferredMerchantFor(session);
 
   const perQuery: ProductSearchOutcome["diagnostics"]["perQuery"] = [];
   const providerNotes = new Map<string, string>();
@@ -147,7 +157,7 @@ export async function runProductSearch(session: ProductSearchSession): Promise<P
     queries.map(async (query) => {
       try {
         const result = await withTimeout(
-          searchMerchantCatalog(constraintsForQuery(query, session, preferredMerchant)),
+          searchMerchantCatalog(constraintsForQuery(query, session, preferredMerchant, maxResults)),
           PER_QUERY_TIMEOUT_MS
         );
         for (const m of result.meta?.merchants ?? []) {
@@ -168,7 +178,7 @@ export async function runProductSearch(session: ProductSearchSession): Promise<P
   const totalFound = rawProducts.length;
   const normalized = normalizeAndGroup(rawProducts, session.currency);
   const { kept, removed } = applyHardFilters(normalized, session);
-  const ranked = rankProducts(kept, session).slice(0, MAX_RESULTS);
+  const ranked = rankProducts(kept, session).slice(0, maxResults);
 
   const outcome: ProductSearchOutcome = {
     products: ranked,

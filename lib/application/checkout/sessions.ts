@@ -263,6 +263,7 @@ export async function completeCheckout(id: string, payment?: RazorpayPaymentProo
   }
 
   existing.session.status = "completed";
+  existing.completedAt = Date.now();
   existing.session.messages = [
     {
       type: "info",

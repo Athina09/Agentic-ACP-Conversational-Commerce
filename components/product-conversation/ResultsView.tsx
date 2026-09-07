@@ -33,6 +33,9 @@ export function ResultsView({ outcome, onModify, onRetry }: Props) {
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
+  // Budget intelligence: headline the all-in (base + tax + shipping) price by
+  // default; the shopper can flip back to bare list prices.
+  const [showLandedCost, setShowLandedCost] = useState(true);
   const checkout = useGuidedCheckout();
 
   const openProduct = openId ? byId.get(openId) ?? null : null;
@@ -67,10 +70,35 @@ export function ResultsView({ outcome, onModify, onRetry }: Props) {
             <p className="text-xs text-muted-foreground">{outcome.preferenceSummary}</p>
           ) : null}
         </div>
-        <Button type="button" size="sm" variant="outline" onClick={onModify} className="gap-1.5">
-          <Search className="h-3.5 w-3.5" />
-          Modify preferences
-        </Button>
+        <div className="flex items-center gap-2">
+          {!empty ? (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showLandedCost}
+              onClick={() => setShowLandedCost((v) => !v)}
+              className="inline-flex items-center gap-2 rounded-full border border-[#e5e5e5] bg-white px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              title="Show price with estimated tax + shipping"
+            >
+              <span
+                className={`relative h-4 w-7 shrink-0 rounded-full transition-colors ${
+                  showLandedCost ? "bg-foreground" : "bg-[#d4d4d4]"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${
+                    showLandedCost ? "left-3.5" : "left-0.5"
+                  }`}
+                />
+              </span>
+              All-in price
+            </button>
+          ) : null}
+          <Button type="button" size="sm" variant="outline" onClick={onModify} className="gap-1.5">
+            <Search className="h-3.5 w-3.5" />
+            Modify preferences
+          </Button>
+        </div>
       </div>
 
       {empty ? (
@@ -102,6 +130,7 @@ export function ResultsView({ outcome, onModify, onRetry }: Props) {
               key={ranked.product.id}
               ranked={ranked}
               rank={index + 1}
+              showLandedCost={showLandedCost}
               isChosen={chosenId === ranked.product.id}
               isCompared={compareIds.includes(ranked.product.id)}
               onOpen={() => setOpenId(ranked.product.id)}

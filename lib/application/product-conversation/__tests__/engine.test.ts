@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   answerConversation,
+  detectBroadenIntent,
   parseRefinementText,
   patchPreferences,
   refineConversation,
@@ -147,6 +148,75 @@ describe("conversation engine (fallback, no LLM)", () => {
     // earlier answers survive
     expect(refined.session.attributes).toMatchObject({ shoeType: "running", colour: "black" });
     await deleteSession(started.session.sessionId);
+  });
+
+  it("refine: 'get me more options from more websites' widens the net, not a 'More' store", async () => {
+    const started = await start("Apple iPhone 15 128GB black");
+    const refined = await refineConversation({
+      sessionId: started.session.sessionId,
+      text: "get me more options from more websites",
+    });
+    if ("notFound" in refined) throw new Error("session lost");
+    expect(refined.result.readyToSearch).toBe(true);
+    expect(refined.session.broadenSearch).toBe(true);
+    // "more" must not be mistaken for the retail chain, and the phrase must not
+    // leak into keywords.
+    expect(refined.session.attributes.store).toBeUndefined();
+    expect(refined.session.attributes.retailer).toBeUndefined();
+    const keywords = String(refined.session.attributes.keywords ?? "").toLowerCase();
+    expect(keywords).not.toMatch(/options|websites|get me/);
+    await deleteSession(started.session.sessionId);
+  });
+
+  it("refine: a broaden request clears a store named in an earlier turn", async () => {
+    const started = await start("running shoes from Nike");
+    const refined = await refineConversation({
+      sessionId: started.session.sessionId,
+      text: "show me more options from other stores",
+    });
+    if ("notFound" in refined) throw new Error("session lost");
+    expect(refined.session.broadenSearch).toBe(true);
+    expect(refined.session.attributes.store).toBeUndefined();
+    await deleteSession(started.session.sessionId);
+  });
+
+  it("refine: 'more options in blue' widens and still keeps the colour detail", async () => {
+    const started = await start("Apple iPhone 15 128GB");
+    const refined = await refineConversation({
+      sessionId: started.session.sessionId,
+      text: "more options in blue",
+    });
+    if ("notFound" in refined) throw new Error("session lost");
+    expect(refined.session.broadenSearch).toBe(true);
+    expect(String(refined.session.attributes.colour ?? "").toLowerCase()).toBe("blue");
+    await deleteSession(started.session.sessionId);
+  });
+
+  it("refine: a later narrowing refinement ends the widened mode", async () => {
+    const started = await start("Apple iPhone 15 128GB");
+    const wide = await refineConversation({
+      sessionId: started.session.sessionId,
+      text: "get me more options from more websites",
+    });
+    if ("notFound" in wide) throw new Error("session lost");
+    const narrow = await refineConversation({
+      sessionId: started.session.sessionId,
+      text: "under 60000",
+    });
+    if ("notFound" in narrow) throw new Error("session lost");
+    expect(narrow.session.broadenSearch).toBe(false);
+    await deleteSession(started.session.sessionId);
+  });
+
+  it("detectBroadenIntent recognises widen phrasings and ignores plain preferences", () => {
+    expect(detectBroadenIntent("get me more options from more websites")).toBe(true);
+    expect(detectBroadenIntent("show me more")).toBe(true);
+    expect(detectBroadenIntent("any other options")).toBe(true);
+    expect(detectBroadenIntent("widen the search")).toBe(true);
+    expect(detectBroadenIntent("from other stores")).toBe(true);
+    expect(detectBroadenIntent("waterproof")).toBe(false);
+    expect(detectBroadenIntent("in blue under 3000")).toBe(false);
+    expect(detectBroadenIntent("from Nike")).toBe(false);
   });
 
   it("answering the product-type question with an audience is stored as targetUser, not the product", async () => {

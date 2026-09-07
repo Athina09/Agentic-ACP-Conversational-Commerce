@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { shortProductTitle } from "@/lib/domain/product-title";
 import { formatINR } from "@/lib/domain/market";
+import { landedCost } from "@/lib/domain/product-conversation/landed-cost";
 import { pinToFittingRack } from "@/lib/fitting-room/rack-pins";
 import { normalizedToFittingProduct } from "@/lib/domain/product-conversation/tryon";
 import type { RankedProduct } from "@/lib/domain/product-conversation/types";
@@ -30,6 +31,8 @@ type RankedProductCardProps = {
   rank: number;
   isChosen?: boolean;
   isCompared?: boolean;
+  /** Show the all-in (base + tax + shipping) price as the headline figure. */
+  showLandedCost?: boolean;
   onOpen?: () => void;
   onChoose?: () => void;
   onToggleCompare?: () => void;
@@ -40,6 +43,7 @@ export function RankedProductCard({
   rank,
   isChosen = false,
   isCompared = false,
+  showLandedCost = false,
   onOpen,
   onChoose,
   onToggleCompare,
@@ -51,6 +55,8 @@ export function RankedProductCard({
     product.originalPrice && product.originalPrice > product.price
       ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
       : 0;
+  const landed = landedCost(product);
+  const headline = showLandedCost ? landed.total : product.price;
 
   function tryOn() {
     pinToFittingRack(normalizedToFittingProduct(product));
@@ -60,7 +66,7 @@ export function RankedProductCard({
   return (
     <Card
       className={cn(
-        "flex w-[260px] min-w-[260px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-white shadow-none",
+        "flex w-[288px] min-w-[288px] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-white shadow-none",
         isChosen ? "border-foreground ring-1 ring-foreground/20" : isCompared ? "border-foreground/30" : "border-[#e5e5e5]"
       )}
     >
@@ -73,22 +79,22 @@ export function RankedProductCard({
           className="h-40 w-full bg-muted object-cover"
           onError={() => imgSrc !== "/product-fallback.svg" && setImgSrc("/product-fallback.svg")}
         />
-        <span className="absolute left-2 top-2 rounded-full bg-white/90 px-1.5 py-0.5 text-[10px] font-semibold text-foreground">
+        <span className="absolute left-2 top-2 rounded-full bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold text-foreground">
           #{rank}
         </span>
         {isChosen ? (
-          <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-foreground px-2 py-0.5 text-[10px] font-semibold text-background">
+          <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-foreground px-2 py-0.5 text-[11px] font-semibold text-background">
             <Check className="h-3 w-3" />
             Chosen
           </span>
         ) : isCompared ? (
-          <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full border bg-white px-2 py-0.5 text-[10px] font-semibold text-foreground">
+          <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full border bg-white px-2 py-0.5 text-[11px] font-semibold text-foreground">
             <Scale className="h-3 w-3" />
             Comparing
           </span>
         ) : null}
         {off > 0 ? (
-          <span className="absolute bottom-2 left-2 rounded-full bg-foreground/90 px-2 py-0.5 text-[10px] font-semibold text-background">
+          <span className="absolute bottom-2 left-2 rounded-full bg-foreground/90 px-2 py-0.5 text-[11px] font-semibold text-background">
             {off}% off
           </span>
         ) : null}
@@ -101,7 +107,7 @@ export function RankedProductCard({
               <span
                 key={label}
                 className={cn(
-                  "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                  "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
                   LABEL_STYLES[label] ?? "bg-muted text-foreground"
                 )}
               >
@@ -111,27 +117,43 @@ export function RankedProductCard({
           </div>
         ) : null}
 
-        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {product.merchant}
         </p>
-        {product.brand ? <p className="text-[11px] text-muted-foreground">{product.brand}</p> : null}
-        <h3 className="line-clamp-2 min-h-[38px] text-sm font-semibold leading-5">
-          {shortProductTitle(product.title, 56)}
+        {product.brand ? <p className="text-xs text-muted-foreground">{product.brand}</p> : null}
+        <h3 className="line-clamp-2 min-h-[44px] text-[15px] font-semibold leading-6">
+          {shortProductTitle(product.title, 72)}
         </h3>
 
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-lg font-semibold">{money(product.price, product.currency)}</span>
-          {product.originalPrice && product.originalPrice > product.price ? (
-            <span className="text-xs text-muted-foreground line-through">
-              {money(product.originalPrice, product.currency)}
-            </span>
-          ) : null}
+        <div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-xl font-semibold">{money(headline, product.currency)}</span>
+            {product.originalPrice && product.originalPrice > product.price ? (
+              <span className="text-sm text-muted-foreground line-through">
+                {money(product.originalPrice, product.currency)}
+              </span>
+            ) : null}
+          </div>
+          {showLandedCost ? (
+            <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+              {money(landed.base, product.currency)} + {money(landed.tax, product.currency)} tax
+              {landed.shipping > 0
+                ? ` + ${money(landed.shipping, product.currency)} shipping`
+                : " + free shipping"}
+              {landed.discount > 0 ? ` − ${money(landed.discount, product.currency)} off` : ""}
+              {landed.estimated ? " (est.)" : ""}
+            </p>
+          ) : (
+            <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+              list price · ~{money(landed.total, product.currency)} all-in
+            </p>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           {product.rating ? (
             <span className="inline-flex items-center gap-0.5 font-medium text-amber-700">
-              <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
+              <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
               {product.rating.toFixed(1)}
               {product.reviewCount ? (
                 <span className="text-muted-foreground">
@@ -148,11 +170,11 @@ export function RankedProductCard({
           ) : null}
         </div>
 
-        <p className="text-[11px] leading-4 text-muted-foreground">{ranked.explanation}</p>
+        <p className="text-xs leading-5 text-muted-foreground">{ranked.explanation}</p>
 
         {product.offers.length > 1 ? (
-          <p className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-            <Store className="h-3 w-3" />
+          <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+            <Store className="h-3.5 w-3.5" />
             {product.offers.length} stores · from {money(product.offers[0].price, product.currency)}
           </p>
         ) : null}

@@ -39,8 +39,17 @@ next-env.d.ts
 shopping-assistant/.venv/
 shopping-assistant/.env
 shopping-assistant/**/__pycache__/
+shopping-assistant/spend.db
+shopping-assistant/spend.db-journal
+shopping-assistant/*.db
 
 # ACP Commerce virtual try-on engine
 services/tryon/.venv/
 services/tryon/data/
 services/tryon/**/__pycache__/
+
+# Claude Code local settings
+.claude/
+
+# Separate scaffold project (has its own node_modules / .next / env)
+acp-shopping-agent/

@@ -201,15 +201,19 @@ export async function getOrderInbox(): Promise<OrderInboxResult> {
 
   if (typeof store.values === "function") {
     const all = await store.values();
-    rawStored.push(...all.filter((item) => item?.session));
+    // An order is a checkout the shopper actually paid for (Razorpay -> "completed").
+    // Half-finished carts ("incomplete" / "ready_for_complete") are not orders.
+    rawStored.push(
+      ...all.filter((item) => item?.session && item.session.status === "completed")
+    );
   }
 
-  // Combine stored session checkouts with demo orders if stored count is small
-  const demoOrders = getDemoOrders();
-  const existingIds = new Set(rawStored.map((item) => item.session.id));
-  for (const demo of demoOrders) {
-    if (!existingIds.has(demo.session.id)) {
-      rawStored.push(demo);
+  // Show the sample orders only until the shopper has completed a real checkout.
+  const hasRealOrder = rawStored.some((item) => !item.session.id.startsWith("chk_demo"));
+  if (!hasRealOrder) {
+    const existingIds = new Set(rawStored.map((item) => item.session.id));
+    for (const demo of getDemoOrders()) {
+      if (!existingIds.has(demo.session.id)) rawStored.push(demo);
     }
   }
 
@@ -295,7 +299,9 @@ export async function getOrderInbox(): Promise<OrderInboxResult> {
         title: lineItem.item.title,
         price: priceRupees,
         quantity: lineItem.quantity,
-        imageUrl: lineItem.item.image_url,
+        // The line item carries the image captured at checkout; fall back to the
+        // catalog record so an older order without one still shows a picture.
+        imageUrl: lineItem.item.image_url || catalogProd?.image_url || undefined,
         category: catalogProd?.category,
         merchant,
         eligibility,

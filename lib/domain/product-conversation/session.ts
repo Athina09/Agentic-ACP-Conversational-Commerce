@@ -23,7 +23,7 @@ import {
   MAX_QUESTIONS_HARD,
   getCategorySchema,
 } from "@/lib/domain/product-conversation/category-schemas";
-import { parseBudgetChoice } from "@/lib/domain/product-conversation/extract";
+import { parseBudgetText, parseBudgetChoice } from "@/lib/domain/product-conversation/extract";
 import { buildSearchQueries } from "@/lib/domain/product-conversation/search-queries";
 
 export function newSessionId(): string {
@@ -75,6 +75,7 @@ export function resetForNewQuery(
     questionCount: 0,
     readyToSearch: false,
     searchQueries: [],
+    broadenSearch: false,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -92,8 +93,15 @@ function coerceValue(attribute: string, value: unknown, currency: string): unkno
       }
     }
     if (typeof value === "string") {
-      const parsed = parseBudgetChoice(value, currency);
-      if (parsed) return parsed;
+      // A tapped chip ("1500-3000", "5000-").
+      const chip = parseBudgetChoice(value, currency);
+      if (chip) return chip;
+      // A typed answer ("₹1,000 - ₹3,000", "under 3000", "around 5k"): parse it
+      // the same way the opening query is parsed. Without this it falls through
+      // to the raw-string return below and every downstream budget.max / .min
+      // check silently no-ops, so the results ignore the stated budget.
+      const typed = parseBudgetText(value, currency);
+      if (typed) return typed;
     }
   }
   if (typeof value === "string") return value.trim();

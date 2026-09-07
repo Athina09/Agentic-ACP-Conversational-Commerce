@@ -21,7 +21,14 @@ export function currencyForCountry(country: string): string {
   return CURRENCY_BY_COUNTRY[country.toUpperCase()] ?? "INR";
 }
 
-function budgetFromUtterance(utterance: string, currency: string): BudgetValue | null {
+/**
+ * Parse a budget out of any free-typed line — a range ("₹1,000 - ₹3,000",
+ * "1500 to 3000"), a cap ("under 3000", "below ₹5,000"), or a soft target
+ * ("around 3000"). Exported so the interview's "Other…" answer path gets the
+ * same parsing as the opening utterance — otherwise a typed band is stored as a
+ * raw string and every downstream `budget.max` check silently no-ops.
+ */
+export function parseBudgetText(utterance: string, currency: string): BudgetValue | null {
   const text = utterance.toLowerCase();
 
   // Explicit range: "between 1500 and 3000", "1500-3000", "1,500 to 3,000"
@@ -50,6 +57,9 @@ function budgetFromUtterance(utterance: string, currency: string): BudgetValue |
   }
   return null;
 }
+
+/** @deprecated alias of {@link parseBudgetText}, kept while callers migrate. */
+export { parseBudgetText as budgetFromUtterance };
 
 const SHOE_TYPE_RULES: [RegExp, string][] = [
   [/\brunning\b/i, "running"],
@@ -122,7 +132,7 @@ export function extractAttributes(
   const text = utterance.toLowerCase();
   const out: Record<string, unknown> = {};
 
-  const budget = budgetFromUtterance(utterance, currency);
+  const budget = parseBudgetText(utterance, currency);
   if (budget) out.budget = budget;
 
   const colours = parseColors(utterance);

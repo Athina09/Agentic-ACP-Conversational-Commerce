@@ -1,0 +1,11 @@
+{
+  "outfit": ["top", "bottom", "footwear", "accessory"],
+  "travel": ["luggage", "toiletries_kit", "travel_adapter", "clothing"],
+  "college": ["backpack", "stationery", "laptop_accessory", "storage"],
+  "gaming": ["headset", "mouse", "keyboard", "chair"],
+  "home": ["kitchen_essentials", "cleaning_supplies", "storage", "decor"],
+  "wedding": ["outfit", "footwear", "jewellery", "gifting"],
+  "festival": ["outfit", "decor", "sweets_hamper", "gifting"],
+  "baby": ["clothing", "feeding", "diapers", "toys"],
+  "grocery": ["staples", "vegetables", "dairy", "snacks"]
+}

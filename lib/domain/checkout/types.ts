@@ -93,4 +93,6 @@ export type StoredCheckout = {
   session: UcpCheckoutSession;
   razorpayOrderId?: string;
   budgetConstraint?: BudgetConstraint;
+  /** Epoch ms the checkout was completed. Set once, when status flips to "completed". */
+  completedAt?: number;
 };

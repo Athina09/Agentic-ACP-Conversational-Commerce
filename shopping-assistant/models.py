@@ -4,6 +4,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from budget_models import Budget
+
 SourceProtocol = Literal["ucp", "acp", "quick_commerce", "serpapi"]
 
 
@@ -59,3 +61,23 @@ class DiscoverResponse(BaseModel):
     requested: int
     group_count: int
     groups: list[ProductGroup]
+
+
+# --- Budget Intelligence request/response shapes ---------------------------
+
+class BudgetRequest(BaseModel):
+    session_id: str
+    budget: Budget
+
+
+class BudgetStatusResponse(BaseModel):
+    session_id: str
+    budget: Budget
+    committed: float
+    pending: float
+    remaining: float | None = None
+
+
+class BasketOptimizeRequest(BaseModel):
+    session_id: str
+    categories: list[str]

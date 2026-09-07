@@ -59,6 +59,12 @@ export interface ProductSearchSession {
   questionCount: number;
   readyToSearch: boolean;
   searchQueries: string[];
+  /**
+   * The shopper asked to widen the net ("get me more options from more websites").
+   * The search then bypasses its cache, ignores any single preferred store, and
+   * pulls a larger result set. Cleared once a fresh interview / new product starts.
+   */
+  broadenSearch?: boolean;
   createdAt: string;
   updatedAt: string;
 }

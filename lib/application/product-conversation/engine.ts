@@ -203,21 +203,54 @@ export async function refineConversation(input: {
     };
   }
 
+  // "Get me more options from more websites" — a request to widen the net, not a
+  // new preference. Strip the broaden phrasing before anything tries to read it as
+  // a store ("more" is a real retail chain) or as keywords ("get me options
+  // websites"). Whatever genuine detail is left over ("...in blue") still refines.
+  const broaden = detectBroadenIntent(text);
+  const effectiveText = broaden ? stripBroadenPhrases(text) : text;
+
+  if (broaden && !hasRefinableContent(effectiveText)) {
+    const refined: ProductSearchSession = {
+      ...existing,
+      // widening overrides a single named store from an earlier turn
+      attributes: withoutStore(existing.attributes),
+      readyToSearch: true,
+      broadenSearch: true,
+      updatedAt: new Date().toISOString(),
+    };
+    refined.searchQueries = buildSearchQueries(refined);
+    await saveSession(refined);
+    return {
+      session: refined,
+      usedLlm: false,
+      result: {
+        category: refined.category ?? "",
+        normalizedProductName: refined.normalizedProductName ?? refined.originalQuery,
+        extractedAttributes: refined.attributes,
+        missingRequiredAttributes: [],
+        nextQuestion: null,
+        readyToSearch: true,
+        searchQueries: refined.searchQueries,
+      },
+    };
+  }
+
   // A genuinely different product -> reset and run a fresh turn (same as `answer`).
-  if (isDifferentProductQuery(text, existing.category, existing.normalizedProductName)) {
-    const detection = detectCategory(text);
-    const attributes = extractAttributes(text, detection.category, existing.currency);
+  if (isDifferentProductQuery(effectiveText, existing.category, existing.normalizedProductName)) {
+    const detection = detectCategory(effectiveText);
+    const attributes = extractAttributes(effectiveText, detection.category, existing.currency);
     const reset = resetForNewQuery(existing, {
-      query: text,
+      query: effectiveText,
       category: detection.category,
-      normalizedProductName: normalizedNameFrom(text, detection.category, detection.productNoun),
+      normalizedProductName: normalizedNameFrom(effectiveText, detection.category, detection.productNoun),
       attributes,
     });
     const advanced = await advance(reset, input.apiKey);
     return { ...advanced, resetFromNewProduct: true };
   }
 
-  const parsed = parseRefinementText(text);
+  const parsed = parseRefinementText(effectiveText);
 
   // Base session: if the shopper swapped the product ("kurta not saree"), drop the
   // old product name + its category-specific answers but keep locale, budget and
@@ -243,7 +276,8 @@ export async function refineConversation(input: {
     });
   }
 
-  const store = parsed.store ?? extractStoreFrom(existing);
+  // Widening ("more options in blue") overrides any single named store.
+  const store = broaden ? undefined : (parsed.store ?? extractStoreFrom(existing));
   const attributes = extractAttributes(parsed.descriptors, base.category, base.currency);
   // Only genuinely additive words become keywords — never the store phrase, the
   // swapped-in noun, or "not X" (that goes in as a `-X` search exclusion).
@@ -256,6 +290,13 @@ export async function refineConversation(input: {
     .trim();
 
   let refined = refineSession(base, { text: keywordText, attributes });
+  if (broaden) {
+    refined = { ...refined, attributes: withoutStore(refined.attributes), broadenSearch: true };
+    refined.searchQueries = buildSearchQueries(refined);
+  } else if (refined.broadenSearch) {
+    // A normal narrowing refinement ends the widened mode from an earlier turn.
+    refined = { ...refined, broadenSearch: false };
+  }
   if (store) {
     refined = {
       ...refined,
@@ -289,6 +330,61 @@ type ParsedRefinement = {
   excluded: string[];
   descriptors: string;
 };
+
+/** Nouns for "somewhere to buy" and for "a thing in a list of results". */
+const BROADEN_NOUN =
+  "(?:options?|choices?|picks?|results?|products?|items?|listings?|deals?|matches?|alternatives?|" +
+  "variet(?:y|ies)|brands?|stores?|shops?|retailers?|sellers?|marketplaces?|sites?|web ?sites?|sources?|places?)";
+
+const BROADEN_PATTERNS: RegExp[] = [
+  new RegExp(`\\bmore\\s+${BROADEN_NOUN}\\b`, "i"),
+  new RegExp(`\\b(?:other|another|different|additional|extra|new|further|fresh|alternate)\\s+${BROADEN_NOUN}\\b`, "i"),
+  new RegExp(`\\bfrom\\s+(?:more|other|different|additional|all|various|multiple)\\s+${BROADEN_NOUN}\\b`, "i"),
+  new RegExp(`\\ball\\s+(?:the\\s+)?${BROADEN_NOUN}\\b`, "i"),
+  /\b(?:show|get|give|find|fetch|bring|send|want|need)\s+(?:me\s+)?(?:some\s+)?more\b/i,
+  /\bshow\s+more\b/i,
+  /\bmore\s+from\b/i,
+  /\bany(?:thing)?\s+(?:else|other)\b/i,
+  /\b(?:widen|broaden|expand|open\s+up)\s+(?:the\s+|my\s+|your\s+)?(?:search|results?|net|options?|hunt)\b/i,
+  /\b(?:widen|broaden)\s+it\b/i,
+  /\b(?:search|look|check|scan)\s+(?:every\s?where|all\s+over|wider|broader|more\s+widely)\b/i,
+  /\bevery\s?where\s+else\b/i,
+  /\bkeep\s+(?:looking|searching)\b/i,
+  /\bcast\s+a\s+wider\s+net\b/i,
+];
+
+/** True when the shopper is asking to widen the net rather than add a preference. */
+export function detectBroadenIntent(text: string): boolean {
+  return BROADEN_PATTERNS.some((re) => re.test(text));
+}
+
+/** Remove the "widen the net" phrasing so any real detail left over ("...in blue") survives. */
+export function stripBroadenPhrases(text: string): string {
+  let rest = ` ${text} `;
+  for (const re of BROADEN_PATTERNS) {
+    rest = rest.replace(new RegExp(re.source, re.flags.includes("g") ? re.flags : re.flags + "g"), " ");
+  }
+  // leftover connective filler the broaden phrase was hanging off
+  rest = rest
+    .replace(/\b(?:also|plus|and|too|as well|please|pls|now|for me|to me)\b/gi, " ")
+    .replace(/\b(?:get|show|give|find|fetch|bring|send)\s+me\b/gi, " ")
+    .replace(/\bi\s+(?:want|need|would like)\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return rest;
+}
+
+/** Whether what's left of a refinement carries a detail worth re-parsing. */
+function hasRefinableContent(text: string): boolean {
+  const stripped = text.replace(/\b(?:from|in|the|a|an|of|with|on|at|some|any|more|websites?|sites?|stores?)\b/gi, " ");
+  return /[a-z0-9]{2,}/i.test(stripped);
+}
+
+/** Drop a single named store so a widened search spans every source again. */
+function withoutStore(attributes: Record<string, unknown>): Record<string, unknown> {
+  const { store: _store, retailer: _retailer, ...rest } = attributes;
+  return rest;
+}
 
 /** Pull structure out of one free-text refinement line before it becomes keywords. */
 export function parseRefinementText(text: string): ParsedRefinement {
