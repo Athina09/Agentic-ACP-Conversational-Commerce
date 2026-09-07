@@ -7,6 +7,7 @@ import { RankedProductCard } from "@/components/product-conversation/RankedProdu
 import { ProductDetailModal } from "@/components/product/ProductDetailModal";
 import { ProductCompareModal } from "@/components/product/ProductCompareModal";
 import { GuidedCheckoutDialog } from "@/components/product-conversation/GuidedCheckoutDialog";
+import { BudgetTracker } from "@/components/spend/BudgetTracker";
 import { useGuidedCheckout } from "@/hooks/product-conversation/use-guided-checkout";
 import { normalizedToProduct } from "@/lib/domain/product-conversation/adapt";
 import type { Product } from "@/lib/domain/product";
@@ -194,6 +195,12 @@ export function ResultsView({ outcome, onModify, onRetry }: Props) {
             </li>
           </ul>
         </details>
+      ) : null}
+
+      {!empty ? (
+        <div className="border-t border-black/[0.06] pt-3">
+          <BudgetTracker compact refreshKey={checkout.stage === "done" ? "paid" : "idle"} />
+        </div>
       ) : null}
 
       <ProductDetailModal

@@ -11,6 +11,7 @@
 
 import { checkoutSessionStore } from "@/lib/infrastructure/ucp/session-store";
 import { getProductById } from "@/lib/infrastructure/persistence/catalog";
+import { getSpendBudget, type SpendBudget } from "@/lib/spend/budget";
 import type { StoredCheckout, UcpCheckoutSession } from "@/lib/domain/checkout/types";
 
 export type SpendPeriod = "week" | "month" | "all";
@@ -150,13 +151,31 @@ export async function getSpendDashboard(period: SpendPeriod = "month"): Promise<
       .map(([date, t]) => ({ date, total: Math.round(t * 100) / 100 }));
   }
 
+  // Prefer the shopper's own monthly / weekly cap for the shown period; fall
+  // back to the max per-checkout budget_max only when no cap is set.
+  const spendBudget = await getSpendBudget();
+  const periodCap =
+    period === "week" ? spendBudget.weekly : period === "month" ? spendBudget.monthly : undefined;
+  const balance_comparison: BalanceComparison =
+    periodCap && periodCap > 0
+      ? {
+          has_budget: true,
+          limit: periodCap,
+          spent: Math.round(total),
+          remaining: Math.round(periodCap - total),
+          percent_used: Math.round((total / periodCap) * 1000) / 10,
+          over_budget: total > periodCap,
+          over_by: total > periodCap ? Math.round(total - periodCap) : 0,
+        }
+      : balanceComparison(completed, total);
+
   return {
     period,
     total_spent: Math.round(total * 100) / 100,
     by_category: sortedDesc(byCategory),
     by_merchant: sortedDesc(byMerchant),
     trend,
-    balance_comparison: balanceComparison(completed, total),
+    balance_comparison,
     recent_transactions: rows.slice(0, 20).map((r) => ({
       id: r.id,
       merchant: r.merchant,
@@ -172,6 +191,67 @@ export async function getSpendDashboard(period: SpendPeriod = "month"): Promise<
  * limit available is the max `budget_max` constraint the shopper stated during a
  * completed checkout. If none was ever stated, we say so — no invented ceiling.
  */
+/** Total completed-checkout spend within the last `windowMs` (all-time if 0). */
+async function spentWithin(windowMs: number): Promise<number> {
+  const store = checkoutSessionStore();
+  const all: StoredCheckout[] =
+    typeof store.values === "function" ? (await store.values()).filter((s) => s?.session) : [];
+  const cutoff = windowMs ? Date.now() - windowMs : 0;
+  return all
+    .filter((s) => s.session.status === "completed" && !isDemo(s.session.id))
+    .filter((s) => (s.completedAt ?? Date.now()) >= cutoff)
+    .reduce((sum, s) => sum + sessionTotalRupees(s.session), 0);
+}
+
+export type WindowBudgetStatus = {
+  limit: number | null;
+  spent: number;
+  remaining: number | null;
+  percent_used: number | null;
+  over_budget: boolean;
+  over_by: number;
+};
+
+export type SpendBudgetStatus = {
+  budget: SpendBudget;
+  monthly: WindowBudgetStatus;
+  weekly: WindowBudgetStatus;
+};
+
+function windowStatus(limit: number | undefined, spent: number): WindowBudgetStatus {
+  const s = Math.round(spent);
+  if (!limit || limit <= 0) {
+    return { limit: null, spent: s, remaining: null, percent_used: null, over_budget: false, over_by: 0 };
+  }
+  const over = s > limit;
+  return {
+    limit,
+    spent: s,
+    remaining: limit - s,
+    percent_used: Math.round((s / limit) * 1000) / 10,
+    over_budget: over,
+    over_by: over ? s - limit : 0,
+  };
+}
+
+/**
+ * The shopper's monthly / weekly caps vs what they've actually spent (completed
+ * checkouts). Drives the running "₹X of ₹Y this month" indicator on the results
+ * screen. No cap set for a window -> limit null, no fabricated number.
+ */
+export async function getSpendBudgetStatus(): Promise<SpendBudgetStatus> {
+  const budget = await getSpendBudget();
+  const [monthSpent, weekSpent] = await Promise.all([
+    spentWithin(WINDOW.month),
+    spentWithin(WINDOW.week),
+  ]);
+  return {
+    budget,
+    monthly: windowStatus(budget.monthly, monthSpent),
+    weekly: windowStatus(budget.weekly, weekSpent),
+  };
+}
+
 function balanceComparison(completed: StoredCheckout[], spent: number): BalanceComparison {
   const limits = completed
     .map((s) => s.budgetConstraint?.value ?? s.session.budgetConstraint?.value)

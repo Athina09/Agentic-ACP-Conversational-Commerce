@@ -1,6 +1,6 @@
 "use client";
 
-import { Package, PanelLeft, Settings, Shirt, Sparkles, SquarePen, Trash2, UserRound } from "lucide-react";
+import { Boxes, Package, PanelLeft, Settings, Shirt, Sparkles, SquarePen, Trash2, UserRound, Wallet } from "lucide-react";
 import Link from "next/link";
 import { PERSONALITIES, personalityById } from "@/lib/domain/chat/personalities";
 import { isSeedId } from "@/lib/infrastructure/persistence/seed-chats";
@@ -180,6 +180,22 @@ export function ChatSidebar({
           >
             <Package className="h-4 w-4" />
             My Orders
+          </Link>
+          <Link
+            href="/bundles"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-sm text-foreground hover:bg-[#ececec]"
+            onClick={onClose}
+          >
+            <Boxes className="h-4 w-4" />
+            Bundles
+          </Link>
+          <Link
+            href="/spend"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-sm text-foreground hover:bg-[#ececec]"
+            onClick={onClose}
+          >
+            <Wallet className="h-4 w-4" />
+            Spend &amp; budget
           </Link>
           <Link
             href="/fitting-room"

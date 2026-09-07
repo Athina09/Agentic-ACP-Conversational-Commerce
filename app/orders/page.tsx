@@ -116,6 +116,13 @@ export default function OrdersInboxPage() {
           </div>
           <div className="flex items-center gap-2">
             <Link
+              href="/bundles"
+              className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Package className="h-3.5 w-3.5" />
+              Bundles
+            </Link>
+            <Link
               href="/spend"
               className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >

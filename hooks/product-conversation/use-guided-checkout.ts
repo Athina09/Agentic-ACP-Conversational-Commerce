@@ -6,6 +6,7 @@ import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/domain/chec
 import {
   cancelCheckoutSession,
   completeCheckoutSession,
+  createBundleCheckoutSession,
   createCheckoutSession,
 } from "@/lib/infrastructure/http/checkout";
 
@@ -29,6 +30,23 @@ export function useGuidedCheckout() {
     setStage("loading");
     try {
       const next = await createCheckoutSession(p, quantity);
+      setSession(next);
+      setStage("confirm");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start checkout.");
+      setStage("error");
+    }
+  }, []);
+
+  /** Check out several items at once (a bundle) in one UCP session. */
+  const startBundle = useCallback(async (products: Product[]) => {
+    if (products.length === 0) return;
+    setProduct(products[0]);
+    setError(null);
+    setSession(null);
+    setStage("loading");
+    try {
+      const next = await createBundleCheckoutSession(products.map((p) => ({ product: p, quantity: 1 })));
       setSession(next);
       setStage("confirm");
     } catch (err) {
@@ -70,5 +88,5 @@ export function useGuidedCheckout() {
     setError(null);
   }, [session, stage]);
 
-  return { stage, session, product, error, setSession, start, confirm, close };
+  return { stage, session, product, error, setSession, start, startBundle, confirm, close };
 }
