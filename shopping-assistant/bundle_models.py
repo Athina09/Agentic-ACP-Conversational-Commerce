@@ -36,3 +36,13 @@ class BundleBuildRequest(BaseModel):
 class EmergencyBundleRequest(BaseModel):
     need: str
     budget: Budget | None = None
+
+
+class BuildFromAnswersRequest(BaseModel):
+    bundle_type: str
+    answers: dict = Field(default_factory=dict)
+
+
+class SearchRequest(BaseModel):
+    query: str
+    budget: Budget | None = None

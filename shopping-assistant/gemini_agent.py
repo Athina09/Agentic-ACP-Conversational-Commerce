@@ -23,6 +23,7 @@ from bundle_builder import (
     build_emergency_bundle,
 )
 from bundle_templates import list_bundle_types
+from guided_bundle import get_guided_questions
 from discovery_service import (
     find_cheaper,
     find_faster,
@@ -203,6 +204,27 @@ GET_SPEND_STATUS = FunctionDeclaration(
     parameters={"type": "object", "properties": {}, "required": []},
 )
 
+GET_BUNDLE_GUIDED_QUESTIONS = FunctionDeclaration(
+    name="get_bundle_guided_questions",
+    description=(
+        "Return the 2-3 short clarifying questions to ask before building a bundle "
+        "(e.g. days, budget, preferred brands). Call this FIRST whenever the "
+        "shopper wants a bundle, ask the questions conversationally, collect the "
+        "answers, then call build_bundle. Do not guess the budget or preferences."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "bundle_type": {
+                "type": "string",
+                "enum": list_bundle_types(),
+                "description": "Which bundle the shopper wants.",
+            }
+        },
+        "required": ["bundle_type"],
+    },
+)
+
 BUILD_BUNDLE = FunctionDeclaration(
     name="build_bundle",
     description=(
@@ -212,6 +234,8 @@ BUILD_BUNDLE = FunctionDeclaration(
         "one against the session budget. Returns the chosen item per category, the "
         "total, a delivery summary, and status 'infeasible' + the failing category "
         "if the budget can't cover everything. "
+        "Before calling this, call get_bundle_guided_questions and ask the shopper "
+        "those questions (set the budget from their answer via set_budget). "
         "ONLY the bundle_type values in the enum are valid — if the shopper asks "
         "for a bundle type not listed, tell them it isn't available; do not invent "
         "a category list."
@@ -274,6 +298,7 @@ def _model() -> genai.GenerativeModel:
                     SET_BUDGET,
                     GET_BUDGET_OPTIMIZED_BASKET,
                     GET_SPEND_STATUS,
+                    GET_BUNDLE_GUIDED_QUESTIONS,
                     BUILD_BUNDLE,
                     BUILD_EMERGENCY_BUNDLE,
                 ]
@@ -378,6 +403,26 @@ async def _call_tool(
         payload = basket_result_payload(result, budget, categories)
         chosen = list(result["basket"].values())
         return payload, chosen or None, None
+
+    if name == "get_bundle_guided_questions":
+        bundle_type = str(args.get("bundle_type") or "").strip().lower()
+        questions = get_guided_questions(bundle_type)
+        if not questions:
+            return (
+                {"error": f"unknown bundle type {bundle_type!r}", "supported_bundle_types": list_bundle_types()},
+                None,
+                None,
+            )
+        return (
+            {
+                "bundle_type": bundle_type,
+                "questions": questions,
+                "note": "Ask these one at a time, conversationally. Then set_budget from the "
+                "budget answer and call build_bundle. Do not guess these values.",
+            },
+            None,
+            None,
+        )
 
     if name in ("build_bundle", "build_emergency_bundle"):
         budget = get_budget(session_id)
