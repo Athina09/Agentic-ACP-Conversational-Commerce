@@ -17,6 +17,8 @@ import { pinToFittingRack } from "@/lib/fitting-room/rack-pins";
 import { isFittingRoomWearable } from "@/lib/fitting-room/wearable";
 import { isLiveTryOnSupportedCategory } from "@/lib/tryon/classify-category";
 import { LiveOverlayTryOn } from "@/components/tryon/LiveOverlayTryOn";
+import { ReviewSummarySection } from "@/components/product/ReviewSummarySection";
+import { getProductReviewSummary } from "@/lib/reviews/summarize-reviews";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -167,6 +169,9 @@ export function ProductPageClient() {
                 ({product.review_count.toLocaleString("en-IN")} reviews)
               </span>
             </div>
+
+            <ReviewSummarySection summary={getProductReviewSummary(product)} />
+
             <div className="flex items-center gap-1.5 font-medium text-emerald-700">
               <Truck className="h-4 w-4 shrink-0" />
               {product.eta ? `Get it in ${delivery}` : `Get it ${delivery}`}
