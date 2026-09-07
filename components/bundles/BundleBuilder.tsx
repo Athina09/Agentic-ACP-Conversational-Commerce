@@ -2,12 +2,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, RefreshCw, ShoppingBag, Sparkles, X } from "lucide-react";
+import { Loader2, Pencil, Plus, RefreshCw, ShoppingBag, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/domain/market";
 import type { Product } from "@/lib/domain/product";
 import { useGuidedCheckout } from "@/hooks/product-conversation/use-guided-checkout";
 import { GuidedCheckoutDialog } from "@/components/product-conversation/GuidedCheckoutDialog";
+import { BudgetTracker } from "@/components/spend/BudgetTracker";
 
 type BundleItem = {
   id: string;
@@ -70,6 +71,8 @@ export function BundleBuilder() {
 
   const [bundle, setBundle] = useState<Bundle | null>(null);
   const [bundleCats, setBundleCats] = useState<string[] | null>(null); // categories behind the shown bundle (for "Save as")
+  const [bundleBudget, setBundleBudget] = useState<number | undefined>(undefined); // cap used for the shown bundle
+  const [openSavedId, setOpenSavedId] = useState<string | null>(null); // which saved bundle is expanded inline
   const [busy, setBusy] = useState<string | null>(null); // which action is running
   const [error, setError] = useState<string | null>(null);
 
@@ -81,6 +84,10 @@ export function BundleBuilder() {
     { id: string; name: string; categories: string[]; maxBudget?: number }[]
   >([]);
   const [saveName, setSaveName] = useState("");
+
+  const [groceryExtras, setGroceryExtras] = useState<string[]>([]);
+  const [editingGrocery, setEditingGrocery] = useState(false);
+  const [extraDraft, setExtraDraft] = useState("");
 
   const budgetNum = useMemo(() => {
     const n = parseFloat(budget);
@@ -98,7 +105,13 @@ export function BundleBuilder() {
     setGroceryLoading(true);
     try {
       const res = await fetch("/api/bundles/grocery");
-      setGrocery(res.ok ? await res.json() : null);
+      if (res.ok) {
+        const data = await res.json();
+        setGrocery(data);
+        setGroceryExtras(Array.isArray(data.extras) ? data.extras : []);
+      } else {
+        setGrocery(null);
+      }
     } catch {
       setGrocery(null);
     } finally {
@@ -108,6 +121,23 @@ export function BundleBuilder() {
   useEffect(() => {
     void loadGrocery();
   }, [loadGrocery]);
+
+  const saveGroceryExtras = useCallback(
+    async (next: string[]) => {
+      setGroceryExtras(next);
+      try {
+        await fetch("/api/bundles/grocery", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ extras: next }),
+        });
+        void loadGrocery();
+      } catch {
+        /* ignore */
+      }
+    },
+    [loadGrocery]
+  );
 
   const loadSaved = useCallback(async () => {
     try {
@@ -122,17 +152,25 @@ export function BundleBuilder() {
   }, [loadSaved]);
 
   const build = useCallback(
-    async (payload: { type?: string; categories?: string[] }, tag: string) => {
+    async (
+      payload: { type?: string; categories?: string[] },
+      tag: string,
+      maxBudget?: number
+    ) => {
       setBusy(tag);
       setError(null);
       setBundle(null);
       setSaveName("");
-      setBundleCats(payload.categories ?? null);
+      if (!tag.startsWith("saved-")) setOpenSavedId(null);
+      // Remember the categories behind whatever we're showing, so any bundle
+      // (template or custom) can be saved under a name.
+      setBundleCats(payload.categories ?? (payload.type ? templates[payload.type] ?? [] : null));
+      setBundleBudget(maxBudget);
       try {
         const res = await fetch("/api/bundles/build", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...payload, maxBudget: budgetNum }),
+          body: JSON.stringify({ ...payload, maxBudget }),
         });
         const data = await res.json();
         if (!res.ok && res.status !== 422) throw new Error(data.error || "Build failed.");
@@ -143,7 +181,7 @@ export function BundleBuilder() {
         setBusy(null);
       }
     },
-    [budgetNum]
+    [templates]
   );
 
   const saveCurrent = useCallback(async () => {
@@ -153,7 +191,7 @@ export function BundleBuilder() {
       const res = await fetch("/api/bundles/saved", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: saveName.trim(), categories: bundleCats, maxBudget: budgetNum }),
+        body: JSON.stringify({ name: saveName.trim(), categories: bundleCats, maxBudget: bundleBudget }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not save.");
@@ -164,7 +202,7 @@ export function BundleBuilder() {
     } finally {
       setBusy(null);
     }
-  }, [bundleCats, saveName, budgetNum]);
+  }, [bundleCats, saveName, bundleBudget]);
 
   const removeSaved = useCallback(async (id: string) => {
     try {
@@ -183,43 +221,85 @@ export function BundleBuilder() {
 
   return (
     <div className="space-y-8">
-      {/* budget (applies to every build) */}
-      <div className="flex items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Budget cap (optional)</span>
-        <div className="flex items-center rounded-lg border border-black/[0.1] bg-white px-2">
-          <span className="text-muted-foreground">₹</span>
-          <input
-            type="number"
-            inputMode="numeric"
-            value={budget}
-            onChange={(e) => setBudget(e.target.value)}
-            placeholder="e.g. 3000"
-            className="w-24 px-1 py-1.5 outline-none"
-          />
-        </div>
+      {/* budget bar */}
+      <div className="border-b border-black/[0.06] pb-3">
+        <BudgetTracker />
       </div>
 
       {/* your usual groceries */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold tracking-tight">Your usual groceries</h2>
             <p className="text-xs text-muted-foreground">
               A re-order basket built from what you&apos;ve bought before
             </p>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="gap-1.5 rounded-xl"
-            onClick={loadGrocery}
-            disabled={groceryLoading}
-          >
-            {groceryLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-            Rebuild
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="gap-1.5 rounded-xl"
+              onClick={() => setEditingGrocery((v) => !v)}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              {editingGrocery ? "Done" : "Edit"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="gap-1.5 rounded-xl"
+              onClick={loadGrocery}
+              disabled={groceryLoading}
+            >
+              {groceryLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              Rebuild
+            </Button>
+          </div>
         </div>
+
+        {editingGrocery ? (
+          <div className="rounded-2xl border border-black/[0.08] bg-white p-3">
+            <p className="mb-2 text-xs text-muted-foreground">
+              Add items you always want in this basket — they lead, then your past orders fill the rest.
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {groceryExtras.map((c) => (
+                <span
+                  key={c}
+                  className="inline-flex items-center gap-1 rounded-full border border-black/[0.1] bg-white px-2.5 py-1 text-xs"
+                >
+                  {c}
+                  <button
+                    type="button"
+                    onClick={() => saveGroceryExtras(groceryExtras.filter((x) => x !== c))}
+                  >
+                    <X className="h-3 w-3 text-muted-foreground hover:text-foreground" />
+                  </button>
+                </span>
+              ))}
+              <input
+                value={extraDraft}
+                onChange={(e) => setExtraDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    const v = extraDraft.trim().toLowerCase();
+                    if (v && !groceryExtras.includes(v) && groceryExtras.length < 8) {
+                      saveGroceryExtras([...groceryExtras, v]);
+                    }
+                    setExtraDraft("");
+                  }
+                }}
+                placeholder="e.g. bread, eggs, coffee — Enter to add"
+                className="min-w-[180px] flex-1 rounded-lg border border-black/[0.1] bg-white px-3 py-1.5 text-sm outline-none"
+              />
+            </div>
+          </div>
+        ) : null}
+
         {groceryLoading ? (
           <div className="h-24 animate-pulse rounded-2xl bg-black/[0.04]" />
         ) : grocery ? (
@@ -232,53 +312,86 @@ export function BundleBuilder() {
         )}
       </section>
 
-      {/* saved custom bundles — sit alongside the grocery list */}
+      {/* saved custom bundles — sit alongside the grocery list; open inline */}
       {saved.length > 0 ? (
         <section className="space-y-3">
           <h2 className="text-base font-semibold tracking-tight">Your saved bundles</h2>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {saved.map((b) => (
-              <div
-                key={b.id}
-                className="flex items-center gap-3 rounded-2xl border border-black/[0.08] bg-white p-3"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{b.name}</p>
-                  <p className="truncate text-[11px] text-muted-foreground">
-                    {b.categories.join(" · ")}
-                    {b.maxBudget ? ` · cap ${formatINR(b.maxBudget)}` : ""}
-                  </p>
+          <div className="space-y-2">
+            {saved.map((b) => {
+              const open = openSavedId === b.id;
+              const building = busy === `saved-${b.id}`;
+              return (
+                <div key={b.id} className="rounded-2xl border border-black/[0.08] bg-white">
+                  <div className="flex items-center gap-3 p-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{b.name}</p>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {b.categories.join(" · ")}
+                        {b.maxBudget ? ` · cap ${formatINR(b.maxBudget)}` : ""}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0 rounded-xl"
+                      disabled={busy !== null && !open}
+                      onClick={() => {
+                        if (open) {
+                          setOpenSavedId(null);
+                          return;
+                        }
+                        setOpenSavedId(b.id);
+                        void build({ categories: b.categories }, `saved-${b.id}`, b.maxBudget);
+                      }}
+                    >
+                      {building ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : open ? (
+                        "Close"
+                      ) : (
+                        "Open"
+                      )}
+                    </Button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${b.name}`}
+                      onClick={() => removeSaved(b.id)}
+                      className="shrink-0 text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  {open ? (
+                    <div className="border-t border-black/[0.06] p-3">
+                      {building ? (
+                        <p className="py-4 text-center text-xs text-muted-foreground">
+                          Building &ldquo;{b.name}&rdquo;…
+                        </p>
+                      ) : bundle ? (
+                        <BundleView
+                          bundle={bundle}
+                          onCheckout={() => checkout.startBundle(itemsToProducts(bundle.items))}
+                        />
+                      ) : error ? (
+                        <p className="text-xs text-red-700">{error}</p>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="shrink-0 rounded-xl"
-                  disabled={busy !== null}
-                  onClick={() => {
-                    if (b.maxBudget) setBudget(String(b.maxBudget));
-                    void build({ categories: b.categories }, `saved-${b.id}`);
-                  }}
-                >
-                  {busy === `saved-${b.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Build"}
-                </Button>
-                <button
-                  type="button"
-                  aria-label={`Remove ${b.name}`}
-                  onClick={() => removeSaved(b.id)}
-                  className="shrink-0 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       ) : null}
 
       {/* templates */}
       <section className="space-y-3">
-        <h2 className="text-base font-semibold tracking-tight">Guided bundles</h2>
+        <div>
+          <h2 className="text-base font-semibold tracking-tight">Guided bundles</h2>
+          <p className="text-xs text-muted-foreground">The full set every time — no budget cap</p>
+        </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {Object.keys(templates).map((t) => (
             <button
@@ -339,23 +452,39 @@ export function BundleBuilder() {
             <Plus className="h-3.5 w-3.5" /> Add
           </Button>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          className="gap-1.5 rounded-xl"
-          disabled={customCats.length === 0 || busy !== null}
-          onClick={() => build({ categories: customCats }, "custom")}
-        >
-          {busy === "custom" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-          Build my bundle
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            size="sm"
+            className="gap-1.5 rounded-xl"
+            disabled={customCats.length === 0 || busy !== null}
+            onClick={() => build({ categories: customCats }, "custom", budgetNum)}
+          >
+            {busy === "custom" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            Build my bundle
+          </Button>
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            Budget cap (optional)
+            <span className="flex items-center rounded-lg border border-black/[0.1] bg-white px-2">
+              <span>₹</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                value={budget}
+                onChange={(e) => setBudget(e.target.value)}
+                placeholder="e.g. 3000"
+                className="w-20 px-1 py-1.5 outline-none"
+              />
+            </span>
+          </label>
+        </div>
       </section>
 
       {error ? (
         <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
       ) : null}
 
-      {bundle ? (
+      {bundle && !openSavedId ? (
         <section className="space-y-3">
           <h2 className="text-base font-semibold tracking-tight">{bundle.label}</h2>
           <BundleView bundle={bundle} onCheckout={() => checkout.startBundle(itemsToProducts(bundle.items))} />

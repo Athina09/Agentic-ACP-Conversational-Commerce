@@ -16,6 +16,7 @@ import { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog
 import { landedCost } from "@/lib/domain/product-conversation/landed-cost";
 import { checkoutSessionStore } from "@/lib/infrastructure/ucp/session-store";
 import { getProductById } from "@/lib/infrastructure/persistence/catalog";
+import { getSessionStore } from "@/lib/infrastructure/store";
 import type { Product } from "@/lib/domain/product";
 import type { StoredCheckout } from "@/lib/domain/checkout/types";
 
@@ -179,6 +180,26 @@ export async function buildTemplateBundle(
 const GROCERY_CATEGORIES = new Set(["grocery", "groceries", "food", "beverages", "snacks"]);
 const GROCERY_MERCHANTS = /blinkit|zepto|swiggy|bigbasket|dmart|jiomart|instamart|grofers|blink/i;
 
+const GROCERY_EXTRAS_KEY = "grocery-extras:self";
+
+/** Extra items the shopper pinned onto "Your usual groceries" via the Edit button. */
+export async function getGroceryExtras(): Promise<string[]> {
+  try {
+    const stored = await getSessionStore<string[]>().get(GROCERY_EXTRAS_KEY);
+    return Array.isArray(stored) ? stored : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function setGroceryExtras(list: string[]): Promise<string[]> {
+  const clean = Array.from(
+    new Set(list.map((s) => String(s).trim().toLowerCase()).filter(Boolean))
+  ).slice(0, 8);
+  await getSessionStore<string[]>().set(GROCERY_EXTRAS_KEY, clean);
+  return clean;
+}
+
 /**
  * "Your usual groceries" — re-order bundle from what the shopper has actually
  * bought before. Falls back to the standard grocery template when there's no
@@ -207,20 +228,27 @@ export async function suggestGroceryBundle(maxBudget?: number): Promise<Bundle> 
     }
   }
 
-  if (pastTerms.length === 0) {
-    const b = await buildBundle(BUNDLE_TEMPLATES.grocery, {
+  const extras = await getGroceryExtras();
+
+  if (pastTerms.length === 0 && extras.length === 0) {
+    return buildBundle(BUNDLE_TEMPLATES.grocery, {
       type: "grocery",
       label: "Grocery bundle",
       maxBudget,
-      note: "You haven't bought groceries here yet — this is a starter grocery basket.",
+      note: "You haven't bought groceries here yet — this is a starter grocery basket. Use Edit to add items.",
     });
-    return b;
   }
 
-  return buildBundle(pastTerms.slice(0, 6), {
+  // Your own added items lead, then the re-order picks from past orders.
+  const terms = Array.from(new Set([...extras, ...pastTerms])).slice(0, 8);
+  const noteBits: string[] = [];
+  if (pastTerms.length) noteBits.push(`${pastTerms.length} from past orders`);
+  if (extras.length) noteBits.push(`${extras.length} you added`);
+
+  return buildBundle(terms, {
     type: "grocery",
     label: "Your usual groceries",
     maxBudget,
-    note: `Based on ${pastTerms.length} item${pastTerms.length === 1 ? "" : "s"} from your past orders.`,
+    note: noteBits.length ? `Based on ${noteBits.join(" + ")}.` : undefined,
   });
 }
