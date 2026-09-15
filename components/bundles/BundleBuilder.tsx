@@ -73,6 +73,9 @@ export function BundleBuilder() {
   const [bundleCats, setBundleCats] = useState<string[] | null>(null); // categories behind the shown bundle (for "Save as")
   const [bundleBudget, setBundleBudget] = useState<number | undefined>(undefined); // cap used for the shown bundle
   const [openSavedId, setOpenSavedId] = useState<string | null>(null); // which saved bundle is expanded inline
+  // Saved-bundle ids currently being built without their stored budget cap —
+  // a per-run override, not a change to the saved bundle itself.
+  const [noBudgetIds, setNoBudgetIds] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null); // which action is running
   const [error, setError] = useState<string | null>(null);
 
@@ -326,6 +329,8 @@ export function BundleBuilder() {
             {saved.map((b) => {
               const open = openSavedId === b.id;
               const building = busy === `saved-${b.id}`;
+              const noBudget = noBudgetIds.has(b.id);
+              const effectiveBudget = noBudget ? undefined : b.maxBudget;
               return (
                 <div key={b.id} className="rounded-2xl border border-black/[0.08] bg-white">
                   <div className="flex items-center gap-3 p-3">
@@ -333,9 +338,37 @@ export function BundleBuilder() {
                       <p className="truncate text-sm font-medium">{b.name}</p>
                       <p className="truncate text-[11px] text-muted-foreground">
                         {b.categories.join(" · ")}
-                        {b.maxBudget ? ` · cap ${formatINR(b.maxBudget)}` : ""}
+                        {b.maxBudget ? (noBudget ? " · cap off" : ` · cap ${formatINR(b.maxBudget)}`) : ""}
                       </p>
                     </div>
+                    {b.maxBudget ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={noBudget ? "secondary" : "outline"}
+                        className="shrink-0 rounded-xl text-xs"
+                        disabled={busy !== null}
+                        title={noBudget ? "Re-apply this bundle's saved budget cap" : "Build this bundle ignoring its saved budget cap"}
+                        onClick={() => {
+                          const next = !noBudget;
+                          setNoBudgetIds((prev) => {
+                            const nextSet = new Set(prev);
+                            if (next) nextSet.add(b.id);
+                            else nextSet.delete(b.id);
+                            return nextSet;
+                          });
+                          if (open) {
+                            void build(
+                              { categories: b.categories },
+                              `saved-${b.id}`,
+                              next ? undefined : b.maxBudget
+                            );
+                          }
+                        }}
+                      >
+                        {noBudget ? "Cap off" : "No budget"}
+                      </Button>
+                    ) : null}
                     <Button
                       type="button"
                       size="sm"
@@ -348,7 +381,7 @@ export function BundleBuilder() {
                           return;
                         }
                         setOpenSavedId(b.id);
-                        void build({ categories: b.categories }, `saved-${b.id}`, b.maxBudget);
+                        void build({ categories: b.categories }, `saved-${b.id}`, effectiveBudget);
                       }}
                     >
                       {building ? (

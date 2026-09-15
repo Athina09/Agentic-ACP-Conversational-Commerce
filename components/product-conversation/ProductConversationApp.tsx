@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUp, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Transcript } from "@/components/product-conversation/Transcript";
 import { PreferenceSummary } from "@/components/product-conversation/PreferenceSummary";
 import { ResultsView } from "@/components/product-conversation/ResultsView";
 import { ErrorState, SearchingState } from "@/components/product-conversation/states";
+import { saveGuidedSearchHistory } from "@/lib/infrastructure/persistence/guided-search-history";
 
 const EXAMPLES = [
   "I want shoes",
@@ -24,13 +25,29 @@ type ProductConversationAppProps = {
    * component's standalone header (title + "Back to chat", which would just
    * link back to the same screen) so there's only one header on screen. */
   embedded?: boolean;
+  /** Fired right after a completed search is written to the sidebar's history
+   * list, so the parent can refresh what it's showing. */
+  onHistorySaved?: () => void;
 };
 
-export function ProductConversationApp({ embedded = false }: ProductConversationAppProps = {}) {
+export function ProductConversationApp({ embedded = false, onHistorySaved }: ProductConversationAppProps = {}) {
   const convo = useProductConversation();
   const [input, setInput] = useState("");
 
   const { phase, busy, question, turn, outcome } = convo;
+
+  // Every completed search (results or a genuine no-match) goes into the
+  // sidebar's history — keyed by sessionId so re-renders of the same outcome
+  // (e.g. reopening "Modify preferences" without a new search) don't duplicate.
+  const savedOutcomeId = useRef<string | null>(null);
+  useEffect(() => {
+    if ((phase !== "results" && phase !== "empty") || !outcome) return;
+    if (savedOutcomeId.current === outcome.sessionId) return;
+    savedOutcomeId.current = outcome.sessionId;
+    saveGuidedSearchHistory(outcome);
+    onHistorySaved?.();
+  }, [phase, outcome, onHistorySaved]);
+
   const hasAttributes = turn && Object.keys(turn.attributes).length > 0;
   const currentValue =
     question && typeof turn?.attributes[question.attribute] === "string"

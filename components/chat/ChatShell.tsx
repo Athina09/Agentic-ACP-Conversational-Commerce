@@ -1,13 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { PanelLeft, PanelLeftClose } from "lucide-react";
 import { ChatSidebar } from "@/components/chat/ChatSidebar";
 import { SettingsDialog } from "@/components/chat/SettingsDialog";
 import { ShoppingProfileDialog } from "@/components/chat/ShoppingProfileDialog";
 import { ProductConversationApp } from "@/components/product-conversation/ProductConversationApp";
+import { ResultsView } from "@/components/product-conversation/ResultsView";
 import { useServerLlmKey } from "@/hooks/chat/use-server-llm-key";
 import { useShopStore } from "@/hooks/chat/use-shop-store";
+import {
+  listGuidedSearchHistory,
+  removeGuidedSearchHistory,
+  type GuidedSearchHistoryEntry,
+} from "@/lib/infrastructure/persistence/guided-search-history";
 
 // Guided product search keeps its own session server-side, addressed by these
 // sessionStorage keys (see hooks/product-conversation/use-product-conversation.ts) —
@@ -39,6 +45,17 @@ export function ChatShell() {
   // Bumped on "New chat" to force ProductConversationApp to remount fresh
   // instead of resuming whatever interview was left in sessionStorage.
   const [conversationKey, setConversationKey] = useState(0);
+  const [history, setHistory] = useState<GuidedSearchHistoryEntry[]>([]);
+  // Non-null when the sidebar's history list is being browsed instead of the
+  // live interview — a read-only replay of that search's saved outcome.
+  const [viewingHistoryId, setViewingHistoryId] = useState<string | null>(null);
+
+  const refreshHistory = useCallback(() => {
+    setHistory(listGuidedSearchHistory());
+  }, []);
+  useEffect(() => {
+    refreshHistory();
+  }, [refreshHistory]);
 
   function startNewGuidedChat() {
     try {
@@ -47,17 +64,35 @@ export function ChatShell() {
     } catch {
       /* private mode / quota — the remount below still gives a fresh UI */
     }
+    setViewingHistoryId(null);
     setConversationKey((key) => key + 1);
     setSidebarOpen(false);
   }
+
+  function exitHistoryView() {
+    setViewingHistoryId(null);
+    setConversationKey((key) => key + 1);
+  }
+
+  const viewingEntry = viewingHistoryId ? history.find((entry) => entry.id === viewingHistoryId) ?? null : null;
 
   return (
     <div className="flex h-full min-h-0 flex-1">
       <ChatSidebar
         open={sidebarOpen}
         collapsed={sidebarCollapsed}
+        history={history}
+        activeHistoryId={viewingHistoryId}
         onClose={() => setSidebarOpen(false)}
         onNewChat={startNewGuidedChat}
+        onSelectHistory={(id) => {
+          setViewingHistoryId(id);
+          setSidebarOpen(false);
+        }}
+        onDeleteHistory={(id) => {
+          setHistory(removeGuidedSearchHistory(id));
+          if (viewingHistoryId === id) exitHistoryView();
+        }}
         onSettings={() => setSettingsOpen(true)}
         onProfile={() => setProfileOpen(true)}
       />
@@ -82,10 +117,18 @@ export function ChatShell() {
             {sidebarCollapsed ? <PanelLeft className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
           </button>
           <p className="truncate rounded-lg px-2 py-1 text-sm font-medium text-foreground">
-            Guided product search
+            {viewingEntry ? `Past search: ${viewingEntry.label}` : "Guided product search"}
           </p>
         </header>
-        <ProductConversationApp key={conversationKey} embedded />
+        {viewingEntry ? (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto w-full max-w-2xl px-4 py-4">
+              <ResultsView outcome={viewingEntry.outcome} onModify={exitHistoryView} onRetry={exitHistoryView} />
+            </div>
+          </div>
+        ) : (
+          <ProductConversationApp key={conversationKey} embedded onHistorySaved={refreshHistory} />
+        )}
       </div>
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} hasServerKey={hasServerKey} />
       <ShoppingProfileDialog
