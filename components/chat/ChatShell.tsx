@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { PanelLeft, Terminal } from "lucide-react";
+import { useEffect, useState } from "react";
+import { PanelLeft, PanelLeftClose, Terminal } from "lucide-react";
 import { ChatInput } from "@/components/chat/ChatInput";
 import { ChatMessageList } from "@/components/chat/ChatMessageList";
 import { ChatSidebar } from "@/components/chat/ChatSidebar";
@@ -31,6 +31,21 @@ export function ChatShell() {
   const hasServerKey = useServerLlmKey();
   const trace = useProtocolTrace();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Desktop-only: the sidebar used to be permanently docked there with no way to
+  // hide it (only the mobile drawer had a close control). Persisted so the choice
+  // survives a reload instead of resetting every time.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  useEffect(() => {
+    const stored = window.localStorage.getItem("chat-sidebar-collapsed");
+    if (stored === "true") setSidebarCollapsed(true);
+  }, []);
+  function toggleSidebarCollapsed() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      window.localStorage.setItem("chat-sidebar-collapsed", String(next));
+      return next;
+    });
+  }
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [traceLayout, setTraceLayout] = useState<TraceLayout>("normal");
@@ -53,6 +68,7 @@ export function ChatShell() {
       <ChatSidebar
         store={shop.store}
         open={sidebarOpen}
+        collapsed={sidebarCollapsed}
         onClose={() => setSidebarOpen(false)}
         onNewChat={() => {
           resetThreadUi();
@@ -60,8 +76,8 @@ export function ChatShell() {
           setSidebarOpen(false);
         }}
         onSelect={(id) => {
+          resetThreadUi();
           shop.select(id);
-          compare.reset();
           setSidebarOpen(false);
         }}
         onDelete={(id) => shop.remove(id)}
@@ -78,6 +94,16 @@ export function ChatShell() {
               onClick={() => setSidebarOpen(true)}
             >
               <PanelLeft className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              className="hidden h-9 w-9 items-center justify-center rounded-lg text-foreground/70 hover:bg-muted md:flex"
+              aria-label={sidebarCollapsed ? "Show chat history" : "Hide chat history"}
+              aria-pressed={sidebarCollapsed}
+              title={sidebarCollapsed ? "Show chat history" : "Hide chat history"}
+              onClick={toggleSidebarCollapsed}
+            >
+              {sidebarCollapsed ? <PanelLeft className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
             </button>
             <p className="truncate rounded-lg px-2 py-1 text-sm font-medium text-foreground">
               {shop.persona.name}
@@ -140,8 +166,9 @@ export function ChatShell() {
               if (ok) selection.deselect();
             },
             onCancelCheckout: () => {
-              void checkout.cancel();
-              chat.markCancelled();
+              void checkout.cancel().then((canceled) => {
+                if (canceled) chat.markCancelled();
+              });
             },
             onUpdateCheckoutSession: (sess) => checkout.setSession(sess),
             onToggleCompare: compare.toggle,

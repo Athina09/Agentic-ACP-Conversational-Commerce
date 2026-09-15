@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // Allow both loopback hostnames in dev (localhost ≠ 127.0.0.1 for browsers).
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   experimental: {
@@ -47,7 +48,7 @@ const nextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           // microphone allowed for voice chat input
-          { key: "Permissions-Policy", value: "camera=(), geolocation=()" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=()" },
         ],
       },
     ];

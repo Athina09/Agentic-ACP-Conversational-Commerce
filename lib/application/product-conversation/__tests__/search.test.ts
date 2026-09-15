@@ -54,6 +54,48 @@ beforeEach(() => {
 });
 
 describe("runProductSearch", () => {
+  it("does not blame preferences when live providers are unavailable", async () => {
+    searchMerchantCatalog.mockResolvedValue({ products: [], meta: {
+      merchants: [{ name: "quickcommerce", ok: false, error: "HTTP 402" }],
+    } });
+    const result = await runProductSearch(shoeSession());
+    expect(result.products).toEqual([]);
+    expect(result.relaxSuggestions).toEqual([]);
+    expect(result.diagnostics.providerNotes).toContainEqual({ name: "quickcommerce", reason: "HTTP 402" });
+  });
+
+  it("retrieves laptops with short queries even when every model query is over-specific", async () => {
+    const session = {
+      ...createSession({
+        query: "Suggest a laptop for programming under ₹70,000",
+        country: "IN",
+        currency: "INR",
+        category: "laptop",
+        normalizedProductName: "laptop",
+        attributes: {
+          primaryUsage: "programming", os: "linux", ram: "32gb",
+          budget: { min: 0, max: 70000, currency: "INR" },
+        },
+      }),
+      searchQueries: Array.from({ length: 5 }, (_, i) => `linux programming laptop under 70000 india option ${i}`),
+    };
+    searchMerchantCatalog.mockImplementation(async (constraints) => ({
+      products: constraints.searchQuery === "laptop 32 GB" ? [product({
+        id: "laptop", name: "Laptop 32 GB RAM Linux", category: "electronics",
+        price: 65000, deeplink: "https://shop.example/laptop",
+      })] : [],
+      meta: {},
+    }));
+    const outcome = await runProductSearch(session);
+    expect(outcome.products.map((row) => row.product.id)).toEqual(["laptop"]);
+    expect(outcome.queries).toContain("laptop 32 GB");
+    expect(outcome.queries).toContain("laptop");
+    expect(outcome.queries.length).toBeLessThanOrEqual(5);
+    expect(session.attributes.os).toBe("linux");
+    expect(session.attributes.ram).toBe("32gb");
+    expect(session.attributes.budget).toEqual({ min: 0, max: 70000, currency: "INR" });
+  });
+
   it("scenario 14: groups the same product from two stores into one with multiple offers", async () => {
     searchMerchantCatalog.mockResolvedValue({
       products: [
@@ -104,14 +146,25 @@ describe("runProductSearch", () => {
     expect(passed.preferredMerchant?.toLowerCase()).toBe("pepperfry");
   });
 
-  it("scenario 16: empty results explain which filters to relax", async () => {
+  it("keeps an over-budget match rather than returning an empty page", async () => {
+    // ₹8,000 shoe against a ₹3,000 budget: budget is a ranking preference in
+    // guided search, not a hard gate, so the shopper still sees the option.
     searchMerchantCatalog.mockResolvedValue({
       products: [product({ id: "dear", price: 8000, deeplink: "https://x/dear" })],
       meta: {},
     });
     const outcome = await runProductSearch(shoeSession());
+    expect(outcome.products.map((p) => p.product.id)).toContain("dear");
+  });
+
+  it("scenario 16: a genuinely empty result explains which filters to relax", async () => {
+    searchMerchantCatalog.mockResolvedValue({
+      products: [product({ id: "gone", price: 2200, stock: 0, deeplink: "https://x/gone" })],
+      meta: {},
+    });
+    const outcome = await runProductSearch(shoeSession());
     expect(outcome.products).toHaveLength(0);
-    expect(outcome.relaxSuggestions.join(" ")).toMatch(/budget/i);
+    expect(outcome.relaxSuggestions.length).toBeGreaterThan(0);
   });
 
   it("scenario 13: a query that throws is isolated, others still return", async () => {
@@ -125,7 +178,7 @@ describe("runProductSearch", () => {
     expect(outcome.diagnostics.perQuery.some((q) => q.ok)).toBe(true);
   });
 
-  it("drops items far below a budget *band* but keeps a near-band option when the page is thin", async () => {
+  it("shows out-of-band items too, but ranks the in-band match first", async () => {
     const phoneSession = {
       ...createSession({
         query: "phone",
@@ -149,8 +202,8 @@ describe("runProductSearch", () => {
     const outcome = await runProductSearch(phoneSession);
     const ids = outcome.products.map((p) => p.product.id);
     expect(ids).toContain("inband");
-    expect(ids).not.toContain("case"); // ₹1,500 is < 50% of the ₹15,000 floor
-    expect(outcome.products[0].product.id).toBe("inband"); // in-band ranked first
+    expect(ids).toContain("cheap"); // out-of-band items are no longer hidden
+    expect(outcome.products[0].product.id).toBe("inband"); // in-band still ranked first
   });
 
   it("scenario 17: try-on eligibility is set for fashion results", async () => {

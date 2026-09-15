@@ -38,17 +38,19 @@ export function BudgetTracker({
   const [monthly, setMonthly] = useState("");
   const [weekly, setWeekly] = useState("");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setError(null);
     try {
       const res = await fetch("/api/spend-budget");
-      if (!res.ok) return;
+      if (!res.ok) throw new Error("Could not load your budget. Try again.");
       const data = (await res.json()) as Status;
       setStatus(data);
       setMonthly(data.budget.monthly ? String(data.budget.monthly) : "");
       setWeekly(data.budget.weekly ? String(data.budget.weekly) : "");
     } catch {
-      /* ignore */
+      setError("Could not load your budget. Try again.");
     } finally {
       setLoading(false);
     }
@@ -59,6 +61,12 @@ export function BudgetTracker({
   }, [load, refreshKey]);
 
   const save = async () => {
+    if (saving) return;
+    if ([monthly, weekly].some((value) => value.trim() && (!Number.isFinite(Number(value)) || Number(value) < 0))) {
+      setError("Enter a valid budget of zero or more. Zero removes a limit.");
+      return;
+    }
+    setError(null);
     setSaving(true);
     try {
       const res = await fetch("/api/spend-budget", {
@@ -69,6 +77,7 @@ export function BudgetTracker({
           weekly: Number(weekly) || 0,
         }),
       });
+      if (!res.ok) throw new Error("Could not save your budget. Please try again.");
       if (res.ok) {
         setStatus((await res.json()) as Status);
         setEditing(false);
@@ -79,6 +88,8 @@ export function BudgetTracker({
           /* SSR / no window */
         }
       }
+    } catch {
+      setError("Could not save your budget. Your changes have not been saved.");
     } finally {
       setSaving(false);
     }
@@ -96,6 +107,7 @@ export function BudgetTracker({
 
   return (
     <div className={compact ? "text-xs" : "text-sm"}>
+      {error ? <p role="alert" className="mb-2 text-xs text-destructive">{error} {!status ? <button type="button" onClick={() => void load()} className="underline">Retry</button> : null}</p> : null}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <button
           type="button"

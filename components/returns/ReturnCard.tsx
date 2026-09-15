@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import type { ReturnRequest } from "@/lib/returns/types";
 import { formatINR } from "@/lib/domain/market";
 import { shortProductTitle } from "@/lib/domain/product-title";
@@ -18,12 +17,11 @@ export function ReturnCard({
   onConfirmReturn,
   isConfirming = false,
 }: ReturnCardProps) {
-  const [confirmed, setConfirmed] = useState(request.status === "completed" || request.status === "approved");
+  const confirmed = request.status === "completed" || request.status === "approved";
   const isExchange = request.type === "exchange";
   const isRejected = request.status === "rejected";
 
   function handleConfirm() {
-    setConfirmed(true);
     onConfirmReturn?.(request);
   }
 
@@ -120,6 +118,8 @@ export function ReturnCard({
             <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-600 py-1 bg-emerald-50 rounded-xl">
               <CheckCircle2 className="h-4 w-4" /> Request Confirmed & Submitted
             </div>
+          ) : !onConfirmReturn ? (
+            <p className="text-center text-xs text-muted-foreground">Request saved locally · Awaiting seller confirmation</p>
           ) : (
             <Button
               type="button"

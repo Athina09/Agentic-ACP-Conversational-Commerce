@@ -2,12 +2,6 @@ import type { Product } from "@/lib/domain/product";
 import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/domain/checkout/types";
 import type { BudgetConstraint } from "@/lib/agent/budget-constraint";
 
-export const DEMO_BUYER = {
-  email: "shopper@acpmart.in",
-  first_name: "Chat",
-  last_name: "Shopper",
-} as const;
-
 async function readSession(response: Response): Promise<UcpCheckoutSession> {
   const session = (await response.json()) as UcpCheckoutSession & { ucp?: { status?: string } };
   const fail = session.messages?.find((message) => message.type === "error");
@@ -27,7 +21,6 @@ export async function createCheckoutSession(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       line_items: [{ item: { id: product.id }, quantity }],
-      buyer: DEMO_BUYER,
       products: [product],
       budgetConstraint,
     }),
@@ -50,7 +43,6 @@ export async function createBundleCheckoutSession(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       line_items,
-      buyer: DEMO_BUYER,
       products,
       budgetConstraint,
     }),
@@ -69,5 +61,8 @@ export async function completeCheckoutSession(id: string, payment?: RazorpayPaym
 }
 
 export async function cancelCheckoutSession(id: string) {
-  await fetch(`/api/ucp/checkout-sessions/${id}/cancel`, { method: "POST" });
+  const response = await fetch(`/api/ucp/checkout-sessions/${id}/cancel`, { method: "POST" });
+  const session = await readSession(response);
+  if (session.status !== "canceled") throw new Error("This checkout could not be canceled. It may already be completed.");
+  return session;
 }

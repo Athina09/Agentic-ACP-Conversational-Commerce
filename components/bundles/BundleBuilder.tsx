@@ -96,9 +96,9 @@ export function BundleBuilder() {
 
   useEffect(() => {
     fetch("/api/bundles")
-      .then((r) => r.json())
+      .then((r) => { if (!r.ok) throw new Error("Could not load bundle templates."); return r.json(); })
       .then((d) => setTemplates(d.templates || {}))
-      .catch(() => {});
+      .catch(() => setError("Could not load bundle templates. Refresh the page to try again."));
   }, []);
 
   const loadGrocery = useCallback(async () => {
@@ -124,27 +124,32 @@ export function BundleBuilder() {
 
   const saveGroceryExtras = useCallback(
     async (next: string[]) => {
+      const previous = groceryExtras;
       setGroceryExtras(next);
+      setError(null);
       try {
-        await fetch("/api/bundles/grocery", {
+        const response = await fetch("/api/bundles/grocery", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ extras: next }),
         });
+        if (!response.ok) throw new Error("Could not save grocery extras.");
         void loadGrocery();
       } catch {
-        /* ignore */
+        setGroceryExtras(previous);
+        setError("Could not save grocery extras. Please try again.");
       }
     },
-    [loadGrocery]
+    [loadGrocery, groceryExtras]
   );
 
   const loadSaved = useCallback(async () => {
     try {
       const res = await fetch("/api/bundles/saved");
-      if (res.ok) setSaved((await res.json()).saved ?? []);
+      if (!res.ok) throw new Error("Could not load saved bundles.");
+      setSaved((await res.json()).saved ?? []);
     } catch {
-      /* ignore */
+      setError("Could not load saved bundles. Refresh to try again.");
     }
   }, []);
   useEffect(() => {
@@ -207,9 +212,10 @@ export function BundleBuilder() {
   const removeSaved = useCallback(async (id: string) => {
     try {
       const res = await fetch(`/api/bundles/saved?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      if (res.ok) setSaved((await res.json()).saved ?? []);
+      if (!res.ok) throw new Error("Could not delete saved bundle.");
+      setSaved((await res.json()).saved ?? []);
     } catch {
-      /* ignore */
+      setError("Could not delete saved bundle. Please try again.");
     }
   }, []);
 

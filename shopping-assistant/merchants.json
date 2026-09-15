@@ -23,6 +23,18 @@
       "protocol": "acp",
       "endpoint_url": "",
       "api_key_env": "ACP_MERCHANT_API_KEY"
+    },
+    {
+      "merchant_id": "merchant_scraper_mens_clothing",
+      "protocol": "merchant_scraper",
+      "endpoint_url": "http://127.0.0.1:8002",
+      "api_key_env": ""
+    },
+    {
+      "merchant_id": "merchant_scraper_shoes",
+      "protocol": "merchant_scraper",
+      "endpoint_url": "http://127.0.0.1:8002",
+      "api_key_env": ""
     }
   ]
 }

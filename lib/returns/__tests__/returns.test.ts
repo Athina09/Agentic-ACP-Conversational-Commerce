@@ -88,7 +88,7 @@ describe("Return Eligibility & Process", () => {
     });
 
     expect(result.request).not.toBeNull();
-    expect(result.request?.status).toBe("approved");
+    expect(result.request?.status).toBe("requested");
     expect(result.request?.refundAmount).toBe(2499);
     expect(result.instructions).toContain("refund of ₹2,499");
   });
@@ -146,6 +146,6 @@ describe("Return Eligibility & Process", () => {
     expect(result.request).not.toBeNull();
     expect(result.request?.type).toBe("exchange");
     expect(result.request?.exchangeDetails?.desiredSize).toBe("9");
-    expect(result.instructions).toContain("Size 9 will ship within 2 business days");
+    expect(result.instructions).toContain("Size 9 is saved in this app");
   });
 });

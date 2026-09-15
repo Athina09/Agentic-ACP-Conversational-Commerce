@@ -30,8 +30,12 @@ SESSION_FLAT: dict[str, list[Product]] = {}
 
 async def _search_merchant(merchant: Merchant, query: str, limit: int) -> list[Product]:
     adapter = adapter_for(merchant)
+    # Per-adapter override (e.g. merchant_scraper's real browser navigation needs
+    # far more than the 5s default) instead of raising the shared timeout for
+    # every fast, API-based adapter too.
+    timeout = getattr(adapter, "timeout_s", ADAPTER_TIMEOUT_S)
     try:
-        raw = await asyncio.wait_for(adapter.search(query, limit), timeout=ADAPTER_TIMEOUT_S)
+        raw = await asyncio.wait_for(adapter.search(query, limit), timeout=timeout)
     except TimeoutError:
         logger.warning("merchant timed out id=%s protocol=%s", merchant.merchant_id, merchant.protocol)
         return []

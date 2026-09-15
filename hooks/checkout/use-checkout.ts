@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 import type { Product, SelectedProduct } from "@/lib/domain/product";
 import {
@@ -9,10 +9,9 @@ import {
   createCheckoutSession,
   createBundleCheckoutSession,
 } from "@/lib/infrastructure/http/checkout";
-import { activeThread, patchActiveThread } from "@/lib/infrastructure/persistence/shop-store";
+import { patchThread } from "@/lib/infrastructure/persistence/shop-store";
 import { rememberPurchase } from "@/lib/domain/shopping/profile";
 import { extractBrand } from "@/lib/domain/shopping/search-query";
-import { sessionAmount } from "@/lib/application/protocol/checkout-copy";
 import type { ShopStore } from "@/lib/domain/chat/store";
 import { nextMessageId, withoutPlaceholders } from "@/lib/domain/chat/thread-messages";
 import type { RazorpayPaymentProof, UcpCheckoutSession } from "@/lib/domain/checkout/types";
@@ -26,11 +25,16 @@ type ShopCommit = {
 };
 
 export function useCheckout(shop: ShopCommit) {
+  const operationRef = useRef(0);
+  const busyRef = useRef(false);
   const [session, setSession] = useState<UcpCheckoutSession | null>(null);
   const [loading, setLoading] = useState(false);
   const [paymentRequested, setPaymentRequested] = useState(false);
 
   function clear() {
+    operationRef.current += 1;
+    busyRef.current = false;
+    setLoading(false);
     setSession(null);
     setPaymentRequested(false);
   }
@@ -45,10 +49,15 @@ export function useCheckout(shop: ShopCommit) {
   }
 
   async function startFor(product: Product, quantity = 1, budgetConstraint?: BudgetConstraint) {
+    if (busyRef.current) return null;
+    busyRef.current = true;
+    const operation = ++operationRef.current;
+    const threadId = shop.storeRef.current.activeId;
     setLoading(true);
     setPaymentRequested(false);
     try {
       const next = await createCheckoutSession(product, quantity, budgetConstraint);
+      if (operation !== operationRef.current || shop.storeRef.current.activeId !== threadId) return null;
       setSession(next);
       const copy = checkoutRecapCopy(
         next,
@@ -57,6 +66,7 @@ export function useCheckout(shop: ShopCommit) {
       shop.pushAssistant({ reply: copy.reply, followUps: copy.followUps });
       return next;
     } catch (err: unknown) {
+      if (operation !== operationRef.current || shop.storeRef.current.activeId !== threadId) return null;
       shop.pushAssistant({
         error:
           err instanceof Error
@@ -65,19 +75,25 @@ export function useCheckout(shop: ShopCommit) {
       });
       return null;
     } finally {
-      setLoading(false);
+      if (operation === operationRef.current) { busyRef.current = false; setLoading(false); }
     }
   }
 
   async function startBundleFor(items: { product: Product; quantity?: number }[], budgetConstraint?: BudgetConstraint) {
+    if (busyRef.current) return null;
+    busyRef.current = true;
+    const operation = ++operationRef.current;
+    const threadId = shop.storeRef.current.activeId;
     setLoading(true);
     setPaymentRequested(false);
     try {
       const next = await createBundleCheckoutSession(items, budgetConstraint);
+      if (operation !== operationRef.current || shop.storeRef.current.activeId !== threadId) return null;
       setSession(next);
       const copy = checkoutRecapCopy(next);
       shop.pushAssistant({ reply: copy.reply, followUps: copy.followUps });
     } catch (err: unknown) {
+      if (operation !== operationRef.current || shop.storeRef.current.activeId !== threadId) return null;
       shop.pushAssistant({
         error:
           err instanceof Error
@@ -85,17 +101,21 @@ export function useCheckout(shop: ShopCommit) {
             : "Bundle checkout session could not be created. Retry or try again.",
       });
     } finally {
-      setLoading(false);
+      if (operation === operationRef.current) { busyRef.current = false; setLoading(false); }
     }
   }
 
 
   async function confirm(_selected: SelectedProduct | null, payment?: RazorpayPaymentProof) {
-    if (!session) return false;
+    if (!session || busyRef.current) return false;
+    busyRef.current = true;
+    const operation = ++operationRef.current;
+    const threadId = shop.storeRef.current.activeId;
     setLoading(true);
     try {
       const completed = await completeCheckoutSession(session.id, payment);
       if (completed.status !== "completed") {
+        if (operation !== operationRef.current || shop.storeRef.current.activeId !== threadId) return false;
         const fail = completed.messages.find((message) => message.type === "error");
         shop.pushAssistant({
           error: fail?.content || "Payment did not complete. Retry or try another method.",
@@ -104,11 +124,12 @@ export function useCheckout(shop: ShopCommit) {
         return false;
       }
       const copy = orderPlacedCopy(completed);
-      if (shop.storeRef.current) {
-        const patched = patchActiveThread(shop.storeRef.current, {
+      const originThread = shop.storeRef.current.threads.find((thread) => thread.id === threadId);
+      if (originThread) {
+        const patched = patchThread(shop.storeRef.current, threadId, {
           lastOrder: copy.lastOrder,
           messages: [
-            ...withoutPlaceholders(activeThread(shop.storeRef.current).messages),
+            ...withoutPlaceholders(originThread.messages),
             {
               id: nextMessageId("bot"),
               role: "assistant",
@@ -117,28 +138,19 @@ export function useCheckout(shop: ShopCommit) {
             },
           ],
         });
-        const line = completed.line_items[0];
-        const lineTotal = line?.totals?.find((row) => row.type === "total")?.amount;
-        const price =
-          sessionAmount(completed, "total") ??
-          (typeof lineTotal === "number" ? lineTotal / 100 : 0);
-        shop.commit({
-          ...patched,
-          profile: line
-            ? rememberPurchase(patched.profile, {
-                id: line.item.id,
-                name: line.item.title,
-                price,
-                at: Date.now(),
-                brand: extractBrand(line.item.title),
-              })
-            : patched.profile,
-        });
+        const profile = completed.line_items.reduce((memory, line) => rememberPurchase(memory, {
+          id: line.item.id,
+          name: line.item.title,
+          price: (line.totals.find((row) => row.type === "total")?.amount ?? line.item.price * line.quantity) / 100,
+          at: Date.now(),
+          brand: extractBrand(line.item.title),
+        }), patched.profile);
+        shop.commit({ ...patched, profile });
       }
-      setSession(null);
-      setPaymentRequested(false);
+      if (operation === operationRef.current) { setSession(null); setPaymentRequested(false); }
       return true;
     } catch (err: unknown) {
+      if (operation !== operationRef.current || shop.storeRef.current.activeId !== threadId) return false;
       shop.pushAssistant({
         error:
           err instanceof Error
@@ -147,21 +159,22 @@ export function useCheckout(shop: ShopCommit) {
       });
       return false;
     } finally {
-      setLoading(false);
+      if (operation === operationRef.current) { busyRef.current = false; setLoading(false); }
     }
   }
 
   async function cancel() {
-    if (!session) return;
+    if (!session) return false;
     try {
       await cancelCheckoutSession(session.id);
+      setSession(null);
+      setPaymentRequested(false);
+      return true;
     } catch {
       shop.pushAssistant({
         error: "Cancel request did not go through. You can still pick another item.",
       });
-    } finally {
-      setSession(null);
-      setPaymentRequested(false);
+      return false;
     }
   }
 

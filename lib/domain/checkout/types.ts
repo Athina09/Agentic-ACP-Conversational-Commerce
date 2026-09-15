@@ -95,4 +95,5 @@ export type StoredCheckout = {
   budgetConstraint?: BudgetConstraint;
   /** Epoch ms the checkout was completed. Set once, when status flips to "completed". */
   completedAt?: number;
+  fulfillment?: { shippedAt?: number; deliveredAt?: number; estimatedDeliveryAt?: number };
 };

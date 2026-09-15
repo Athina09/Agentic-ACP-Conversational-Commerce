@@ -382,7 +382,9 @@ function hasRefinableContent(text: string): boolean {
 
 /** Drop a single named store so a widened search spans every source again. */
 function withoutStore(attributes: Record<string, unknown>): Record<string, unknown> {
-  const { store: _store, retailer: _retailer, ...rest } = attributes;
+  const rest = { ...attributes };
+  delete rest.store;
+  delete rest.retailer;
   return rest;
 }
 

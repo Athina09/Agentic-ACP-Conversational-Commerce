@@ -48,8 +48,17 @@ services/tryon/.venv/
 services/tryon/data/
 services/tryon/**/__pycache__/
 
+# Merchant scraper (Playwright + JSON-LD)
+services/merchant-scraper/.venv/
+services/merchant-scraper/**/__pycache__/
+
 # Claude Code local settings
 .claude/
 
 # Separate scaffold project (has its own node_modules / .next / env)
 acp-shopping-agent/
+
+# Isolated local production verification
+.next-preview/
+
+.next-functional/

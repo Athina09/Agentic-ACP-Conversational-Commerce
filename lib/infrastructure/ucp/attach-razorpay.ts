@@ -1,5 +1,5 @@
 import { getProductById } from "@/lib/infrastructure/persistence/catalog";
-import { DEFAULT_SHIPPING_ADDRESS, STORE_NAME } from "@/lib/domain/market";
+import { STORE_NAME } from "@/lib/domain/market";
 import { createRazorpayOrder, razorpayConfigured, razorpayPublicKeyId } from "@/lib/infrastructure/payments/razorpay";
 import type { UcpBuyer, UcpCheckoutSession } from "@/lib/domain/checkout/types";
 
@@ -23,7 +23,7 @@ export async function attachRazorpayOrder(
         ucp_session_id: session.id,
         merchant,
         product: title.slice(0, 120),
-        shipping_address: DEFAULT_SHIPPING_ADDRESS,
+        shipping_address: [session.shipping?.address, session.shipping?.city, session.shipping?.postal_code].filter(Boolean).join(", "),
       },
     });
     const keyId = razorpayPublicKeyId();
@@ -42,15 +42,14 @@ export async function attachRazorpayOrder(
           product: title.slice(0, 120),
           source: listedProduct?.source || "acp",
           store: STORE_NAME,
-          shipping_address: DEFAULT_SHIPPING_ADDRESS,
+          shipping_address: [session.shipping?.address, session.shipping?.city, session.shipping?.postal_code].filter(Boolean).join(", "),
         },
         prefill: {
           name:
             [buyer?.first_name, buyer?.last_name].filter(Boolean).join(" ") ||
             buyer?.full_name ||
-            "Chat Shopper",
-          email: buyer?.email || "shopper@acpmart.in",
-          contact: "9999999999",
+            "",
+          email: buyer?.email,
         },
       };
     }

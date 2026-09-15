@@ -40,6 +40,19 @@ vi.mock("@/lib/application/shopping/discovery/providers/websearch", () => ({
   },
 }));
 
+// scrapeProvider hits real merchant sites (direct fetch + Shopify collection scraping) —
+// never let it make live network calls from a unit test; these tests only care about
+// how searchMerchantCatalog blends quickcommerce/websearch/local, not scrape's own logic
+// (which has its own coverage in scrape.test.ts).
+vi.mock("@/lib/application/shopping/discovery/providers/scrape", () => ({
+  scrapeProvider: {
+    id: "scrape",
+    timeoutMs: 10_000,
+    enabled: () => false,
+    search: vi.fn().mockResolvedValue([]),
+  },
+}));
+
 import { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog";
 import { cacheClear } from "@/lib/application/shopping/discovery/cache";
 import {

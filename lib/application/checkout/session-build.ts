@@ -62,8 +62,7 @@ export function decorateSession(
     return sum + (total?.amount ?? 0);
   }, 0);
   const freeDeliveryMin = rupeesToMinor(FREE_DELIVERY_MIN_RUPEES);
-  const isFreeShipping = shippingInfo?.name?.toLowerCase().includes("free");
-  const shipping = isFreeShipping ? 0 : subtotal >= freeDeliveryMin ? 0 : rupeesToMinor(STANDARD_SHIPPING_RUPEES);
+  const shipping = subtotal >= freeDeliveryMin ? 0 : rupeesToMinor(STANDARD_SHIPPING_RUPEES);
 
   const nextMessages = [...messages];
   if (!buyer?.email) {

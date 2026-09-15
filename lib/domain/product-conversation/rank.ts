@@ -1,8 +1,10 @@
 /**
  * Preference-aware filtering + ranking for conversational search results.
  *
- * Hard filters remove products that can't satisfy a stated compatibility
- * requirement (size, storage, dimensions, budget ceiling, out of stock).
+ * Hard filters remove only products that can't satisfy a stated compatibility
+ * requirement (size, storage, dimensions) or are out of stock. Budget is NOT a
+ * hard filter — a stated ceiling/floor only steers the price/value score, so
+ * over- and under-budget options still appear (lower down the page).
  * Surviving products are scored on a weighted blend:
  *
  *   30% preference match · 20% merchant trust · 15% rating quality
@@ -71,28 +73,21 @@ export function applyHardFilters(
   products: NormalizedProduct[],
   session: ProductSearchSession
 ): FilterResult {
-  const b = budget(session);
-  const ceiling = b && b.max > 0 && b.max < Number.MAX_SAFE_INTEGER ? b.max : undefined;
-  // A lower bound only bites as a hard filter inside a real *band* (min AND max).
-  // "Above ₹60,000" on its own is an aspiration, not a reason to hide a great
-  // ₹58,000 phone — the ranker's price/value score handles it instead.
-  const floor = b && b.min > 0 && ceiling !== undefined ? b.min : undefined;
+  // Budget is a *ranking* preference here, not a hard gate. A stated budget
+  // (ceiling or floor) never removes a product from guided search — the shopper
+  // asked to see what's out there for the thing they described, so over- and
+  // under-budget options still surface; `priceValueScore` pushes them down the
+  // page and the result card flags where they land relative to the budget.
   const wantSize = text(session.attributes.size);
   const wantStorage = text(session.attributes.storage);
   const wantDimensions = text(session.attributes.dimensions);
 
   const kept: NormalizedProduct[] = [];
-  const belowBand: NormalizedProduct[] = [];
   const removed: { product: NormalizedProduct; reason: string }[] = [];
 
   for (const product of products) {
     if (product.inStock === false) {
       removed.push({ product, reason: "out of stock" });
-      continue;
-    }
-    // Hard filter on the *ceiling* (spec: "Maximum budget").
-    if (ceiling && product.price > ceiling * 1.05) {
-      removed.push({ product, reason: `over budget (${product.currency} ${Math.round(product.price)})` });
       continue;
     }
     const hay = `${product.title} ${JSON.stringify(product.attributes)}`.toLowerCase();
@@ -119,29 +114,7 @@ export function applyHardFilters(
     if (wantDimensions && /\bfits|small|compact\b/.test(wantDimensions)) {
       // soft — never hard-drop on fuzzy dimensions
     }
-    // Budget *band* lower bound. Three tiers:
-    //  - >= floor           : in band, always kept
-    //  - floor*0.5 .. floor : "near your range", kept only to backfill a thin page
-    //  - < floor*0.5        : clearly not what they asked — always removed
-    if (floor && product.price < floor) {
-      if (product.price < floor * 0.5) {
-        removed.push({ product, reason: `below the ₹${floor} budget floor (₹${Math.round(product.price)})` });
-      } else {
-        belowBand.push(product);
-      }
-      continue;
-    }
     kept.push(product);
-  }
-
-  if (belowBand.length > 0) {
-    belowBand.sort((a, b2) => b2.price - a.price); // closest-to-band first
-    // Only borrow near-band items when the in-band page is genuinely thin.
-    const backfill = kept.length >= 4 ? 0 : Math.max(0, 6 - kept.length);
-    kept.push(...belowBand.slice(0, backfill));
-    for (const product of belowBand.slice(backfill)) {
-      removed.push({ product, reason: "below the stated budget band" });
-    }
   }
 
   return { kept, removed };

@@ -1,0 +1,29 @@
+# Render Blueprint — deploys the two Python services that can't run on Vercel
+# serverless (Playwright/Chromium and OpenCV both need a persistent process).
+# In the Render dashboard: New + -> Blueprint -> pick this repo -> it reads this file.
+# After both are live, copy their https://*.onrender.com URLs into the main app's
+# SKIN_SCAN_URL / MERCHANT_SCRAPER_URL env vars (on Vercel or wherever it runs).
+services:
+  - type: web
+    name: acp-skin-scan
+    runtime: docker
+    dockerfilePath: ./services/skin-scan/Dockerfile
+    dockerContext: ./services/skin-scan
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+
+  # Playwright/Chromium needs real memory to launch reliably — the free tier's
+  # 512MB is tight for a headless browser under any concurrent load. Start on
+  # free to verify it deploys, then bump the plan if you see OOM restarts.
+  - type: web
+    name: acp-merchant-scraper
+    runtime: docker
+    dockerfilePath: ./services/merchant-scraper/Dockerfile
+    dockerContext: ./services/merchant-scraper
+    plan: free
+    healthCheckPath: /health

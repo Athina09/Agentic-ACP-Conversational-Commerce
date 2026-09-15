@@ -17,8 +17,8 @@ export function buildLineItems(inputs: UcpLineItemInput[]): {
   const messages: UcpMessage[] = [];
 
   inputs.forEach((input, index) => {
-    const productId = input.item?.id;
-    const quantity = Number(input.quantity);
+    const productId = input?.item?.id;
+    const quantity = Number(input?.quantity);
 
     if (!productId || !Number.isInteger(quantity) || quantity < 1) {
       messages.push({

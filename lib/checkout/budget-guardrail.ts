@@ -38,24 +38,10 @@ export function checkBudgetCompliance(
   const withinBudget = total <= maxAllowed;
   const overage = withinBudget ? 0 : Math.round((total - maxAllowed) * 100) / 100;
 
-  let qualifiedShippingOption: ShippingResolutionOption | undefined;
+  const qualifiedShippingOption: ShippingResolutionOption | undefined = undefined;
   const resolutionActions: BudgetCheckResult["resolutionActions"] = [];
 
   if (!withinBudget) {
-    // Check if waiving or changing shipping brings total back within budget
-    if (subtotal <= maxAllowed && shipping > 0) {
-      qualifiedShippingOption = {
-        id: "free_shipping",
-        name: "Standard Free Shipping",
-        shippingAmount: 0,
-        totalWithOption: subtotal,
-      };
-      resolutionActions.push({
-        type: "switch_shipping",
-        label: "Switch to Free Shipping",
-      });
-    }
-
     resolutionActions.push({
       type: "view_candidates",
       label: "See other options",

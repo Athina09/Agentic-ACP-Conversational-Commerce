@@ -18,7 +18,7 @@ export function GuidedCheckoutDialog({ checkout }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(next) => (!next ? close() : undefined)}>
-      <DialogContent className="max-w-md gap-0 p-0 sm:rounded-2xl overflow-hidden">
+      <DialogContent className="max-w-md gap-0 p-0 sm:rounded-2xl max-h-[90dvh] overflow-y-auto">
         {stage === "loading" ? (
           <div className="flex flex-col items-center gap-3 p-10 text-sm text-muted-foreground">
             <Loader2 className="h-6 w-6 animate-spin" />

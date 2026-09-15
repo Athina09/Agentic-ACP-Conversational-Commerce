@@ -21,7 +21,7 @@ export type Product = {
   cod: boolean;
   ships_from: string;
   variants: ProductVariant[];
-  source?: "local" | "dummyjson" | "ucp" | "amazon" | "bigcommerce" | "quickcommerce" | "websearch";
+  source?: "local" | "dummyjson" | "ucp" | "amazon" | "bigcommerce" | "quickcommerce" | "websearch" | "scrape";
   merchant?: string;
   brand?: string;
   /** Direct store listing URL when available (Quick Commerce deeplink). */

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const { products, meta } = await searchMerchantCatalog({
     rawUtterance: "popular india fashion",

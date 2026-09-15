@@ -2,6 +2,7 @@
 
 import { Boxes, Package, PanelLeft, Settings, Shirt, Sparkles, SquarePen, Trash2, UserRound, Wallet } from "lucide-react";
 import Link from "next/link";
+import { cn } from "@/lib/utils";
 import { PERSONALITIES, personalityById } from "@/lib/domain/chat/personalities";
 import { isSeedId } from "@/lib/infrastructure/persistence/seed-chats";
 import { isEmptyThread, type ShopStore, type ShopThread } from "@/lib/domain/chat/store";
@@ -9,6 +10,8 @@ import { isEmptyThread, type ShopStore, type ShopThread } from "@/lib/domain/cha
 type ChatSidebarProps = {
   store: ShopStore;
   open: boolean;
+  /** Desktop-only hide, independent of `open` (which is the mobile drawer). */
+  collapsed?: boolean;
   onClose: () => void;
   onNewChat: () => void;
   onSelect: (id: string) => void;
@@ -50,7 +53,7 @@ function ChatRow({
       </button>
       <button
         type="button"
-        className="mr-1 hidden h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 hover:text-foreground group-hover:flex"
+        className="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-black/5 hover:text-foreground md:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100"
         aria-label={`Delete ${thread.title}`}
         title={isSeedId(thread.id) ? persona.short : "Delete chat"}
         onClick={(event) => {
@@ -97,6 +100,7 @@ function Section({
 export function ChatSidebar({
   store,
   open,
+  collapsed = false,
   onClose,
   onNewChat,
   onSelect,
@@ -123,9 +127,12 @@ export function ChatSidebar({
         />
       ) : null}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex h-full w-[260px] flex-col bg-[#f9f9f9] transition-transform md:static md:z-0 md:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full"
-        }`}
+        className={cn(
+          "fixed inset-y-0 left-0 z-40 flex h-full w-[260px] flex-col overflow-hidden bg-[#f9f9f9] transition-[transform,width] duration-200",
+          "md:static md:z-0 md:translate-x-0",
+          open ? "translate-x-0" : "-translate-x-full",
+          collapsed ? "md:w-0" : "md:w-[260px]"
+        )}
       >
         <div className="flex items-center gap-1 p-2">
           <button

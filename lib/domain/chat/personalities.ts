@@ -29,10 +29,10 @@ export const PERSONALITIES: Personality[] = [
     canShop: true,
     alwaysShop: false,
     starters: [
-      "What should I buy this week?",
-      "Remind me what I was shopping for",
-      "Compare what actually suits me",
-      "Same as last time for milk",
+      "Find everyday shoes under ₹3,000",
+      "Help me choose a birthday gift under ₹1,500",
+      "Compare wireless headphones under ₹3,000",
+      "Find Amul full cream milk",
     ],
     system: `You are Ava, a ChatGPT-style personal shopper inside ACP for a shopper in India.
 

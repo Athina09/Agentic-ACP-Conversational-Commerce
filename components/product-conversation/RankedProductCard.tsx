@@ -50,6 +50,7 @@ export function RankedProductCard({
 }: RankedProductCardProps) {
   const router = useRouter();
   const { product } = ranked;
+  const isScrapeSource = product.source === "scrape";
   const [imgSrc, setImgSrc] = useState(product.imageUrl || "/product-fallback.svg");
   const off =
     product.originalPrice && product.originalPrice > product.price
@@ -179,73 +180,81 @@ export function RankedProductCard({
           </p>
         ) : null}
 
-        <div className="mt-auto space-y-1.5 pt-1">
-          {onOpen ? (
+        <div className="mt-auto flex flex-col gap-1.5 pt-1">
+          {/* Single, unambiguous primary action: decide (or, for a direct merchant
+              listing with no checkout integration, go buy it there — never both,
+              since that used to render two buttons that opened the same URL). */}
+          {onChoose ? (
             <Button
               type="button"
-              size="sm"
-              className="h-8 w-full gap-1.5 text-xs font-medium"
-              onClick={onOpen}
-              title="Open product details"
+              className={cn(
+                "h-9 w-full gap-1.5 rounded-lg text-[13px] font-semibold shadow-sm transition-transform active:scale-[0.98]",
+                isChosen && "bg-emerald-600 text-white hover:bg-emerald-600/90"
+              )}
+              onClick={onChoose}
+              title={isScrapeSource ? "Open merchant product page" : isChosen ? "Already chosen" : "Choose this product"}
             >
-              <Eye className="h-3.5 w-3.5" />
-              Open
+              {isScrapeSource ? (
+                <ExternalLink className="h-4 w-4" />
+              ) : (
+                <Check className="h-4 w-4" />
+              )}
+              {isScrapeSource ? `View at ${product.merchant}` : isChosen ? "Chosen" : "Choose this"}
             </Button>
           ) : null}
-          {product.productUrl ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-8 w-full gap-1.5 text-xs"
-              onClick={() => window.open(product.productUrl, "_blank", "noopener,noreferrer")}
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              View on {product.merchant}
-            </Button>
-          ) : null}
-          {ranked.tryOnEligible ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-8 w-full gap-1.5 text-xs"
-              onClick={tryOn}
-            >
-              <Shirt className="h-3.5 w-3.5" />
-              Virtual Try-On
-            </Button>
-          ) : null}
-          {onToggleCompare || onChoose ? (
-            <div className="grid grid-cols-2 gap-1.5">
-              {onToggleCompare ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={isCompared ? "secondary" : "outline"}
-                  className="h-7 gap-1 rounded-full px-2 text-[11px]"
-                  onClick={onToggleCompare}
-                  title={isCompared ? "Remove from compare" : "Add to compare"}
-                >
-                  <Scale className="h-3 w-3 shrink-0" />
-                  {isCompared ? "Comparing" : "Compare"}
-                </Button>
-              ) : null}
-              {onChoose ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={isChosen ? "secondary" : "outline"}
-                  className="h-7 gap-1 rounded-full px-2 text-[11px]"
-                  onClick={onChoose}
-                  title="Choose this product"
-                >
-                  <Check className="h-3 w-3 shrink-0" />
-                  {isChosen ? "Chosen" : "Choose"}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
+
+          {/* Secondary actions: compact, same size and radius so the row reads as
+              one group rather than a stack of differently-styled buttons. */}
+          <div className="flex items-center gap-1.5">
+            {onOpen ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-8 shrink-0 rounded-lg"
+                onClick={onOpen}
+                title="Open product details"
+              >
+                <Eye className="h-4 w-4" />
+              </Button>
+            ) : null}
+            {!isScrapeSource && product.productUrl ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-8 shrink-0 rounded-lg"
+                onClick={() => window.open(product.productUrl, "_blank", "noopener,noreferrer")}
+                title={`View on ${product.merchant}`}
+              >
+                <ExternalLink className="h-4 w-4" />
+              </Button>
+            ) : null}
+            {ranked.tryOnEligible ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-8 shrink-0 rounded-lg"
+                onClick={tryOn}
+                title="Virtual Try-On"
+              >
+                <Shirt className="h-4 w-4" />
+              </Button>
+            ) : null}
+            {onToggleCompare ? (
+              <Button
+                type="button"
+                variant={isCompared ? "secondary" : "outline"}
+                className="h-8 flex-1 gap-1.5 rounded-lg text-xs"
+                onClick={onToggleCompare}
+                title={isCompared ? "Remove from compare" : "Add to compare"}
+              >
+                <Scale className="h-3.5 w-3.5 shrink-0" />
+                {isCompared ? "Comparing" : "Compare"}
+              </Button>
+            ) : null}
+          </div>
         </div>
       </CardContent>
     </Card>

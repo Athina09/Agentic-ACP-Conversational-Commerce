@@ -174,6 +174,18 @@ export function buildSearchQueries(session: ProductSearchSession): string[] {
   return out;
 }
 
+/** Short retrieval queries; the full interview stays on the session for ranking. */
+export function buildCatalogQueries(session: ProductSearchSession): string[] {
+  const head = headPhrase(session);
+  const brand = asText(session.attributes.preferredBrand) || asText(session.attributes.brand);
+  const ram = asText(session.attributes.ram).replace(/(\d+)\s*gb\b/i, "$1 GB");
+  const spec = session.category === "laptop" ? ram : "";
+  return Array.from(new Set([
+    tidy([brand, head, spec]),
+    tidy([brand, head]),
+  ])).filter(Boolean);
+}
+
 function synonymQuery(
   session: ProductSearchSession,
   head: string,

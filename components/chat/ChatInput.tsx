@@ -33,6 +33,7 @@ export function ChatInput({
 }: ChatInputProps) {
   const [value, setValue] = useState("");
   const [listening, setListening] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -56,7 +57,7 @@ export function ChatInput({
 
   function submit() {
     const utterance = value.trim();
-    if (!utterance) return;
+    if (!utterance || disabled) return;
     if (listening && recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -89,7 +90,11 @@ export function ChatInput({
           (window as Window & { webkitSpeechRecognition?: new () => SpeechRecognitionInstance })
             .webkitSpeechRecognition
         : undefined;
-    if (!SpeechRecognition) return;
+    setVoiceError("");
+    if (!SpeechRecognition) {
+      setVoiceError("Voice input is unavailable in this browser. You can type your request below.");
+      return;
+    }
     if (listening) {
       try {
         recognitionRef.current?.stop();
@@ -112,11 +117,14 @@ export function ChatInput({
         .join(" ")
         .trim();
       if (transcript) {
-        setValue("");
-        onSend(transcript);
+        setValue(transcript);
+        areaRef.current?.focus();
       }
     };
-    recognition.onerror = () => setListening(false);
+    recognition.onerror = (event) => {
+      setListening(false);
+      setVoiceError(event.error === "not-allowed" ? "Microphone access was denied. Allow it in your browser settings or type your request." : "Could not hear you. Please try again or type your request.");
+    };
     recognition.onend = () => setListening(false);
     recognitionRef.current = recognition;
     try {
@@ -130,9 +138,10 @@ export function ChatInput({
   return (
     <form
       onSubmit={handleSubmit}
-      className="relative z-20 mx-auto w-full max-w-3xl shrink-0 bg-white px-4 pb-3 pt-1"
+      className="chat-composer relative z-20 mx-auto w-full max-w-3xl shrink-0 bg-white px-4 pb-3 pt-1"
     >
       <div className="pointer-events-none absolute inset-x-4 -top-8 h-8 bg-gradient-to-t from-white to-transparent" />
+      {voiceError ? <p role="status" className="mb-2 px-2 text-xs text-muted-foreground">{voiceError}</p> : null}
       <div className="flex items-end gap-1 rounded-[28px] bg-[#f4f4f4] px-2 py-2">
         <Button
           type="button"
@@ -158,7 +167,7 @@ export function ChatInput({
             event.target.style.height = `${event.target.scrollHeight}px`;
           }}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
               submit();
             }
@@ -195,6 +204,7 @@ export function ChatInput({
           </Button>
         )}
       </div>
+      <p className="mt-2 text-center text-[11px] text-muted-foreground">Check price and availability with the seller before buying.</p>
     </form>
   );
 }
