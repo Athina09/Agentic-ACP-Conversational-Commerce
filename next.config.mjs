@@ -1,6 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: "standalone",
+  // Only for the self-hosted Docker image (see Dockerfile, which sets this) — a
+  // standalone server.js is fundamentally incompatible with Vercel's per-route
+  // serverless functions (it produced a build where every route 404'd, this one
+  // included, since Vercel never got its expected function bundle per route).
+  output: process.env.DOCKER_BUILD === "true" ? "standalone" : undefined,
   distDir: process.env.NEXT_DIST_DIR || ".next",
   // Allow both loopback hostnames in dev (localhost ≠ 127.0.0.1 for browsers).
   allowedDevOrigins: ["127.0.0.1", "localhost"],

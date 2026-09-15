@@ -62,3 +62,4 @@ acp-shopping-agent/
 .next-preview/
 
 .next-functional/
+.env*
