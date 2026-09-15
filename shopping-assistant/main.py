@@ -16,8 +16,16 @@ from bundle_builder import (
     build_bundle,
     build_emergency_bundle,
 )
-from bundle_models import Bundle, BundleBuildRequest, EmergencyBundleRequest
-from bundle_templates import get_templates, list_bundle_types
+from bundle_intent import detect_bundle_intent
+from bundle_models import (
+    Bundle,
+    BundleBuildRequest,
+    BuildFromAnswersRequest,
+    EmergencyBundleRequest,
+    SearchRequest,
+)
+from bundle_templates import get_templates, is_supported, list_bundle_types
+from guided_bundle import build_bundle_from_answers, get_guided_questions
 from discovery_service import flatten_groups, remember_groups, universal_search_grouped
 from gemini_agent import handle_chat
 from razorpay_webhook import (
@@ -169,6 +177,61 @@ async def build_emergency_bundle_endpoint(body: EmergencyBundleRequest) -> Bundl
         raise HTTPException(status_code=400, detail="need is required")
     bundle = await build_emergency_bundle(need, body.budget)
     return add_delivery_summary(bundle)
+
+
+@app.get("/bundles/guided-questions")
+def guided_questions_endpoint(bundle_type: str = Query(..., min_length=1)) -> dict:
+    """The 2-3 clarifying questions to ask before building this bundle."""
+    key = bundle_type.strip().lower()
+    if not is_supported(key):
+        raise HTTPException(
+            status_code=422,
+            detail=f"unknown bundle type {bundle_type!r}; supported: {', '.join(list_bundle_types())}",
+        )
+    return {"bundle_type": key, "questions": get_guided_questions(key)}
+
+
+@app.post("/bundles/build-from-answers", response_model=Bundle)
+async def build_from_answers_endpoint(body: BuildFromAnswersRequest) -> Bundle:
+    try:
+        bundle = await build_bundle_from_answers(body.bundle_type, body.answers)
+    except UnsupportedBundleType as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return add_delivery_summary(bundle)
+
+
+@app.post("/search")
+async def search_endpoint(body: SearchRequest) -> dict:
+    """
+    One search box. If the query reads like a set ("wedding shopping", "college
+    essentials", "going on a trip") return a *dismissible* bundle suggestion
+    alongside the original query; otherwise a normal product list. A bundle
+    never silently replaces the plain search.
+    """
+    query = body.query.strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="query is required")
+
+    bundle_type = detect_bundle_intent(query)
+    if bundle_type:
+        preview = add_delivery_summary(await build_bundle(bundle_type, body.budget))
+        return {
+            "type": "bundle_suggestion",
+            "bundle_type": bundle_type,
+            "preview": preview.model_dump(),
+            "original_query": query,
+            "message": (
+                f"Looks like you're shopping for a {bundle_type} set — want the full "
+                f"bundle, or just search “{query}” as one item?"
+            ),
+        }
+
+    groups = await universal_search_grouped(query, 12)
+    return {
+        "type": "product_list",
+        "original_query": query,
+        "results": [p.model_dump() for p in flatten_groups(groups)],
+    }
 
 
 @app.post("/budget/optimize-basket")

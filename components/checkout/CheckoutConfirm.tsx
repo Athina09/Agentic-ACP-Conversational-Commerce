@@ -67,6 +67,42 @@ export function CheckoutConfirm({
   const [openingPay, setOpeningPay] = React.useState(false);
   const [switchingShipping, setSwitchingShipping] = React.useState(false);
 
+  const [buyerName, setBuyerName] = React.useState("");
+  const [email, setEmail] = React.useState("");
+  const [address, setAddress] = React.useState("");
+  const [city, setCity] = React.useState("");
+  const [pin, setPin] = React.useState("");
+  const [savingDetails, setSavingDetails] = React.useState(false);
+  const [editingDetails, setEditingDetails] = React.useState(false);
+  React.useEffect(() => {
+    setBuyerName(session?.buyer?.full_name || [session?.buyer?.first_name, session?.buyer?.last_name].filter(Boolean).join(" "));
+    setEmail(session?.buyer?.email || "");
+    setAddress(session?.shipping?.address || "");
+    setCity(session?.shipping?.city || "");
+    setPin(session?.shipping?.postal_code || "");
+  }, [session?.id, session?.buyer?.email, session?.buyer?.first_name, session?.buyer?.full_name, session?.buyer?.last_name, session?.shipping?.address, session?.shipping?.city, session?.shipping?.postal_code]);
+  const detailsSaved = Boolean(session?.buyer?.email && session?.shipping?.address && session?.shipping?.postal_code);
+
+  async function saveDetails(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session || savingDetails) return;
+    setSavingDetails(true);
+    setPayError(null);
+    try {
+      const response = await fetch(`/api/ucp/checkout-sessions/${session.id}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ buyer: { full_name: buyerName.trim(), email: email.trim() }, shipping: { name: buyerName.trim(), address: address.trim(), city: city.trim(), postal_code: pin.trim(), country: "IN" } }),
+      });
+      const updated = await response.json();
+      if (!response.ok) throw new Error(updated.messages?.[0]?.content || "Could not save delivery details.");
+      onUpdateSession?.(updated);
+      setEditingDetails(false);
+      if (!updated.razorpay) setPayError("Your details are saved. Payment is currently unavailable; please try again later.");
+    } catch (error) {
+      setPayError(error instanceof Error ? error.message : "Could not save delivery details. Try again.");
+    } finally { setSavingDetails(false); }
+  }
+
   const budgetCheck = session?.budgetCheck;
   const isOverBudget = budgetCheck ? !budgetCheck.withinBudget : false;
 
@@ -91,7 +127,7 @@ export function CheckoutConfirm({
   const variantText = selectedVariant || product?.selectedVariant;
   const eta = (deliveryEstimate || "").replace(/^get it in\s+/i, "").trim() || "3–5 days";
 
-  const busy = isSubmitting || openingPay || switchingShipping;
+  const busy = isSubmitting || openingPay || switchingShipping || savingDetails;
   const payStartedFor = React.useRef<string | null>(null);
 
   async function handleSwitchShipping() {
@@ -111,6 +147,7 @@ export function CheckoutConfirm({
       if (res.ok) {
         const updated = await res.json();
         onUpdateSession?.(updated);
+      setEditingDetails(false);
       }
     } catch (e) {
       console.error("Failed to switch shipping option", e);
@@ -120,7 +157,8 @@ export function CheckoutConfirm({
   }
 
   async function handlePay() {
-    if (isOverBudget) return;
+    if (isOverBudget || busy) return;
+    if (!detailsSaved || editingDetails) { setPayError("Save your contact and delivery details before payment."); onPaymentPromptHandled?.(); return; }
     setPayError(null);
     if (grandTotal == null) {
       setPayError("I'm checking the total with the merchant — I won't guess a number.");
@@ -129,7 +167,7 @@ export function CheckoutConfirm({
     }
     const razorpay = session?.razorpay;
     if (!razorpay) {
-      await onConfirm?.();
+      setPayError("Payment is currently unavailable. No order has been placed.");
       onPaymentPromptHandled?.();
       return;
     }
@@ -293,7 +331,7 @@ export function CheckoutConfirm({
         <div className="space-y-1.5 text-xs text-muted-foreground">
           <p className="flex items-start gap-1.5">
             <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span className="text-foreground">{DEFAULT_DELIVERY_ADDRESS}</span>
+            <span className="text-foreground">{session?.shipping?.address ? [session.shipping.address, session.shipping.city, session.shipping.postal_code].filter(Boolean).join(", ") : "Add your delivery address below"}</span>
           </p>
           <p className="flex items-center gap-1.5">
             <Truck className="h-3.5 w-3.5 shrink-0" />
@@ -301,9 +339,22 @@ export function CheckoutConfirm({
           </p>
         </div>
 
-        {session && !session.razorpay ? (
+        {session && (!detailsSaved || editingDetails) ? (
+          <form onSubmit={saveDetails} className="space-y-2 rounded-xl border border-border p-3">
+            <p className="text-xs font-medium">Contact &amp; delivery details</p>
+            <label className="block text-xs">Full name<input required autoComplete="name" value={buyerName} onChange={(event) => setBuyerName(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
+            <label className="block text-xs">Email<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
+            <label className="block text-xs">Street address<input required autoComplete="street-address" value={address} onChange={(event) => setAddress(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-xs">City<input required autoComplete="address-level2" value={city} onChange={(event) => setCity(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
+              <label className="text-xs">PIN code<input required pattern="[1-9][0-9]{5}" inputMode="numeric" maxLength={6} autoComplete="postal-code" value={pin} onChange={(event) => setPin(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
+            </div>
+            <Button type="submit" size="sm" disabled={busy}>{savingDetails ? "Saving…" : "Save delivery details"}</Button>
+          </form>
+        ) : session && onUpdateSession ? <button type="button" className="text-xs underline" disabled={busy} onClick={() => setEditingDetails(true)}>Edit delivery details</button> : null}
+        {session && detailsSaved && !session.razorpay ? (
           <p className="text-[11px] leading-snug text-amber-800">
-            Payment is not configured. Add Razorpay keys in <code>.env.local</code>, then restart the server.
+            Checkout is currently unavailable. Please try again later.
           </p>
         ) : null}
         {payError ? (
@@ -355,7 +406,7 @@ export function CheckoutConfirm({
               size="lg"
               className="h-10 flex-[2] bg-black text-sm font-medium text-white hover:bg-black/85"
               onClick={() => void handlePay()}
-              disabled={busy}
+              disabled={busy || editingDetails || !detailsSaved || !session?.razorpay}
             >
               <Lock className="h-3.5 w-3.5" />
               {isSubmitting

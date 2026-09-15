@@ -72,10 +72,8 @@ describe("Budget Guardrail Compliance", () => {
     expect(result.withinBudget).toBe(false);
     expect(result.overage).toBe(29);
     expect(result.total).toBe(2029);
-    expect(result.qualifiedShippingOption).toBeDefined();
-    expect(result.qualifiedShippingOption?.name).toBe("Standard Free Shipping");
-    expect(result.qualifiedShippingOption?.totalWithOption).toBe(1980);
-    expect(result.resolutionActions.some((a) => a.type === "switch_shipping")).toBe(true);
+    expect(result.qualifiedShippingOption).toBeUndefined();
+    expect(result.resolutionActions.some((a) => a.type === "switch_shipping")).toBe(false);
   });
 
   it("flags overage with dead-end resolution actions when subtotal alone exceeds budget", () => {

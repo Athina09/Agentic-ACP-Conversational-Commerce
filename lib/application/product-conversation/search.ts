@@ -15,11 +15,10 @@ import { searchMerchantCatalog } from "@/lib/application/shopping/search-catalog
 import { ttlGet, ttlSet } from "@/lib/infrastructure/cache/ttl";
 import { logger } from "@/lib/infrastructure/logger";
 import type {
-  BudgetValue,
   ProductSearchOutcome,
   ProductSearchSession,
 } from "@/lib/domain/product-conversation/types";
-import { buildSearchQueries } from "@/lib/domain/product-conversation/search-queries";
+import { buildCatalogQueries, buildSearchQueries } from "@/lib/domain/product-conversation/search-queries";
 import { normalizeAndGroup } from "@/lib/domain/product-conversation/normalize";
 import { applyHardFilters, rankProducts, relaxationSuggestions } from "@/lib/domain/product-conversation/rank";
 
@@ -30,6 +29,23 @@ const MAX_RESULTS = 12;
 // When the shopper explicitly asks for "more options from more websites".
 const BROAD_MAX_QUERIES = 8;
 const BROAD_MAX_RESULTS = 24;
+
+function directListingNotes(product: ProductSearchOutcome["products"][number]["product"], session: ProductSearchSession): string[] {
+  const notes: string[] = [];
+  const budget = session.attributes.budget as { max?: number; min?: number } | undefined;
+  if (budget?.max && product.price > budget.max) notes.push("above your budget");
+  if (budget?.min && product.price < budget.min) notes.push("below your requested price range");
+  for (const key of ["ram", "os"] as const) {
+    const want = attrText(session.attributes[key]);
+    if (!want || want.startsWith("__")) continue;
+    const actual = attrText(product.attributes[key]);
+    if (!actual) notes.push(`${key.toUpperCase()} not verified`);
+    else if (actual.replace(/\s/g, "").toLowerCase() !== want.replace(/\s/g, "").toLowerCase()) {
+      notes.push(`${actual} ${key.toUpperCase()}, requested ${want}`);
+    }
+  }
+  return notes;
+}
 
 function attrText(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -60,23 +76,25 @@ function constraintsForQuery(
   maxResults: number = MAX_RESULTS
 ): ConstraintSet {
   const base = parseIntentHeuristic(query);
-  const budget = session.attributes.budget as BudgetValue | undefined;
   const colour = attrText(session.attributes.colour);
   const brand =
     attrText(session.attributes.preferredBrand) ??
     attrText(session.attributes.brand) ??
     base.brand;
 
-  const hasMax = Boolean(budget && budget.max > 0 && budget.max < Number.MAX_SAFE_INTEGER);
   return {
     ...base,
     searchQuery: query,
     category: base.category ?? mapCategory(session.category),
-    maxPrice: hasMax ? budget!.max : base.maxPrice,
-    // Deliberately no minPrice: a budget band's lower bound is a preference the
-    // ranker applies, not an upstream hard filter that would drop good cheaper hits.
+    // Budget never gates the provider query in guided search. The shopper asked
+    // to see options for the thing they described, so we fetch the full field and
+    // let `rank.ts` (`priceValueScore`) order by how each price sits against their
+    // budget — over- and under-budget results still show, just lower down. Any
+    // "under ₹X" parsed from the generated query string is dropped for the same
+    // reason.
+    maxPrice: undefined,
     minPrice: undefined,
-    priceIntent: hasMax ? "cap" : base.priceIntent,
+    priceIntent: undefined,
     colors: colour ? Array.from(new Set([...(base.colors ?? []), colour.toLowerCase()])) : base.colors,
     // Size rarely appears in marketplace titles; keep it out of the provider
     // query filter (the ranker still favours a stated size) to avoid empty pages.
@@ -137,9 +155,20 @@ export async function runProductSearch(session: ProductSearchSession): Promise<P
   const maxQueries = broaden ? BROAD_MAX_QUERIES : MAX_QUERIES;
   const maxResults = broaden ? BROAD_MAX_RESULTS : MAX_RESULTS;
 
-  const queries = (
-    session.searchQueries.length > 0 ? session.searchQueries : buildSearchQueries(session)
-  ).slice(0, maxQueries);
+  // Reserve space for concise catalogue queries even when the model supplies
+  // a full list of verbose queries. This avoids sending only conversational
+  // phrases such as "best laptop for programming under ₹70,000 India".
+  const candidates = [
+    ...buildCatalogQueries(session),
+    ...(session.searchQueries.length > 0 ? session.searchQueries : buildSearchQueries(session)),
+  ];
+  const seenQueries = new Set<string>();
+  const queries = candidates.filter((query) => {
+    const key = query.trim().toLowerCase().replace(/\s+/g, " ");
+    if (!key || seenQueries.has(key)) return false;
+    seenQueries.add(key);
+    return true;
+  }).slice(0, maxQueries);
 
   const key = cacheKey(session, queries);
   // A "get me more options" request deliberately skips the cached narrower run.
@@ -179,12 +208,21 @@ export async function runProductSearch(session: ProductSearchSession): Promise<P
   const normalized = normalizeAndGroup(rawProducts, session.currency);
   const { kept, removed } = applyHardFilters(normalized, session);
   const ranked = rankProducts(kept, session).slice(0, maxResults);
+  for (const row of ranked) {
+    if (row.product.source !== "scrape") continue;
+    const notes = directListingNotes(row.product, session);
+    row.explanation = notes.length
+      ? `Alternative: ${notes.join("; ")}. Check current details on the merchant website.`
+      : "Listed directly by the merchant. Confirm specifications and the final price on their website.";
+    if (notes.length) row.labels = row.labels.filter((label) => label !== "Closest preference match");
+  }
 
   const outcome: ProductSearchOutcome = {
     products: ranked,
     queries,
     totalFound,
-    relaxSuggestions: ranked.length === 0 ? relaxationSuggestions(session, removed) : [],
+    relaxSuggestions: ranked.length === 0 && providerNotes.size === 0 && perQuery.every((q) => q.ok)
+      ? relaxationSuggestions(session, removed) : [],
     diagnostics: {
       perQuery,
       deduped: totalFound - normalized.length,

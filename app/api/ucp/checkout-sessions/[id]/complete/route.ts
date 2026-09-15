@@ -29,6 +29,9 @@ export async function POST(req: Request, { params }: RouteContext) {
     (message) =>
       message.type === "error" &&
       (message.code === "payment_required" ||
+        message.code === "payment_unavailable" ||
+        message.code === "over_budget" ||
+        message.code === "not_ready" ||
         message.code === "payment_mismatch" ||
         message.code === "payment_invalid")
   );

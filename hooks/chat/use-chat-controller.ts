@@ -8,7 +8,7 @@ import { classifyIntent } from "@/lib/domain/chat/intent-classify";
 import { transition, type ConversationEvent, type ConversationState } from "@/lib/domain/chat/conversation-state";
 import { postChat } from "@/lib/infrastructure/http/chat";
 import { followUpConstraints, historyWindow, memoryNotes, picksFromCandidates } from "@/lib/application/chat/memory";
-import { activeThread, patchActiveThread } from "@/lib/infrastructure/persistence/shop-store";
+import { activeThread, patchActiveThread, patchThread } from "@/lib/infrastructure/persistence/shop-store";
 import {
   historyTurns,
   lastShopCandidates,
@@ -35,7 +35,7 @@ type ChatControllerDeps = {
 export function useChatController({ shop, speech, selection, compare, checkout }: ChatControllerDeps) {
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
-  const queuedRef = useRef<string | null>(null);
+  const queuedRef = useRef<{ text: string; threadId: string } | null>(null);
   const [conversation, dispatchRaw] = useReducer(transition, "idle" as ConversationState);
   const conversationRef = useRef(conversation);
   conversationRef.current = conversation;
@@ -75,7 +75,8 @@ export function useChatController({ shop, speech, selection, compare, checkout }
   async function checkoutProduct(product: Product) {
     pickProduct(product);
     const session = await checkout.startFor(product, 1, budgetConstraintFromStore());
-    dispatch({ type: "CHECKOUT_STARTED", sessionId: session?.id ?? product.id });
+    if (!session) return;
+    dispatch({ type: "CHECKOUT_STARTED", sessionId: session.id });
     dispatch({ type: "CONFIRMATION_REQUESTED" });
   }
 
@@ -116,7 +117,7 @@ export function useChatController({ shop, speech, selection, compare, checkout }
     const text = utterance.trim();
     if (!text || !shop.storeRef.current) return;
     if (pendingRef.current) {
-      queuedRef.current = text;
+      queuedRef.current = { text, threadId: shop.storeRef.current.activeId };
       return;
     }
     speech.arm();
@@ -167,7 +168,8 @@ export function useChatController({ shop, speech, selection, compare, checkout }
 
     if (checkout.session && intent.type !== "confirm_purchase") {
       if (intent.type === "stop") {
-        await checkout.cancel();
+        const canceled = await checkout.cancel();
+        if (!canceled) return;
       } else if (
         intent.type === "shop" ||
         intent.type === "shop_follow_up" ||
@@ -267,15 +269,17 @@ export function useChatController({ shop, speech, selection, compare, checkout }
       );
       const current = shop.storeRef.current;
       if (!current) return;
+      const responseThread = current.threads.find((item) => item.id === thread.id);
+      if (!responseThread) return;
       shop.commit(
-        patchActiveThread(current, {
+        patchThread(current, thread.id, {
           previous: data.constraints,
           ...(candidates.length > 0 ? { lastPicks: picksFromCandidates(candidates) } : {}),
           ...(data.constraints?.productNoun
             ? { lookingFor: data.constraints.searchQuery || data.constraints.productNoun }
             : {}),
           ...(data.signals ? { signals: data.signals } : {}),
-          messages: activeThread(current).messages.map((message) =>
+          messages: responseThread.messages.map((message) =>
             message.id === loadingId
               ? {
                   id: loadingId,
@@ -293,14 +297,16 @@ export function useChatController({ shop, speech, selection, compare, checkout }
           ),
         })
       );
-      speech.maybeSpeak(data.reply);
+      if (current.activeId === thread.id) speech.maybeSpeak(data.reply);
     } catch (error) {
       dispatch({ type: "ERROR", message: error instanceof Error ? error.message : "chat failed" });
       const current = shop.storeRef.current;
       if (!current) return;
+      const responseThread = current.threads.find((item) => item.id === thread.id);
+      if (!responseThread) return;
       shop.commit(
-        patchActiveThread(current, {
-          messages: activeThread(current).messages.map((message) =>
+        patchThread(current, thread.id, {
+          messages: responseThread.messages.map((message) =>
             message.id === loadingId
               ? {
                   id: loadingId,
@@ -320,7 +326,7 @@ export function useChatController({ shop, speech, selection, compare, checkout }
       setPending(false);
       const queued = queuedRef.current;
       queuedRef.current = null;
-      if (queued) void handleSend(queued);
+      if (queued && shop.storeRef.current.activeId === queued.threadId) void handleSend(queued.text);
     }
   }
 

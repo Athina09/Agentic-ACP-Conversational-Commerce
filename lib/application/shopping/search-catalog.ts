@@ -57,6 +57,7 @@ export function filterToTopPlatforms(products: Product[]): {
       product.source === "amazon" ||
       product.source === "bigcommerce" ||
       product.source === "websearch" ||
+      product.source === "scrape" ||
       product.source === "ucp"
   );
 
@@ -96,7 +97,7 @@ export async function searchMerchantCatalog(
         }),
       };
     }
-    if (quickCommerceConfigured()) {
+    if (quickCommerceConfigured() || process.env.PRODUCT_DISCOVERY_MODE === "direct") {
       return {
         products: [],
         meta: toCatalogMeta({
@@ -107,7 +108,7 @@ export async function searchMerchantCatalog(
       };
     }
   } catch {
-    if (quickCommerceConfigured()) {
+    if (quickCommerceConfigured() || process.env.PRODUCT_DISCOVERY_MODE === "direct") {
       return {
         products: [],
         meta: {

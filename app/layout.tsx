@@ -14,8 +14,8 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "ACP",
-  description: "ChatGPT-style shopping chat. Ava remembers every conversation.",
+  title: "Ava · Your personal shopping assistant",
+  description: "Find products for your needs and budget, compare options, and organise your shopping with Ava.",
 };
 
 export default function RootLayout({
@@ -29,11 +29,6 @@ export default function RootLayout({
         className={`${geistSans.className} ${geistSans.variable} ${geistMono.variable} min-h-dvh bg-background antialiased`}
         style={{ display: "block" }}
       >
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){function u(){try{document.querySelectorAll("[data-next-hide-fouc]").forEach(function(n){n.parentNode&&n.parentNode.removeChild(n)});var b=document.body;if(!b)return;b.style.setProperty("display","block","important");b.style.setProperty("visibility","visible","important");b.style.setProperty("opacity","1","important")}catch(e){}}u();document.addEventListener("DOMContentLoaded",u);setTimeout(u,0);setTimeout(u,250);setTimeout(u,1000);setTimeout(u,3000);})();`,
-          }}
-        />
         {children}
       </body>
     </html>

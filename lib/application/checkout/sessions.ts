@@ -154,7 +154,7 @@ export async function updateCheckout(
     return existing.session;
   }
 
-  const rebuilt = inputs?.length
+  const rebuilt = inputs !== undefined
     ? buildLineItems(inputs)
     : { lineItems: existing.session.line_items, messages: [] as typeof existing.session.messages };
   const session = decorateSession(
@@ -174,7 +174,17 @@ export async function updateCheckout(
     session.budgetCheck = checkBudgetCompliance(session, constraint);
   }
 
-  await store().set(id, { session, razorpayOrderId: existing.razorpayOrderId, budgetConstraint: constraint });
+  const sameAmount = session.totals.find((entry) => entry.type === "total")?.amount === existing.session.totals.find((entry) => entry.type === "total")?.amount;
+  let razorpayOrderId = existing.razorpayOrderId;
+  if (sameAmount && existing.session.razorpay && session.status === "ready_for_complete") {
+    session.razorpay = { ...existing.session.razorpay,
+      prefill: { ...existing.session.razorpay.prefill, email: session.buyer?.email, name: session.buyer?.full_name || [session.buyer?.first_name, session.buyer?.last_name].filter(Boolean).join(" ") },
+      notes: { ...existing.session.razorpay.notes, shipping_address: [session.shipping?.address, session.shipping?.city, session.shipping?.postal_code].filter(Boolean).join(", ") },
+    };
+  } else {
+    razorpayOrderId = await attachRazorpayOrder(session, session.buyer);
+  }
+  await store().set(id, { session, razorpayOrderId, budgetConstraint: constraint });
   return session;
 }
 
@@ -212,6 +222,19 @@ export async function completeCheckout(id: string, payment?: RazorpayPaymentProo
       content: "Checkout is not ready to complete. Add a buyer email and valid items.",
       severity: "recoverable",
     });
+    await store().set(id, existing);
+    return existing.session;
+  }
+
+  const constraint = existing.budgetConstraint ?? existing.session.budgetConstraint;
+  if (constraint && !checkBudgetCompliance(existing.session, constraint).withinBudget) {
+    existing.session.messages = [{ type: "error", code: "over_budget", content: "This checkout exceeds your budget. Adjust the basket before completing payment.", severity: "recoverable" }];
+    await store().set(id, existing);
+    return existing.session;
+  }
+
+  if (!existing.razorpayOrderId) {
+    existing.session.messages = [{ type: "error", code: "payment_unavailable", content: "Payment is unavailable. No order has been placed and no charge has been made.", severity: "recoverable" }];
     await store().set(id, existing);
     return existing.session;
   }

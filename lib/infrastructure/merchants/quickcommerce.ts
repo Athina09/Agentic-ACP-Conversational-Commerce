@@ -11,8 +11,8 @@ const GROUP_SEARCH = "https://api.quickcommerceapi.com/v1/groupsearch";
 
 /** Thrown when the upstream times out / errors, as opposed to answering empty. */
 class QcUpstreamError extends Error {
-  constructor() {
-    super("quickcommerce upstream unavailable");
+  constructor(message = "quickcommerce upstream unavailable") {
+    super(message);
     this.name = "QcUpstreamError";
   }
 }
@@ -140,13 +140,16 @@ function mapProduct(
 }
 
 const GROCERY = ["BlinkIt", "Zepto", "Swiggy", "BigBasket", "DMart", "JioMart", "Minutes"];
-const FASHION = ["Myntra", "Flipkart", "Amazon"];
+// Nykaa also lists fashion (Nykaa Fashion), not just beauty — added here so a
+// clothing/footwear search isn't limited to Myntra/Flipkart/Amazon when the
+// Quick Commerce API has a 4th real fashion platform available.
+const FASHION = ["Myntra", "Flipkart", "Amazon", "Nykaa"];
 const HOME = ["Amazon", "Flipkart"];
 const ELECTRONICS = ["Flipkart", "Amazon"];
 const BEAUTY = ["Nykaa", "Amazon", "Flipkart"];
 const MEDIA = ["Amazon", "Flipkart"];
 /** Fashion/electronics need Amazon too — capping at 2 dropped it and left only Myntra+Flipkart. */
-const MAX_FASHION_PLATFORMS = 3;
+const MAX_FASHION_PLATFORMS = 4;
 const MAX_GROCERY_PLATFORMS = 2;
 // The Quick Commerce API answers in ~3–4s for a clean keyword query but
 // regularly needs 7–8s for a multi-word query or a two-platform group search.
@@ -299,7 +302,7 @@ export async function searchQuickCommerceCatalog(
     ? Array.from(new Set([...narrowPlatforms, ...widePlatforms])).slice(0, MAX_FASHION_PLATFORMS)
     : narrowPlatforms;
 
-  const cacheKey = `qc:v6:${creds.pincode}:${searchSet.join(",")}:${queries.join("|")}`;
+  const cacheKey = `qc:v7:${creds.pincode}:${searchSet.join(",")}:${queries.join("|")}`;
   const activeCreds: NonNullable<ReturnType<typeof credentials>> = {
     ...creds,
     platforms: searchSet,
@@ -316,6 +319,7 @@ export async function searchQuickCommerceCatalog(
     // Fire every query variant at once rather than one-after-another.
     let anySucceeded = false;
     let anyFailed = false;
+    let upstreamError: unknown;
     let preferredMerchantFailed = false;
     const rounds = await Promise.all(
       queries.map((query) =>
@@ -330,12 +334,14 @@ export async function searchQuickCommerceCatalog(
             }
             return products;
           })
-          .catch(() => {
+          .catch((error) => {
             anyFailed = true;
+            upstreamError = error;
             return [] as Product[];
           })
       )
     );
+    if (!anySucceeded && anyFailed) throw upstreamError;
     const seen = new Set<string>();
     const fetched: Product[] = [];
     for (const product of rounds.flat()) {
@@ -485,20 +491,25 @@ async function searchPlatforms(
     try {
       const products = await singleSearch({ ...creds, platforms: [platforms[0]] }, q, category);
       return { products, failedPlatforms: [] };
-    } catch {
-      return { products: [], failedPlatforms: [platforms[0]] };
+    } catch (error) {
+      throw error;
     }
   }
 
   const collected: Product[][] = platforms.map(() => []);
   const failed: boolean[] = platforms.map(() => false);
-  return new Promise<PlatformSearchResult>((resolve) => {
+  let upstreamError: unknown;
+  return new Promise<PlatformSearchResult>((resolve, reject) => {
     let done = false;
     let settled = 0;
     const finish = () => {
       if (done) return;
       done = true;
       clearTimeout(deadline);
+      if (failed.every(Boolean)) {
+        reject(upstreamError ?? new QcUpstreamError());
+        return;
+      }
       resolve({
         products: collected.flat(),
         failedPlatforms: platforms.filter((_, i) => failed[i]),
@@ -516,11 +527,12 @@ async function searchPlatforms(
         .then((rows) => {
           collected[i] = rows;
         })
-        .catch(() => {
+        .catch((error) => {
           // Upstream hiccup on this one platform — distinct from it genuinely
           // having nothing, so the caller can avoid caching a false negative
           // for the platform the shopper actually asked for.
           failed[i] = true;
+          upstreamError = error;
         })
         .finally(() => {
           settled += 1;
@@ -578,8 +590,11 @@ async function fetchJson(
       signal: controller.signal,
     });
     if (!res.ok) {
-      console.warn("QuickCommerce request failed", url.pathname, res.status);
-      return null;
+      throw new QcUpstreamError(
+        res.status === 402
+          ? "Quick Commerce API requires payment or credits (HTTP 402)"
+          : `Quick Commerce API unavailable (HTTP ${res.status})`
+      );
     }
     // The corporate proxy can answer 200 with an HTML challenge/interstitial
     // page. Treat anything that isn't JSON as an empty result instead of
@@ -592,6 +607,7 @@ async function fetchJson(
     }
     return JSON.parse(text) as Record<string, unknown>;
   } catch (error) {
+    if (error instanceof QcUpstreamError) throw error;
     console.warn("QuickCommerce request error", url.pathname, error);
     return null;
   } finally {

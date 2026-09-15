@@ -7,6 +7,7 @@ import { RankedProductCard } from "@/components/product-conversation/RankedProdu
 import { ProductDetailModal } from "@/components/product/ProductDetailModal";
 import { ProductCompareModal } from "@/components/product/ProductCompareModal";
 import { GuidedCheckoutDialog } from "@/components/product-conversation/GuidedCheckoutDialog";
+import { BudgetTracker } from "@/components/spend/BudgetTracker";
 import { useGuidedCheckout } from "@/hooks/product-conversation/use-guided-checkout";
 import { normalizedToProduct } from "@/lib/domain/product-conversation/adapt";
 import type { Product } from "@/lib/domain/product";
@@ -20,6 +21,9 @@ type Props = {
 
 export function ResultsView({ outcome, onModify, onRetry }: Props) {
   const empty = outcome.products.length === 0;
+  const providerUnavailable = outcome.diagnostics.providerNotes.length > 0 ||
+    outcome.diagnostics.perQuery.some((query) => !query.ok);
+  const merchantQuery = encodeURIComponent(outcome.queries[0] || "");
 
   // Guided-search picks are ephemeral `NormalizedProduct`s — adapt them once to the
   // shared `Product` shape so the same detail / compare modals work here.
@@ -47,6 +51,11 @@ export function ResultsView({ outcome, onModify, onRetry }: Props) {
   function choose(id: string) {
     const product = byId.get(id);
     if (!product) return;
+    if (product.source === "scrape" && product.deeplink) {
+      const url = new URL(product.deeplink);
+      if (url.protocol === "https:") window.open(url.href, "_blank", "noopener,noreferrer");
+      return;
+    }
     setChosenId(id);
     setOpenId(null);
     setCompareOpen(false);
@@ -64,7 +73,7 @@ export function ResultsView({ outcome, onModify, onRetry }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold text-foreground">
-            {empty ? "No matches yet" : `${outcome.products.length} picks for you`}
+            {empty ? (providerUnavailable ? "Live product search is unavailable" : "No matches yet") : `${outcome.products.length} picks for you`}
           </h2>
           {outcome.preferenceSummary ? (
             <p className="text-xs text-muted-foreground">{outcome.preferenceSummary}</p>
@@ -105,7 +114,9 @@ export function ResultsView({ outcome, onModify, onRetry }: Props) {
         <div className="rounded-2xl border border-[#e5e5e5] bg-white p-4">
           <p className="flex items-center gap-2 text-sm font-medium text-foreground">
             <AlertCircle className="h-4 w-4 text-amber-600" />
-            Your filters might be a little tight.
+            {providerUnavailable
+              ? "Some product sources could not be reached. Your preferences are saved."
+              : "No matching products were found for these preferences."}
           </p>
           {outcome.relaxSuggestions.length > 0 ? (
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
@@ -113,6 +124,15 @@ export function ResultsView({ outcome, onModify, onRetry }: Props) {
                 <li key={s}>{s}</li>
               ))}
             </ul>
+          ) : null}
+          {providerUnavailable && merchantQuery ? (
+            <div className="mt-3 space-y-2 text-sm">
+              <p className="text-muted-foreground">Search directly on a merchant while live search is unavailable. Check price and specifications there.</p>
+              <div className="flex gap-4">
+                <a className="underline" href={`https://www.amazon.in/s?k=${merchantQuery}`} target="_blank" rel="noopener noreferrer">Search Amazon</a>
+                <a className="underline" href={`https://www.flipkart.com/search?q=${merchantQuery}`} target="_blank" rel="noopener noreferrer">Search Flipkart</a>
+              </div>
+            </div>
           ) : null}
           <div className="mt-3 flex gap-2">
             <Button type="button" size="sm" variant="outline" onClick={onModify}>
@@ -194,6 +214,12 @@ export function ResultsView({ outcome, onModify, onRetry }: Props) {
             </li>
           </ul>
         </details>
+      ) : null}
+
+      {!empty ? (
+        <div className="border-t border-black/[0.06] pt-3">
+          <BudgetTracker compact refreshKey={checkout.stage === "done" ? "paid" : "idle"} />
+        </div>
       ) : null}
 
       <ProductDetailModal

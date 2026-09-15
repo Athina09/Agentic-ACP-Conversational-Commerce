@@ -11,7 +11,7 @@ import {
   type ShopThread,
 } from "@/lib/domain/chat/store";
 import { rememberTurn } from "@/lib/domain/shopping/profile";
-import { SEED_VERSION, allSeedThreads, avaSeedProfile } from "@/lib/infrastructure/persistence/seed-chats";
+import { isSeedId } from "@/lib/infrastructure/persistence/seed-chats";
 
 export type { ShopPick, ShopProfile, ShopStore, ShopThread } from "@/lib/domain/chat/store";
 export {
@@ -35,34 +35,30 @@ export function emptyStore(): ShopStore {
   const thread = emptyThread("ava");
   return {
     version: 3,
-    seedVersion: SEED_VERSION,
+    seedVersion: 5,
     activeId: thread.id,
     lastPersonalityId: "ava",
-    threads: [thread, ...allSeedThreads()],
-    profile: avaSeedProfile(),
+    threads: [thread],
+    profile: { lastPicks: [] },
   };
 }
 
 export function ensureSeeded(store: ShopStore): ShopStore {
-  const incoming = allSeedThreads().filter(
-    (seed) => !store.threads.some((thread) => thread.id === seed.id)
+  if ((store.seedVersion ?? 0) >= 5) return store;
+  // Preserve user conversations; remove only untouched built-in examples.
+  const threads = store.threads.filter((thread) =>
+    !isSeedId(thread.id) || thread.messages.some((message) => message.id.startsWith("msg-"))
   );
-  if ((store.seedVersion ?? 0) >= SEED_VERSION && incoming.length === 0) return store;
-  const seeded = avaSeedProfile();
+  const retained = threads.length ? threads : [emptyThread("ava")];
+  const hadExamples = store.threads.some((thread) => isSeedId(thread.id));
   return pruneStore({
     ...store,
-    seedVersion: SEED_VERSION,
-    lastPersonalityId: store.lastPersonalityId || "ava",
-    threads: incoming.length > 0 ? [...store.threads, ...incoming] : store.threads,
-    profile: {
-      ...store.profile,
-      lastOrder: store.profile.lastOrder || seeded.lastOrder,
-      lookingFor: store.profile.lookingFor || seeded.lookingFor,
-      lastPicks: store.profile.lastPicks.length > 0 ? store.profile.lastPicks : seeded.lastPicks,
-      lastConstraints: store.profile.lastConstraints || seeded.lastConstraints,
-      preferences: store.profile.preferences ?? seeded.preferences,
-      purchases: store.profile.purchases?.length ? store.profile.purchases : seeded.purchases,
-    },
+    seedVersion: 5,
+    threads: retained,
+    activeId: retained.some((thread) => thread.id === store.activeId) ? store.activeId : retained[0].id,
+    // Older seeded profiles cannot distinguish invented preferences from real ones.
+    // Keep conversations, but start preference learning afresh for these profiles.
+    profile: hadExamples ? { lastPicks: [] } : store.profile,
   });
 }
 
@@ -308,7 +304,17 @@ export function selectThread(store: ShopStore, id: string): ShopStore {
 
 export function deleteThread(store: ShopStore, id: string): ShopStore {
   const threads = store.threads.filter((thread) => thread.id !== id);
-  if (threads.length === 0) return emptyStore();
+  if (threads.length === 0) {
+    const fresh = emptyStore();
+    return { ...fresh, profile: store.profile, lastPersonalityId: store.lastPersonalityId };
+  }
   const activeId = store.activeId === id ? threads[0].id : store.activeId;
   return pruneStore({ ...store, activeId, threads });
+}
+
+/** Apply a response to its originating conversation without changing the selected chat. */
+export function patchThread(store: ShopStore, threadId: string, patch: Parameters<typeof patchActiveThread>[1]): ShopStore {
+  if (!store.threads.some((thread) => thread.id === threadId)) return store;
+  const next = patchActiveThread({ ...store, activeId: threadId }, patch);
+  return { ...next, activeId: store.activeId };
 }

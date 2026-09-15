@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronUp, ThumbsUp, AlertTriangle, Ruler, Info } from "lucide-react";
+import { ChevronDown, ChevronUp, ThumbsUp, ThumbsDown, Ruler, Info } from "lucide-react";
 import type { ReviewSummary } from "@/lib/reviews/summarize-reviews";
 
 export function ReviewSummarySection({ summary }: { summary?: ReviewSummary }) {
@@ -69,7 +69,7 @@ export function ReviewSummarySection({ summary }: { summary?: ReviewSummary }) {
           {summary.complaints.length > 0 && (
             <div className="space-y-0.5 pt-0.5">
               <span className="font-semibold text-rose-800 flex items-center gap-1">
-                <AlertTriangle className="h-3 w-3" /> Watch out for
+                <ThumbsDown className="h-3 w-3" /> Cons
               </span>
               <ul className="list-disc list-inside space-y-0.5 text-muted-foreground pl-1">
                 {summary.complaints.map((con, idx) => (

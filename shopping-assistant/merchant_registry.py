@@ -23,8 +23,10 @@ ROOT = Path(__file__).resolve().parent
 DEFAULT_CONFIG = ROOT / "merchants.json"
 YAML_CONFIG = ROOT / "merchants.yaml"
 
-ProtocolName = Literal["ucp", "acp", "quick_commerce", "serpapi"]
-KNOWN_PROTOCOLS: frozenset[str] = frozenset({"ucp", "acp", "quick_commerce", "serpapi"})
+ProtocolName = Literal["ucp", "acp", "quick_commerce", "serpapi", "merchant_scraper"]
+KNOWN_PROTOCOLS: frozenset[str] = frozenset(
+    {"ucp", "acp", "quick_commerce", "serpapi", "merchant_scraper"}
+)
 
 
 @dataclass(frozen=True)

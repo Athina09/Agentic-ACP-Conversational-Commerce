@@ -1,9 +1,12 @@
-# Local orchestration for the Cosmetics Room's skin analysis.
+# Local orchestration for the Cosmetics Room's skin analysis and the merchant-scraper
+# discovery source.
 #
-#   docker compose up skin-scan        # just the Python scan service on :8000
-#   docker compose --profile full up   # scan service + the Next.js app on :3000
+#   docker compose up skin-scan             # just the Python scan service on :8000
+#   docker compose up merchant-scraper       # just the Playwright scraper on :8002
+#   docker compose --profile full up         # both services + the Next.js app on :3000
 #
-# For everyday dev you usually only need `skin-scan` running alongside `npm run dev`.
+# For everyday dev you usually only need skin-scan/merchant-scraper running
+# alongside `npm run dev` — see each service's own README for the non-Docker path.
 
 services:
   skin-scan:
@@ -21,6 +24,18 @@ services:
       timeout: 5s
       retries: 3
 
+  merchant-scraper:
+    build: ./services/merchant-scraper
+    image: acp-merchant-scraper
+    ports:
+      - "8002:8002"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8002/health').status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
   web:
     build: .
     image: acp-conversational-commerce
@@ -29,9 +44,11 @@ services:
     env_file:
       - .env.local
     environment:
-      # reach the scan service over the compose network, not localhost
+      # reach the sibling services over the compose network, not localhost
       - SKIN_SCAN_URL=http://skin-scan:8000
+      - MERCHANT_SCRAPER_URL=http://merchant-scraper:8002
     depends_on:
       - skin-scan
+      - merchant-scraper
     profiles:
       - full

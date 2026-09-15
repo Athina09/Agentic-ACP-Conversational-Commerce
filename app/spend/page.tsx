@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import SpendDashboard from "@/components/spend/SpendDashboard";
+import { BudgetTracker } from "@/components/spend/BudgetTracker";
 
 export const metadata: Metadata = {
   title: "Spend · ACP",
@@ -29,7 +30,8 @@ export default function SpendDashboardPage() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-5xl flex-1 space-y-6 px-4 py-8 sm:px-6">
+        <BudgetTracker />
         <SpendDashboard />
       </main>
     </div>

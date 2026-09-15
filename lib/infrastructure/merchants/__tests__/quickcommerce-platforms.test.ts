@@ -12,8 +12,8 @@ describe("pickPlatforms", () => {
     expect(pickPlatforms(ALL, "smiths album", "media")).toEqual(["Amazon", "Flipkart"]);
   });
 
-  it("searches Myntra, Flipkart, and Amazon for shoes — not only two fashion stores", () => {
-    expect(pickPlatforms(ALL, "converse shoes", "footwear")).toEqual(["Myntra", "Flipkart", "Amazon"]);
+  it("searches Myntra, Flipkart, Amazon, and Nykaa for shoes — not only two fashion stores", () => {
+    expect(pickPlatforms(ALL, "converse shoes", "footwear")).toEqual(["Myntra", "Flipkart", "Amazon", "Nykaa"]);
   });
 
   it("searches Amazon and Flipkart for furniture, not fashion apps", () => {

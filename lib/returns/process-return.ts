@@ -2,6 +2,7 @@ import type { UcpCheckoutSession } from "@/lib/domain/checkout/types";
 import { checkReturnEligibility } from "@/lib/returns/eligibility";
 import { getReturnStore, newReturnId } from "@/lib/returns/return-store";
 import type { ExchangeDetails, ReturnEligibility, ReturnRequest, ReturnType } from "@/lib/returns/types";
+import { checkoutSessionStore } from "@/lib/infrastructure/ucp/session-store";
 import { formatINR } from "@/lib/domain/market";
 
 export interface CreateReturnInput {
@@ -24,8 +25,11 @@ export interface ProcessReturnResult {
 export async function createReturnRequest(input: CreateReturnInput): Promise<ProcessReturnResult> {
   const { orderId, itemId, reason, type, exchangeDetails, session, simulatedAgeDays } = input;
 
-  // 1. Check Return Eligibility
-  const eligibility = checkReturnEligibility(orderId, itemId, session, simulatedAgeDays);
+  const stored = simulatedAgeDays === undefined ? await checkoutSessionStore().get(orderId) : undefined;
+  const deliveredAt = stored?.fulfillment?.deliveredAt;
+  if (simulatedAgeDays === undefined && !deliveredAt) return { request: null, eligibility: { eligible: false, reason: "Delivery has not been confirmed for this order." }, error: "Delivery has not been confirmed for this order." };
+  const ageDays = simulatedAgeDays ?? Math.max(0, Math.floor((Date.now() - deliveredAt!) / 86400000));
+  const eligibility = checkReturnEligibility(orderId, itemId, session, ageDays);
 
   if (!eligibility.eligible || !session) {
     return {
@@ -65,14 +69,14 @@ export async function createReturnRequest(input: CreateReturnInput): Promise<Pro
   // 4. Generate Instructions
   let instructions = "";
   if (type === "return") {
-    instructions = `You'll get a full refund of ${formatINR(priceRupees)} to your original payment method within 5–7 business days once we receive the item at our warehouse. Pickup will be scheduled within 24 hours.`;
+    instructions = `Your request for a refund of ${formatINR(priceRupees)} is saved in this app. Contact the seller to submit it and confirm eligibility, pickup, and refund timing. No pickup or refund has been scheduled.`;
   } else {
     const variantDesc = exchangeDetails?.desiredSize
       ? `Size ${exchangeDetails.desiredSize}`
       : exchangeDetails?.desiredColor
         ? `Color ${exchangeDetails.desiredColor}`
         : exchangeDetails?.desiredVariant || "Replacement item";
-    instructions = `${variantDesc} will ship within 2 business days once we receive your return pickup. No extra charge will be billed.`;
+    instructions = `Your request for ${variantDesc} is saved in this app. Contact the seller to confirm availability and exchange instructions. No replacement shipment has been scheduled.`;
   }
 
   const id = newReturnId("ret");
@@ -87,7 +91,7 @@ export async function createReturnRequest(input: CreateReturnInput): Promise<Pro
     reason,
     type,
     exchangeDetails,
-    status: "approved",
+    status: "requested",
     createdAt: Date.now(),
     refundAmount: type === "return" ? priceRupees : undefined,
     instructions,

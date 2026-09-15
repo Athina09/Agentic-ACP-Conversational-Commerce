@@ -14,6 +14,7 @@ const PRODUCT_SOURCES = [
   "bigcommerce",
   "quickcommerce",
   "websearch",
+  "scrape",
 ] as const;
 
 export function normalizedToProduct(np: NormalizedProduct): Product {

@@ -107,6 +107,13 @@ export default function SpendDashboard() {
     return () => ctrl.abort();
   }, [load]);
 
+  // Re-pull (and re-draw the Budget-vs-actual chart) whenever the budget changes.
+  useEffect(() => {
+    const onChange = () => void load();
+    window.addEventListener("spend-budget-changed", onChange);
+    return () => window.removeEventListener("spend-budget-changed", onChange);
+  }, [load]);
+
   const categories = useMemo(() => toPairs(data?.by_category), [data]);
   const merchants = useMemo(() => toPairs(data?.by_merchant).slice(0, 6), [data]);
   const trend = useMemo(

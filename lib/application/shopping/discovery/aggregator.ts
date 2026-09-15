@@ -14,6 +14,7 @@ import { amazonProvider } from "@/lib/application/shopping/discovery/providers/a
 import { bigCommerceProvider } from "@/lib/application/shopping/discovery/providers/bigcommerce";
 import { dummyJsonProvider } from "@/lib/application/shopping/discovery/providers/dummyjson";
 import { localCatalogProvider } from "@/lib/application/shopping/discovery/providers/local";
+import { merchantScraperProvider } from "@/lib/application/shopping/discovery/providers/merchant-scraper";
 import { quickCommerceProvider } from "@/lib/application/shopping/discovery/providers/quickcommerce";
 import { scrapeProvider } from "@/lib/application/shopping/discovery/providers/scrape";
 import { webSearchProvider } from "@/lib/application/shopping/discovery/providers/websearch";
@@ -24,24 +25,27 @@ import type {
   ProviderResult,
 } from "@/lib/application/shopping/discovery/types";
 
-const SECONDARY: ProductProvider[] = [localCatalogProvider, scrapeProvider];
+const SECONDARY: ProductProvider[] = [localCatalogProvider, scrapeProvider, merchantScraperProvider];
 
 const DEFAULT_PROVIDER_TIMEOUT_MS = 8_000;
 
 function liveProviders(qcOn: boolean, serpOn: boolean): ProductProvider[] {
-  if (qcOn && serpOn) return [quickCommerceProvider, webSearchProvider];
-  if (qcOn) return [quickCommerceProvider];
-  const rest: ProductProvider[] = [dummyJsonProvider, amazonProvider, bigCommerceProvider];
+  if (process.env.PRODUCT_DISCOVERY_MODE === "direct") return [scrapeProvider, merchantScraperProvider];
+  if (qcOn && serpOn) return [scrapeProvider, merchantScraperProvider, quickCommerceProvider, webSearchProvider];
+  if (qcOn) return [scrapeProvider, merchantScraperProvider, quickCommerceProvider];
+  const rest: ProductProvider[] = [scrapeProvider, merchantScraperProvider, dummyJsonProvider, amazonProvider, bigCommerceProvider];
   if (serpOn) rest.push(webSearchProvider);
   return rest;
 }
 
 function fillProviders(qcOn: boolean): ProductProvider[] {
+  if (process.env.PRODUCT_DISCOVERY_MODE === "direct") return [];
   if (qcOn) return [amazonProvider, bigCommerceProvider];
   return SECONDARY;
 }
 
 function lastResortProviders(qcOn: boolean, serpOn: boolean): ProductProvider[] {
+  if (process.env.PRODUCT_DISCOVERY_MODE === "direct") return [];
   if (qcOn) return serpOn ? [] : [webSearchProvider];
   return SECONDARY;
 }
@@ -219,7 +223,9 @@ export async function searchProductsFromProviders(input: {
     needed,
     constraints.sortBy,
     constraints.rawUtterance,
-    "qc-serp-parallel-v1",
+    "direct-merchant-v1",
+    process.env.PRODUCT_DISCOVERY_MODE,
+    scrapeProvider.enabled(),
     quickCommerceConfigured(),
     dummyJsonProvider.enabled(),
     amazonProvider.enabled(),
