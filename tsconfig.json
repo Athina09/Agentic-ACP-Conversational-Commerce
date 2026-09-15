@@ -37,6 +37,7 @@
     ".next-functional/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "acp-shopping-agent"
   ]
 }

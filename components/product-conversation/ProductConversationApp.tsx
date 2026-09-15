@@ -19,7 +19,14 @@ const EXAMPLES = [
   "Suggest a laptop for programming under ₹70,000",
 ];
 
-export function ProductConversationApp() {
+type ProductConversationAppProps = {
+  /** Rendered inside ChatShell's own header/sidebar chrome — skip this
+   * component's standalone header (title + "Back to chat", which would just
+   * link back to the same screen) so there's only one header on screen. */
+  embedded?: boolean;
+};
+
+export function ProductConversationApp({ embedded = false }: ProductConversationAppProps = {}) {
   const convo = useProductConversation();
   const [input, setInput] = useState("");
 
@@ -47,16 +54,18 @@ export function ProductConversationApp() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4">
-      <header className="flex items-center justify-between py-4">
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-5 w-5 text-foreground" />
-          <h1 className="text-base font-semibold text-foreground">Guided product search</h1>
-        </div>
-        <Link href="/" className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">
-          Back to chat
-        </Link>
-      </header>
+    <div className={embedded ? "mx-auto flex w-full max-w-2xl flex-1 flex-col px-4" : "mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4"}>
+      {embedded ? null : (
+        <header className="flex items-center justify-between py-4">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-5 w-5 text-foreground" />
+            <h1 className="text-base font-semibold text-foreground">Guided product search</h1>
+          </div>
+          <Link href="/" className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            Back to chat
+          </Link>
+        </header>
+      )}
 
       {phase === "idle" ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-6 py-10 text-center">
