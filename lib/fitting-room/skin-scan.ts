@@ -47,8 +47,11 @@ export function skinScanUrl(): string {
   return (process.env.SKIN_SCAN_URL || "http://localhost:8000").replace(/\/+$/, "");
 }
 
-/** Quick reachability probe for the status endpoint (short timeout, never throws). */
-export async function skinScanHealthy(timeoutMs = 1500): Promise<boolean> {
+/** Quick reachability probe for the status endpoint (never throws). 5s, not the
+ * original 1.5s: on a free-tier host (e.g. Render) that spins down when idle,
+ * 1.5s always reported "unavailable" mid cold-start even though the service
+ * works fine once awake — verified live against services/skin-scan on Render. */
+export async function skinScanHealthy(timeoutMs = 5000): Promise<boolean> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

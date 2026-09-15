@@ -8,7 +8,11 @@ import {
 import { SkinScanError, runSkinScan, skinScanHealthy } from "@/lib/fitting-room/skin-scan";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// A free-tier skin-scan host (Render) can take 50s+ to wake from a cold start
+// before it even begins processing the image — 60s was cutting that close.
+// The project's own Fluid Compute default is 300s; this route just needs to
+// not be tighter than the thing it's waiting on.
+export const maxDuration = 120;
 
 /**
  * GET /api/cosmetics-room — which features are usable right now.
