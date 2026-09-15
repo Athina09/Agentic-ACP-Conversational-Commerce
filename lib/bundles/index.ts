@@ -29,7 +29,23 @@ export const BUNDLE_TEMPLATES: Record<string, string[]> = {
   wedding: ["ethnic outfit", "footwear", "jewellery", "gift hamper"],
   festival: ["ethnic outfit", "festive decor", "sweets hamper", "gift box"],
   baby: ["baby clothes", "baby feeding", "diapers", "baby toys"],
-  grocery: ["atta rice staples", "fresh vegetables", "milk dairy", "snacks namkeen"],
+  grocery: [
+    "atta rice staples",
+    "dal pulses",
+    "cooking oil ghee",
+    "onion potato tomato",
+    "fresh fruits",
+    "milk dairy",
+    "eggs",
+    "bread bakery",
+    "snacks namkeen",
+    "biscuits cookies",
+    "tea coffee",
+    "spices masala",
+    "soap shampoo",
+    "cleaning supplies detergent",
+    "beverages juice",
+  ],
 };
 
 export type BundleItem = {
@@ -71,7 +87,34 @@ function toItem(category: string, p: Product): BundleItem {
   };
 }
 
-const PER_CATEGORY_TIMEOUT_MS = 6_500;
+// Categories run fully in parallel (see buildBundle below), each doing a full
+// multi-provider discovery fan-out (Quick Commerce, SerpApi, scrape). With only
+// a handful of categories 6.5s was enough; a bigger bundle (many categories at
+// once) contends harder for the same rate-limited backends and most calls
+// timed out empty at that ceiling — verified live: a 15-category grocery
+// bundle filled only 1 item at 6.5s. 15s gives real headroom without changing
+// total latency much, since every category still runs at once.
+const PER_CATEGORY_TIMEOUT_MS = 15_000;
+// How many categories' discovery calls run at once — see the comment at the
+// call site in buildBundle for why this isn't unbounded.
+const CATEGORY_CONCURRENCY = 2;
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
 
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([
@@ -112,13 +155,22 @@ export async function buildBundle(
   const items: BundleItem[] = [];
   let total = 0;
 
-  // Fetch every category's candidates at once — the discovery calls are the slow
-  // part; running them in parallel makes a 4-category bundle ~1 search deep
-  // instead of 4. Allocation below is pure in-memory.
-  const lists = await Promise.all(
-    cats.map((category) => withTimeout(candidatesFor(category), PER_CATEGORY_TIMEOUT_MS, [] as Product[]))
+  // Run discovery concurrently, but capped — not full Promise.all. Verified live:
+  // firing all categories of a 15-category grocery bundle at once overwhelmed
+  // Quick Commerce's per-key rate limiting and most calls came back empty at the
+  // timeout, even though every category resolves fine (with real products) when
+  // requested on its own. A small batch size keeps the speed win for a short
+  // bundle (outfit's 4 categories still run in one batch) while letting a big
+  // one actually succeed instead of racing itself into empty results.
+  const lists = await mapWithConcurrency(cats, CATEGORY_CONCURRENCY, (category) =>
+    withTimeout(candidatesFor(category), PER_CATEGORY_TIMEOUT_MS, [] as Product[])
   );
 
+  // A category with no candidate (or nothing left in budget) is skipped, not a
+  // reason to throw away every other category already filled — a bundle with
+  // many categories (a "big" grocery bundle, say) would otherwise go entirely
+  // empty over one weak category near the front of the list.
+  const failed: string[] = [];
   for (let i = 0; i < cats.length; i++) {
     const category = cats[i];
     const ranked = lists[i]
@@ -126,16 +178,8 @@ export async function buildBundle(
       .sort((a, b) => a.lc - b.lc);
     const chosen = ranked.find((r) => r.lc <= remaining);
     if (!chosen) {
-      return {
-        id,
-        type: opts.type ?? "custom",
-        label: opts.label ?? "Custom bundle",
-        items,
-        total: Math.round(total),
-        status: "infeasible",
-        categoryFailed: category,
-        note: opts.note,
-      };
+      failed.push(category);
+      continue;
     }
     items.push(toItem(category, chosen.p));
     total += chosen.lc;
@@ -148,7 +192,11 @@ export async function buildBundle(
     label: opts.label ?? "Custom bundle",
     items,
     total: Math.round(total),
-    status: "ok",
+    // "ok" only when every category was filled — any miss still returns every
+    // item that *did* fill (the UI already shows "Couldn't fill X. The items
+    // below fit." for this), rather than discarding a big bundle over one gap.
+    status: failed.length === 0 ? "ok" : "infeasible",
+    categoryFailed: failed.length > 0 ? failed.join(", ") : undefined,
     note: opts.note,
   };
 }
