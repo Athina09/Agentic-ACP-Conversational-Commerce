@@ -55,6 +55,12 @@ services/merchant-scraper/**/__pycache__/
 # Claude Code local settings
 .claude/
 
+# Auto-installed agent skill docs (from `vercel integration add`, etc.) — local
+# tooling reference, not app code; would otherwise get re-added by every teammate's
+# next integration install.
+.agents/
+skills-lock.json
+
 # Separate scaffold project (has its own node_modules / .next / env)
 acp-shopping-agent/
 

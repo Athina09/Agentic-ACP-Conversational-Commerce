@@ -5,6 +5,8 @@ type RedisClient = {
   set: (key: string, value: string, opts?: { px?: number }) => Promise<unknown>;
   del: (...keys: string[]) => Promise<unknown>;
   exists: (...keys: string[]) => Promise<number>;
+  keys: (pattern: string) => Promise<string[]>;
+  mget: (...keys: string[]) => Promise<unknown[]>;
 };
 
 export class RedisKVStore<T> implements KVStore<T> {
@@ -42,5 +44,29 @@ export class RedisKVStore<T> implements KVStore<T> {
 
   async has(key: string): Promise<boolean> {
     return (await this.client.exists(key)) > 0;
+  }
+
+  /** Used by callers that enumerate everything in the shared store (orders inbox,
+   * spend dashboard, saved bundles) and filter by shape client-side — mirrors
+   * MemoryKVStore.values(). `KEYS *` scans the whole namespace: fine at this app's
+   * scale (one shared demo store, no auth), not something to do on a large DB. */
+  async values(): Promise<T[]> {
+    const keys = await this.client.keys("*");
+    if (keys.length === 0) return [];
+    const raw = await this.client.mget(...keys);
+    const out: T[] = [];
+    for (const value of raw) {
+      if (value == null) continue;
+      if (typeof value === "string") {
+        try {
+          out.push(JSON.parse(value) as T);
+        } catch {
+          out.push(value as T);
+        }
+      } else {
+        out.push(value as T);
+      }
+    }
+    return out;
   }
 }
