@@ -1,3 +1,7 @@
+# CI + practice CD for ACP.
+#   Build (lint, test, build, save the app)  ->  Dev (automatic)  ->  Prod (waits for approval)
+# The deploy steps only print messages for now. Later we swap them for a real Azure deploy.
+
 trigger:
   branches:
     include: [main]
@@ -5,18 +9,56 @@ trigger:
 pool:
   name: Default          # your Mac agent
 
-steps:
-  - task: NodeTool@0     # installs Node 20 on the agent, same as the Dockerfile
-    inputs:
-      versionSpec: '20.x'
-  - script: npm ci
-    displayName: Install
-  - script: npm run lint
-    displayName: Lint
-  - script: npm test
-    displayName: Tests
-  - script: npm run build
-    displayName: Build
-    env:
-      DOCKER_BUILD: 'true'
-      NEXT_TELEMETRY_DISABLED: '1'
+stages:
+  # ---------- Stage 1: build and check the code ----------
+  - stage: Build
+    jobs:
+      - job: BuildAndTest
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '20.x'
+          - script: npm ci
+            displayName: Install
+          - script: npm run lint
+            displayName: Lint
+          - script: npm test
+            displayName: Tests
+          - script: npm run build
+            displayName: Build
+            env:
+              DOCKER_BUILD: 'true'
+              NEXT_TELEMETRY_DISABLED: '1'
+          # Save the built app so the deploy stages use the SAME files that passed the tests.
+          - publish: $(System.DefaultWorkingDirectory)/.next/standalone
+            artifact: app
+            displayName: Save build as artifact
+
+  # ---------- Stage 2: Dev (runs by itself after Build passes) ----------
+  - stage: DeployDev
+    dependsOn: Build
+    jobs:
+      - deployment: Dev
+        environment: dev              # an Environment in Azure DevOps
+        strategy:
+          runOnce:
+            deploy:
+              steps:                  # the artifact "app" is downloaded automatically
+                - script: |
+                    echo "Deploying build $(Build.BuildId) to DEV"
+                    ls $(Pipeline.Workspace)/app | head
+                  displayName: Practice deploy to dev
+
+  # ---------- Stage 3: Prod (pauses until a person approves) ----------
+  - stage: DeployProd
+    dependsOn: DeployDev
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: Prod
+        environment: prod             # put the Approval check on THIS environment
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - script: echo "Deploying build $(Build.BuildId) to PROD"
+                  displayName: Practice deploy to prod
