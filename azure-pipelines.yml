@@ -1,0 +1,22 @@
+trigger:
+  branches:
+    include: [main]
+
+pool:
+  name: Default          # your Mac agent
+
+steps:
+  - task: NodeTool@0     # installs Node 20 on the agent, same as the Dockerfile
+    inputs:
+      versionSpec: '20.x'
+  - script: npm ci
+    displayName: Install
+  - script: npm run lint
+    displayName: Lint
+  - script: npm test
+    displayName: Tests
+  - script: npm run build
+    displayName: Build
+    env:
+      DOCKER_BUILD: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
