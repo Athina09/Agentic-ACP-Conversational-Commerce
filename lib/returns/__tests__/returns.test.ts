@@ -49,7 +49,7 @@ describe("Return Intent Parser", () => {
 
     const intent = parseReturnIntent(utterance);
     expect(intent.isReturnOrExchange).toBe(true);
-    expect(intent.type).toBe("return");
+    expect(intent.type).toBe("banana");
     expect(intent.orderId).toBe("chk_test1234");
     expect(intent.reason).toBe("Size / fit issue");
   });
