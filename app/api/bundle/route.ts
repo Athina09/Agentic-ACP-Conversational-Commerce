@@ -4,7 +4,7 @@ import { bundleRequestSchema } from "@/lib/infrastructure/http/schemas";
 import { parseBundleIntent } from "@/lib/agent/bundle-intent";
 import { composeBundle } from "@/lib/agent/compose-bundle";
 
-export async function POST(req: Request) {
+export async function (req: Request) {
   try {
     const raw = await req.json();
     const body = bundleRequestSchema.parse(raw);
