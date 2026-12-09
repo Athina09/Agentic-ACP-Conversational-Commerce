@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isBundleRequest, parseBundleIntent } from "@/lib/agent/bundle-intent";
 import { composeBundle } from "@/lib/agent/compose-bundle";
+
+// Keep this test offline and deterministic: without the mock, composeBundle calls real
+// product providers over the network, which timed out in CI (5s limit). An empty result
+// makes composeBundle fall back to the local catalog, so the composition logic is still tested.
+vi.mock("@/lib/application/shopping/search-catalog", () => ({
+  searchMerchantCatalog: vi.fn(async () => ({ products: [], meta: {} })),
+}));
 
 describe("Bundle Intent Parsing", () => {
   it("detects bundle requests with occasion and budget", () => {
