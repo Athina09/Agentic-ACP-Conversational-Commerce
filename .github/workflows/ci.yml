@@ -1,0 +1,80 @@
+# CI = "Continuous Integration": every pull request is automatically checked
+# so broken code never reaches main. This is GitHub Actions' job in our setup.
+# (Deploying is CD, and that lives in azure-pipelines.yml.)
+name: CI
+
+on:
+  pull_request:            # run on every PR...
+  push:
+    branches: [main]       # ...and on every merge to main
+
+# If you push twice quickly, cancel the older run instead of wasting minutes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: CI only needs to read the code.
+permissions:
+  contents: read
+
+jobs:
+  # ---------- Job 1: the Next.js app (lint, tests, build) ----------
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20          # same as the Dockerfile
+          cache: npm                # reuse downloaded packages between runs
+      - run: npm ci                 # exact versions from package-lock.json
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+        env:
+          DOCKER_BUILD: "true"      # same flag the Dockerfile sets
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  # ---------- Job 2: the Python skin-scan service tests ----------
+  skin-scan:
+    runs-on: ubuntu-latest
+    # NON-BLOCKING for now: I could not run these tests myself (the pinned
+    # mediapipe needs Python 3.11). Run once, fix if red, then delete the next
+    # line so it becomes a required check.
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: services/skin-scan
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: services/skin-scan/requirements.txt
+      - run: pip install -r requirements.txt pytest pytest-asyncio
+      - run: python -m pytest tests -q
+        env:
+          PYTHONPATH: .
+
+  # ---------- Job 3: prove all 3 Docker images still build ----------
+  # Only builds (push: false). Publishing images happens in Azure Pipelines.
+  docker-build:
+    needs: web                      # don't bother if lint/tests already failed
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:                       # one job per image, run in parallel
+        include:
+          - { name: web,              context: . }
+          - { name: skin-scan,        context: services/skin-scan }
+          - { name: merchant-scraper, context: services/merchant-scraper }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
