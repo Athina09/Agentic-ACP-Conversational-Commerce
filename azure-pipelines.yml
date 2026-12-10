@@ -1,6 +1,6 @@
-# CI + practice CD for ACP.
-#   Build (lint, test, build, save the app)  ->  Dev (automatic)  ->  Prod (waits for approval)
-# The deploy steps only print messages for now. Later we swap them for a real Azure deploy.
+# CI + CD for ACP.
+#   Build (lint, test, build)  ->  Dev (real deploy to Azure, automatic)  ->  Prod (waits for approval)
+# Dev builds the Docker image inside Azure (az acr build) and rolls it out to Azure Container Apps.
 
 trigger:
   branches:
@@ -9,8 +9,14 @@ trigger:
 pool:
   name: Default          # your Mac agent
 
+variables:
+  serviceConnection: acp-azure      # Azure DevOps service connection (workload identity, acp-dev-rg only)
+  acrName: acpregistry19599
+  resourceGroup: acp-dev-rg
+  imageTag: $(Build.BuildId)
+
 stages:
-  # ---------- Stage 1: build and check the code ----------
+  # ---------- Stage 1: build and check the code (runs on every branch / PR) ----------
   - stage: Build
     jobs:
       - job: BuildAndTest
@@ -29,36 +35,70 @@ stages:
             env:
               DOCKER_BUILD: 'true'
               NEXT_TELEMETRY_DISABLED: '1'
-          # Save the built app so the deploy stages use the SAME files that passed the tests.
-          - publish: $(System.DefaultWorkingDirectory)/.next/standalone
-            artifact: app
-            displayName: Save build as artifact
 
-  # ---------- Stage 2: Dev (runs by itself after Build passes) ----------
+  # ---------- Stage 2: Dev - REAL deploy, only for main ----------
   - stage: DeployDev
     dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     jobs:
       - deployment: Dev
-        environment: dev              # an Environment in Azure DevOps
+        environment: dev
         strategy:
           runOnce:
             deploy:
-              steps:                  # the artifact "app" is downloaded automatically
-                - script: |
-                    echo "Deploying build $(Build.BuildId) to DEV"
-                    ls $(Pipeline.Workspace)/app | head
-                  displayName: Practice deploy to dev
+              steps:
+                - checkout: self        # deployment jobs do not check out the code by default
 
-  # ---------- Stage 3: Prod (pauses until a person approves) ----------
+                # 1. Build the image in Azure (no Docker needed on the Mac) and store it in the registry.
+                - task: AzureCLI@2
+                  displayName: Build image in ACR
+                  inputs:
+                    azureSubscription: $(serviceConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -e
+                      az acr build -r $(acrName) -g $(resourceGroup) -t acp-web:$(imageTag) -f Dockerfile .
+
+                # 2. Point the web app at the new image (port 3000 is what our Dockerfile exposes).
+                - task: AzureCLI@2
+                  displayName: Roll out to acp-web
+                  inputs:
+                    azureSubscription: $(serviceConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -e
+                      az containerapp ingress update -g $(resourceGroup) -n acp-web --target-port 3000
+                      az containerapp update -g $(resourceGroup) -n acp-web \
+                        --image $(acrName).azurecr.io/acp-web:$(imageTag)
+
+                # 3. Smoke test: if /api/health is not ok, the stage fails.
+                - task: AzureCLI@2
+                  displayName: Smoke test /api/health
+                  inputs:
+                    azureSubscription: $(serviceConnection)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -e
+                      FQDN=$(az containerapp show -g $(resourceGroup) -n acp-web --query properties.configuration.ingress.fqdn -o tsv)
+                      for i in 1 2 3 4 5 6 7 8 9 10; do
+                        if curl -fsS "https://$FQDN/api/health" | grep -q '"status":"ok"'; then echo "healthy"; exit 0; fi
+                        echo "not ready yet, retrying..."; sleep 15
+                      done
+                      echo "Health check failed"; exit 1
+
+  # ---------- Stage 3: Prod (pauses until a person approves) - still practice ----------
   - stage: DeployProd
     dependsOn: DeployDev
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     jobs:
       - deployment: Prod
-        environment: prod             # put the Approval check on THIS environment
+        environment: prod             # the Approval check lives on THIS environment
         strategy:
           runOnce:
             deploy:
               steps:
-                - script: echo "Deploying build $(Build.BuildId) to PROD"
+                - script: echo "Practice deploy of build $(Build.BuildId) to PROD (no prod app yet)"
                   displayName: Practice deploy to prod
